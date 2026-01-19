@@ -73,6 +73,7 @@
     "eslint-plugin-react-hooks": "^4.6.2",
     "eslint-plugin-simple-import-sort": "^12.1.1",
     "eslint-plugin-unicorn": "^55.0.0",
+    "memlab": "^2.0.0",
     "micromatch": "^4.0.5",
     "nx": "19.5.7",
     "playwright": "^1.57.0",

@@ -4,7 +4,7 @@ import { UserDemo } from './UserDemo';
 import { TreeDemo } from './TreeDemo';
 
 export default function App() {
-  const [tab, setTab] = useState<'game' | 'user' | 'tree'>('game');
+  const [tab, setTab] = useState<'home' | 'game' | 'user' | 'tree'>('home');
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8 font-sans text-gray-900">
@@ -13,6 +13,17 @@ export default function App() {
           Effector Models Research
         </h1>
         <div className="flex space-x-2 md:space-x-4 mb-6 md:mb-8 bg-white p-1.5 md:p-2 rounded-lg shadow-sm inline-flex overflow-x-auto max-w-full">
+          <button
+            disabled={tab === 'home'}
+            onClick={() => setTab('home')}
+            className={`px-4 py-2 rounded-md transition-colors duration-200 whitespace-nowrap ${
+              tab === 'home'
+                ? 'bg-indigo-100 text-indigo-700 font-medium'
+                : 'text-gray-600 hover:bg-gray-100'
+            }`}
+          >
+            Home
+          </button>
           <button
             disabled={tab === 'game'}
             onClick={() => setTab('game')}
@@ -48,6 +59,11 @@ export default function App() {
           </button>
         </div>
 
+        {tab === 'home' && (
+          <div className="text-center py-12 text-gray-500">
+            Select a demo to begin
+          </div>
+        )}
         {tab === 'game' && <GameDemo />}
         {tab === 'user' && <UserDemo />}
         {tab === 'tree' && <TreeDemo />}
