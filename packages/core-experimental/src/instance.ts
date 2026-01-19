@@ -229,7 +229,7 @@ export function create<
     // The AccessorClass instance only has the fields.
     // We need to add 'destroy', 'variant', 'activeVariant', 'input' alias.
     Object.defineProperties(instance, {
-      facets: { value: facetsMap, enumerable: false },
+      facets: { value: facetsMap, enumerable: true },
       destroy: { value: destroy, enumerable: false },
       variant: { value: variantEvents, enumerable: false },
       activeVariant: { value: $activeVariant, enumerable: true },
