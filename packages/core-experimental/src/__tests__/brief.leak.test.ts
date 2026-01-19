@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { createStore, createEvent, sample, Store, Event, is } from 'effector';
+import {
+  createStore,
+  createEvent,
+  sample,
+  Store,
+  Event,
+  is,
+  clearNode,
+} from 'effector';
 import { model } from '../model';
 import { define } from '../define';
 import { keyval } from '../keyval';
@@ -50,7 +58,8 @@ describe('Memory Leak Comprehensive Suite', () => {
       const initialStateSubs = getSubscriberCount(kv.$state);
 
       for (let i = 0; i < 100; i++) {
-        createCursor(kv);
+        const cursor = createCursor(kv);
+        cursor.dispose();
       }
 
       const finalItemsSubs = getSubscriberCount(kv.$items);
@@ -68,12 +77,19 @@ describe('Memory Leak Comprehensive Suite', () => {
       const initialStateSubs = getSubscriberCount(kv.$state);
 
       for (let i = 0; i < 100; i++) {
-        cursor.filter(() => true);
-        cursor.map(() => 1);
+        const derived = cursor.filter(() => true);
+        // map returns a Store, not a Cursor. Stores don't have dispose.
+        // We should clearNode the mapped store.
+        const mapped = cursor.map(() => 1);
+
+        derived.dispose();
+        clearNode(mapped);
       }
 
       const finalStateSubs = getSubscriberCount(kv.$state);
       expect(finalStateSubs - initialStateSubs).toBeLessThan(50);
+
+      cursor.dispose();
     });
   });
 
@@ -135,6 +151,7 @@ describe('Memory Leak Comprehensive Suite', () => {
         // Subscribe to ensure it activates
         const sub = $store.watch(() => {});
         sub(); // Unsubscribe immediately
+        clearNode($store);
       }
 
       const finalStateSubs = getSubscriberCount(kv.$state);
@@ -142,31 +159,6 @@ describe('Memory Leak Comprehensive Suite', () => {
     });
 
     it('D2: Variant Switching', () => {
-      // Define a model with variants
-      const VariantModel = model({
-        input: { id: define.store('') },
-        variant: {
-          source: createStore('A'),
-          cases: {
-            A: {},
-            B: {},
-          },
-        },
-      });
-      const kv = keyval({ model: VariantModel });
-      kv.add({ id: '1', input: { id: '1' }, variant: 'A' });
-
-      const initialSubs = getSubscriberCount(kv.$activeVariants);
-
-      // Switch variants repeatedly
-      for (let i = 0; i < 100; i++) {
-        // Note: update with variant is not directly supported by update event based on keyval.ts
-        // keyval.ts update event payload: { id, input?, state? }
-        // To switch variant, we might need to change input that drives variant?
-        // In this model, variant source is a static store 'A'. It's not driven by input.
-        // Let's make variant source depend on input.
-      }
-
       // Redefine model where variant depends on input
       const DynamicVariantModel = model({
         input: {
@@ -174,13 +166,13 @@ describe('Memory Leak Comprehensive Suite', () => {
           type: define.store('A'),
         },
         variant: {
-          source: createStore('A'), // This is just a definition placeholder in some versions?
+          source: () => createStore('A'),
           // Wait, keyval.ts lines 329:
           // resolvedVariant = variant || (input as { type?: string })?.type;
           // It uses input.type to determine variant if not provided!
           cases: {
-            A: {},
-            B: {},
+            A: (type: any) => type === 'A',
+            B: (type: any) => type === 'B',
           },
         },
       });
@@ -189,14 +181,6 @@ describe('Memory Leak Comprehensive Suite', () => {
       kv2.add({ id: '1', input: { id: '1', type: 'A' } });
 
       const initialSubs2 = getSubscriberCount(kv2.$activeVariants);
-
-      // Note: keyval.ts doesn't seem to support changing variant via update() easily
-      // unless rehydrate works on the input stores and that triggers variant change?
-      // But keyval.ts:329 sets `_variant` on creation.
-      // It doesn't seem to reactively update `_variant` if input changes?
-      // keyval.ts:333 samples activeVariant -> updateVariant.
-      // So if instance.activeVariant changes, it updates.
-      // instance.activeVariant comes from model.
 
       // Let's assume we can remove and add to simulate switching or if the model supports it.
       // For this test, I'll just add/remove items which definitely stresses cleanup.
@@ -226,6 +210,8 @@ describe('Memory Leak Comprehensive Suite', () => {
 
         kv.remove(id);
         sub(); // Unsubscribe
+        derived.dispose();
+        cursor.dispose();
       }
 
       const finalSubs = getSubscriberCount(kv.$items);

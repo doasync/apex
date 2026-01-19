@@ -187,7 +187,18 @@ function analyzeModel(config: {
       ['store', 'event', 'array', 'ref'].includes(fieldDef.type)
     ) {
       kind = fieldDef.type;
-      initial = fieldDef.initial;
+      if (kind === 'ref') {
+        initial = fieldDef;
+      } else {
+        initial = fieldDef.initial;
+      }
+    } else if (
+      fieldDef &&
+      typeof fieldDef === 'object' &&
+      fieldDef.$descriptor &&
+      fieldDef.$descriptor.type === 'model'
+    ) {
+      kind = 'ref';
     }
 
     schema[key] = {

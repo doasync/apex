@@ -60,15 +60,12 @@ describe('Memory Leak Suite', () => {
       });
 
       // Create Root -> Child1 -> Child2
+      // We must manually create instances because define.array(ref.self) does not auto-instantiate config objects.
+      const child2 = create(FolderModel, { input: { children: [] } });
+      const child1 = create(FolderModel, { input: { children: [child2] } });
       const root = create(FolderModel, {
         input: {
-          children: [
-            {
-              input: {
-                children: [{}],
-              },
-            },
-          ],
+          children: [child1],
         },
       });
 

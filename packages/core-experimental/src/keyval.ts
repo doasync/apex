@@ -464,7 +464,8 @@ function traverseAndBind(
       key === 'destroy' ||
       key === '__impls' ||
       key === '__fn' ||
-      key === 'variant'
+      key === 'variant' ||
+      key === '_facets'
     )
       continue;
     const val = (obj as Record<string, unknown>)[key];

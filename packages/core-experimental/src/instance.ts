@@ -174,18 +174,9 @@ export function create<
       }
     }
 
-    // 6. Apply Logic (Merge Defaults, FnResult, and Variants into Memory)
-    applyLogic(
-      $descriptor,
-      memory,
-      0,
-      fnResult,
-      variantImpls,
-      $activeVariant,
-      instance, // Pass instance to link rehydrate events to the view
-    );
+    // 6. Augment Instance with Compatibility Props (moved before Apply Logic to support ref resolution)
 
-    // 7. Destroy Logic
+    // 6.1 Destroy Logic
     const destroy = () => {
       const fnRes = fnResult as unknown as { destroy?: () => void };
       if (typeof fnRes.destroy === 'function') {
@@ -194,21 +185,36 @@ export function create<
 
       // Destroy values in memory if they have destroy method
       for (const val of memory) {
-        if (
-          val &&
-          typeof val === 'object' &&
-          typeof (val as any).destroy === 'function'
-        ) {
-          (val as any).destroy();
+        if (val && typeof val === 'object') {
+          if (typeof (val as any).destroy === 'function') {
+            (val as any).destroy();
+          } else if (is.store(val)) {
+            const state = (val as Store<unknown>).getState();
+            if (Array.isArray(state)) {
+              for (const item of state) {
+                if (
+                  item &&
+                  typeof item === 'object' &&
+                  typeof (item as any).destroy === 'function'
+                ) {
+                  (item as any).destroy();
+                }
+              }
+            } else if (
+              state &&
+              typeof state === 'object' &&
+              typeof (state as any).destroy === 'function'
+            ) {
+              (state as any).destroy();
+            }
+          }
         }
       }
 
       clearNode(instanceNode);
     };
 
-    // 8. Augment Instance with Compatibility Props
-
-    // Construct backward-compatible 'facets' object
+    // 6.2 Construct backward-compatible 'facets' object
     const facetsMap: Record<string, unknown> = {};
     if ($descriptor.facets) {
       for (const key of Object.keys($descriptor.facets)) {
@@ -219,6 +225,7 @@ export function create<
       }
     }
 
+    // 6.3 Define Properties
     // The AccessorClass instance only has the fields.
     // We need to add 'destroy', 'variant', 'activeVariant', 'input' alias.
     Object.defineProperties(instance, {
@@ -236,6 +243,7 @@ export function create<
       __fn: { value: fnResult, enumerable: false },
     });
 
+    // 6.4 Copy extra keys from fnResult
     // Also copy any extra keys from fnResult that are not in schema (e.g. actions returned by fn)
     for (const [key, value] of Object.entries(fnResult)) {
       if (!(key in instance)) {
@@ -248,6 +256,17 @@ export function create<
         });
       }
     }
+
+    // 7. Apply Logic (Merge Defaults, FnResult, and Variants into Memory)
+    applyLogic(
+      $descriptor,
+      memory,
+      0,
+      fnResult,
+      variantImpls,
+      $activeVariant,
+      instance, // Pass instance to link rehydrate events to the view
+    );
 
     return instance;
   });
@@ -307,6 +326,7 @@ function applyLogic(
   variantImpls: Record<string, Record<string, unknown>>,
   $activeVariant: Store<string | null>,
   instance: any, // The accessor instance for this level
+  parentInstance?: any,
 ) {
   // 1. Facets (Recursive)
   for (const [key, facetDesc] of Object.entries(descriptor.facets)) {
@@ -315,8 +335,11 @@ function applyLogic(
     const facetVariantImpls: Record<string, Record<string, unknown>> = {};
 
     for (const [vName, vImpl] of Object.entries(variantImpls)) {
-      if (vImpl[key]) {
-        facetVariantImpls[vName] = vImpl[key] as Record<string, unknown>;
+      if (vImpl && (vImpl as any)[key]) {
+        facetVariantImpls[vName] = (vImpl as any)[key] as Record<
+          string,
+          unknown
+        >;
       }
     }
 
@@ -332,6 +355,7 @@ function applyLogic(
       facetVariantImpls,
       $activeVariant,
       facetInstance,
+      instance,
     );
 
     // Linker logic
@@ -351,8 +375,9 @@ function applyLogic(
     // Gather variants
     const variantsForField: Record<string, Store<unknown>> = {};
     for (const [vName, vImpl] of Object.entries(variantImpls)) {
+      if (!vImpl) continue;
       // vImpl could be { impl: { ... } } or just { ... }
-      let val = ((vImpl.impl || vImpl) as Record<string, unknown>)[key];
+      let val = ((vImpl as any).impl || vImpl)[key];
 
       // Handle definitions
       if (
@@ -451,7 +476,8 @@ function applyLogic(
       const mainEvent = base as Event<unknown>;
 
       for (const [vName, vImpl] of Object.entries(variantImpls)) {
-        let val = ((vImpl.impl || vImpl) as Record<string, unknown>)[key];
+        if (!vImpl) continue;
+        let val = ((vImpl as any).impl || vImpl)[key];
 
         // Handle definitions
         if (
@@ -472,6 +498,25 @@ function applyLogic(
         }
       }
       // Memory stays as mainEvent
+    } else if (field.kind === 'ref') {
+      // Ref Resolution
+      const refDef = memory[offset] as {
+        type: 'ref';
+        kind: 'tag';
+        name: string;
+      };
+      if (
+        refDef &&
+        typeof refDef === 'object' &&
+        refDef.type === 'ref' &&
+        refDef.kind === 'tag'
+      ) {
+        if (parentInstance && refDef.name in parentInstance) {
+          memory[offset] = parentInstance[refDef.name];
+        } else {
+          // console.warn(`Could not resolve ref "${refDef.name}"`);
+        }
+      }
     }
   }
 }
