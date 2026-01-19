@@ -115,7 +115,7 @@ describe('match Memory Leaks', () => {
 
   test('Phase C: Closure Retention', async () => {
     // Check if match keeps large objects alive (it shouldn't if source is collected)
-    let largeObject: any = new Array(1000000).fill('leak');
+    const largeObject: any = new Array(1000000).fill('leak');
 
     await detectLeak(
       () => {

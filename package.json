@@ -14,6 +14,7 @@
     "build": "nx run-many --target=build --all",
     "format": "nx format:write",
     "size": "nx run-many --target=size --all",
+    "qa": "pnpm lint:format && pnpm lint && pnpm test:types && pnpm test && pnpm test:leaks && pnpm build && pnpm size",
     "changes": "changeset",
     "dev": "nx serve fast-food --port=3000"
   },
