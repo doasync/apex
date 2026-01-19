@@ -48,19 +48,17 @@ export const pizzaModel = model({
     // But name/description are in extra, needs to be in product facet.
 
     // 3. Price Calculation Logic
-    const $sizeCost = combine(facets.size.$size, input.sizes, (id, sizes) => {
-      const options = is.store(sizes) ? (sizes as any).getState() : sizes;
-      const list = Array.isArray(options)
-        ? options
-        : Object.values(options || {});
+    const $sizeCost = combine(facets.size.$size, input.sizes, (id, options) => {
+      const list = (
+        Array.isArray(options) ? options : Object.values(options || {})
+      ) as any[];
       return (list || []).find((s: any) => s.id === id)?.price || 0;
     });
 
     const $extrasCost = combine(
       facets.ingredients.$selectedExtras,
       input.extraIngredients,
-      (selected, extras) => {
-        const options = is.store(extras) ? (extras as any).getState() : extras;
+      (selected, options) => {
         const list = Array.isArray(options)
           ? options
           : Object.values(options || {});
@@ -76,10 +74,7 @@ export const pizzaModel = model({
       $sizeCost,
       $extrasCost,
       (base, size, extras) => {
-        const b = is.store(base) ? (base as any).getState() : base;
-        const s = is.store(size) ? (size as any).getState() : size;
-        const e = is.store(extras) ? (extras as any).getState() : extras;
-        return (b || 0) + (s || 0) + (e || 0);
+        return (base || 0) + (size || 0) + (extras || 0);
       },
     );
 

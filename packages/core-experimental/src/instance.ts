@@ -232,7 +232,7 @@ export function create<
       facets: { value: facetsMap, enumerable: false },
       destroy: { value: destroy, enumerable: false },
       variant: { value: variantEvents, enumerable: false },
-      activeVariant: { value: $activeVariant, enumerable: false },
+      activeVariant: { value: $activeVariant, enumerable: true },
       // 'input' is often used as an alias to the instance itself or specific input fields
       // In the old code, 'input' was 'extraStores'.
       // Here, instance properties *are* the input stores.
@@ -313,7 +313,7 @@ function initializeState(
       facetDesc.descriptor,
       memory,
       baseOffset + facetDesc.offset,
-      { state: config.state?.[key] },
+      { input: config.state?.[key] },
     );
   }
 }
