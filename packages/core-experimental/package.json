@@ -6,7 +6,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:leaks": "node --import tsx --expose-gc --test src/__tests__/leak_*.test.ts",
+    "test:leaks": "node --import tsx --expose-gc --test src/**/leak_*.test.ts",
     "test:leak": "node --import tsx --expose-gc --test"
   },
   "peerDependencies": {
