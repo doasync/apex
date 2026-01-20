@@ -51,7 +51,7 @@ export interface FacetDescriptor {
 
 export interface VariantDescriptor {
   tagOffset: Offset;
-  cases: Record<string, ModelDescriptor>;
+  cases: Record<string, { offset: Offset; descriptor: ModelDescriptor }>;
 }
 
 export interface ModelDescriptor {
@@ -237,8 +237,35 @@ function analyzeModel(config: {
   let variantsDescriptor: VariantDescriptor | undefined;
   if (config.variant) {
     const tagOffset = currentOffset++;
-    const cases: Record<string, ModelDescriptor> = {};
-    // Future: analyze variant shapes if provided
+    const cases: Record<
+      string,
+      { offset: Offset; descriptor: ModelDescriptor }
+    > = {};
+
+    // Analyze each variant case
+    for (const [caseName, caseShape] of Object.entries(config.variant.cases)) {
+      // Analyze the shape of the variant
+      // Case shape can be a raw object or a Model definition
+      let caseDesc: ModelDescriptor;
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const shape = caseShape as any;
+      if (shape.$descriptor) {
+        caseDesc = shape.$descriptor;
+      } else {
+        // Assume it's a raw input shape for now
+        caseDesc = analyzeModel({ input: shape });
+      }
+
+      cases[caseName] = {
+        offset: currentOffset,
+        descriptor: caseDesc,
+      };
+
+      // Concatenation Strategy: Advance offset by the size of this variant
+      currentOffset += caseDesc.totalSize;
+    }
+
     variantsDescriptor = { tagOffset, cases };
   }
 
@@ -295,7 +322,7 @@ function generateAccessorClass(desc: Omit<ModelDescriptor, 'AccessorClass'>) {
         }
         return this._facets[key];
       },
-      enumerable: true,
+      enumerable: false,
     });
   }
 

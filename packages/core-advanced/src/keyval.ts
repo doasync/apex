@@ -474,19 +474,22 @@ function traverseAndBind(
       key === '__impls' ||
       key === '__fn' ||
       key === 'variant' ||
-      key === '_facets'
+      key === '_facets' ||
+      key === 'memory' ||
+      key === 'baseOffset'
     )
       continue;
 
     const val = (obj as Record<string, unknown>)[key];
-
     if (is.store(val)) {
+      const fullPath = [...path, key];
+      console.log(`[keyval] Binding store at path: ${fullPath.join('.')}`);
       sample({
         clock: val as Store<unknown>,
-        fn: (value) => ({ id, path: [...path, key], value }),
+        fn: (value) => ({ id, path: fullPath, value }),
         target: updateState,
       });
-      updateState({ id, path: [...path, key], value: val.getState() });
+      updateState({ id, path: fullPath, value: val.getState() });
     } else if (is.event(val) || is.effect(val)) {
       // Ignore events/effects for state
     } else if (typeof val === 'object') {
@@ -734,7 +737,7 @@ export function createItemProxy(
                         source: $instances,
                         state: $state,
                         id: $id,
-                        path: [facetName, fieldName],
+                        path: ['facets', facetName, fieldName],
                       } as Lens;
                     },
                   },
@@ -753,7 +756,7 @@ export function createItemProxy(
                   source: $instances,
                   state: $state,
                   id: $id,
-                  path: ['input', inputName],
+                  path: [inputName],
                 } as Lens;
               },
             },
@@ -763,9 +766,9 @@ export function createItemProxy(
           return {
             __type: 'lens',
             source: $instances,
-            state: $activeVariants,
+            state: $state,
             id: $id,
-            path: [],
+            path: ['activeVariant'],
           } as Lens;
         }
         return Reflect.get(target, prop);

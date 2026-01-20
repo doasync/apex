@@ -5,22 +5,74 @@
   - generic [ref=e9]:
     - button "✕" [ref=e10] [cursor=pointer]
     - generic [ref=e11]:
-      - button "Состав" [ref=e14] [cursor=pointer]:
+      - button "Настроить состав" [ref=e14] [cursor=pointer]:
         - img [ref=e15]
-        - generic [ref=e17]: Состав
+        - generic [ref=e17]: Настроить состав
       - generic [ref=e21]:
         - heading [level=2]
         - paragraph
-        - generic [ref=e24]:
-          - generic [ref=e25]: No Sizes (0).
-          - generic [ref=e26]: No Doughs (0).
-        - generic [ref=e27]:
-          - generic [ref=e28]: Количество
-          - button "-" [ref=e29] [cursor=pointer]
-          - generic [ref=e30]: "1"
-          - button "+" [ref=e31] [cursor=pointer]
-    - button "0 ₽" [ref=e32] [cursor=pointer]:
-      - img [ref=e33]
-      - generic [ref=e35]: 0 ₽
-  - button "+" [ref=e36] [cursor=pointer]
+        - generic [ref=e23]:
+          - generic [ref=e24]:
+            - generic [ref=e25]:
+              - button "25 см" [ref=e26] [cursor=pointer]
+              - button "30 см" [ref=e27] [cursor=pointer]
+              - button "35 см" [ref=e28] [cursor=pointer]
+            - generic [ref=e30]:
+              - button "Традиционное" [ref=e31] [cursor=pointer]
+              - button "Тонкое" [active] [ref=e32] [cursor=pointer]
+          - generic [ref=e33]:
+            - heading "Добавить по вкусу" [level=3] [ref=e34]
+            - generic [ref=e35]:
+              - button "Сырный бортик 99 ₽" [ref=e36] [cursor=pointer]:
+                - generic [ref=e38]:
+                  - generic [ref=e39]: Сырный бортик
+                  - generic [ref=e40]: 99 ₽
+              - button "Острый халапеньо 49 ₽" [ref=e41] [cursor=pointer]:
+                - generic [ref=e43]:
+                  - generic [ref=e44]: Острый халапеньо
+                  - generic [ref=e45]: 49 ₽
+              - button "Шампиньоны 39 ₽" [ref=e46] [cursor=pointer]:
+                - generic [ref=e48]:
+                  - generic [ref=e49]: Шампиньоны
+                  - generic [ref=e50]: 39 ₽
+              - button "Чеддер и пармезан 59 ₽" [ref=e51] [cursor=pointer]:
+                - generic [ref=e53]:
+                  - generic [ref=e54]: Чеддер и пармезан
+                  - generic [ref=e55]: 59 ₽
+              - button "Бекон 59 ₽" [ref=e56] [cursor=pointer]:
+                - generic [ref=e58]:
+                  - generic [ref=e59]: Бекон
+                  - generic [ref=e60]: 59 ₽
+              - button "Брынза 59 ₽" [ref=e61] [cursor=pointer]:
+                - generic [ref=e63]:
+                  - generic [ref=e64]: Брынза
+                  - generic [ref=e65]: 59 ₽
+              - button "Красный лук 29 ₽" [ref=e66] [cursor=pointer]:
+                - generic [ref=e68]:
+                  - generic [ref=e69]: Красный лук
+                  - generic [ref=e70]: 29 ₽
+          - generic [ref=e71]:
+            - heading "Убрать ингредиенты" [level=3] [ref=e72]
+            - generic [ref=e73]:
+              - button "Пепперони" [ref=e74] [cursor=pointer]:
+                - text: Пепперони
+                - img [ref=e75]
+              - button "Моцарелла" [ref=e77] [cursor=pointer]:
+                - text: Моцарелла
+                - img [ref=e78]
+              - button "Томаты" [ref=e80] [cursor=pointer]:
+                - text: Томаты
+                - img [ref=e81]
+              - button "Томатный соус" [ref=e83] [cursor=pointer]:
+                - text: Томатный соус
+                - img [ref=e84]
+        - generic [ref=e86]:
+          - generic [ref=e87]: Количество
+          - button "-" [ref=e88] [cursor=pointer]
+          - generic [ref=e89]: "1"
+          - button "+" [ref=e90] [cursor=pointer]
+    - button "0 ₽" [ref=e91] [cursor=pointer]:
+      - img [ref=e92]
+      - generic [ref=e94]: 0 ₽
+  - button "+" [ref=e95] [cursor=pointer]
 ```

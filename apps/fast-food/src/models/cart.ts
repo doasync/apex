@@ -161,7 +161,9 @@ const createCartModelImpl = () => {
             variants[id] ||
             (inst as unknown as { _variant: string })._variant ||
             snapshot.activeVariant;
-          const input = (snapshot.extra || snapshot.input) as ProductData;
+          // In Harvard Architecture, inputs are flattened to root.
+          // snapshot contains the inputs directly.
+          const input = snapshot as unknown as ProductData;
 
           return {
             id,
@@ -183,38 +185,35 @@ const createCartModelImpl = () => {
     target: copyToReceiptFx,
   });
 
-  const $cartByRestaurant = cartModel.$state.map(
-    (instancesState: Record<string, unknown>) => {
+  const $cartByRestaurant = (cartModel as any).$instances.map(
+    (instances: Record<string, any>) => {
       const grouped: Record<
         string,
         { items: any[]; total: number; count: number }
       > = {};
 
-      // console.log('[cart] $cartByRestaurant update. Items:', Object.keys(instancesState).length);
-
-      Object.entries(instancesState).forEach(([id, instanceState]) => {
-        const item = instanceState as any;
-        const state = (item.facets || item) as ProductState;
+      Object.entries(instances).forEach(([id, instance]) => {
+        const product = instance.facets.product;
 
         // Skip deleted items
-        if (state.product?.$isDeleted) return;
+        if (product.$isDeleted.getState()) return;
 
         // Get Restaurant ID
-        const rId = state.product?.$restaurantId;
+        const rId = product.$restaurantId.getState();
 
         if (!rId) return;
 
         if (!grouped[rId]) grouped[rId] = { items: [], total: 0, count: 0 };
 
-        const price = state.product?.$price || 0;
-        const quantity = state.product?.$quantity || 0;
+        const price = product.$price.getState() || 0;
+        const quantity = product.$quantity.getState() || 0;
         const itemTotal = price * quantity;
 
         grouped[rId].items.push({
           id,
-          facets: item.facets || item,
-          name: state.product?.$name || 'Unknown',
-          activeVariant: item.activeVariant,
+          instance,
+          name: product.$name.getState() || 'Unknown',
+          activeVariant: instance.activeVariant.getState(),
         });
         grouped[rId].total += itemTotal;
         grouped[rId].count += quantity;

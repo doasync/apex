@@ -1,3 +1,4 @@
+import { describe, it, expect } from 'vitest';
 import { createStore, createEvent, allSettled, fork } from 'effector';
 import { model, implement } from '../model';
 import { keyval, union } from '../keyval';

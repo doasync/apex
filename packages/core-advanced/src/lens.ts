@@ -51,7 +51,8 @@ export function select(source: Lens | Store<unknown>) {
     },
     facet: (name: string) => {
       const nextPath = [...currentLens.path];
-      nextPath.push(name);
+      // Facets are stored under 'facets' key in the state
+      nextPath.push('facets', name);
       return select({ ...currentLens, path: nextPath, facetName: name });
     },
     path: (fn: (scope: Record<string, unknown>) => unknown) => {
@@ -86,6 +87,9 @@ function toStore(lens: Lens): Store<unknown> {
         if (!id || !state[id]) return lens.fallbackValue;
 
         let value: unknown = state[id];
+        console.log(
+          `[lens] Resolving path ${lens.path.join('.')} for id ${id}`,
+        );
 
         for (const key of lens.path) {
           if (

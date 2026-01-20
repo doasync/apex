@@ -33,10 +33,24 @@ function isInternalSource(source: unknown): source is InternalSource {
   );
 }
 
+function isInstance(source: unknown): source is {
+  activeVariant: Store<string | null>;
+  getVariant: (name: string) => unknown;
+  variant: Record<string, { enter: Event<unknown> }>;
+} {
+  return (
+    !!source &&
+    typeof source === 'object' &&
+    'activeVariant' in source &&
+    'getVariant' in source &&
+    typeof (source as any).getVariant === 'function'
+  );
+}
+
 export function match(config: MatchConfig) {
   const source = config.source;
 
-  // Case 1: Control Flow (Event-based proxy)
+  // Case 1: Control Flow (Event-based proxy for lists)
   if (isInternalSource(source)) {
     const { _sourceEvent, _instances, _activeVariants, _state, _modelDef } =
       source;
@@ -107,7 +121,24 @@ export function match(config: MatchConfig) {
       handler(proxy as LensProxy<unknown>, variantTrigger);
     }
   }
-  // Case 2: Reactive Matching (Store or Lens)
+  // Case 2: Instance (Harvard Architecture)
+  else if (isInstance(source)) {
+    // We can directly provide accessors because memory is fixed
+    for (const [variantName, handler] of Object.entries(config.cases)) {
+      const variantAccessor = source.getVariant(variantName);
+      const triggers = source.variant[variantName];
+
+      if (variantAccessor) {
+        // We pass the Accessor (scope) and the Enter event (trigger)
+        // This allows the user to define logic that reacts to this variant
+        handler(
+          variantAccessor as LensProxy<unknown>,
+          (triggers?.enter as Event<unknown>) || createEvent(),
+        );
+      }
+    }
+  }
+  // Case 3: Reactive Matching (Store or Lens)
   else if (
     is.store(source) ||
     (source &&

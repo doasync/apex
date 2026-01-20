@@ -3,10 +3,60 @@
 ```yaml
 - generic [ref=e3]:
   - generic [ref=e9]:
-    - button "✕" [ref=e11] [cursor=pointer]
-    - heading "Детали продукта" [level=3] [ref=e14]
-    - button "0 ₽" [ref=e15] [cursor=pointer]:
-      - img [ref=e16]
-      - generic [ref=e18]: 0 ₽
-  - button "+" [ref=e19] [cursor=pointer]
+    - generic [ref=e10]:
+      - button "✕" [ref=e11] [cursor=pointer]
+      - generic [ref=e13]: 30 см, Традиционное
+    - generic [ref=e14]:
+      - generic [ref=e16]:
+        - generic [ref=e17]:
+          - heading "Добавить по вкусу" [level=3] [ref=e18]
+          - generic [ref=e19]:
+            - button "Сырный бортик 99 ₽" [ref=e20] [cursor=pointer]:
+              - generic [ref=e22]:
+                - generic [ref=e23]: Сырный бортик
+                - generic [ref=e24]: 99 ₽
+            - button "Острый халапеньо 49 ₽" [ref=e25] [cursor=pointer]:
+              - generic [ref=e27]:
+                - generic [ref=e28]: Острый халапеньо
+                - generic [ref=e29]: 49 ₽
+            - button "Шампиньоны 39 ₽" [ref=e30] [cursor=pointer]:
+              - generic [ref=e32]:
+                - generic [ref=e33]: Шампиньоны
+                - generic [ref=e34]: 39 ₽
+            - button "Чеддер и пармезан 59 ₽" [ref=e35] [cursor=pointer]:
+              - generic [ref=e37]:
+                - generic [ref=e38]: Чеддер и пармезан
+                - generic [ref=e39]: 59 ₽
+            - button "Бекон 59 ₽" [ref=e40] [cursor=pointer]:
+              - generic [ref=e42]:
+                - generic [ref=e43]: Бекон
+                - generic [ref=e44]: 59 ₽
+            - button "Брынза 59 ₽" [ref=e45] [cursor=pointer]:
+              - generic [ref=e47]:
+                - generic [ref=e48]: Брынза
+                - generic [ref=e49]: 59 ₽
+            - button "Красный лук 29 ₽" [ref=e50] [cursor=pointer]:
+              - generic [ref=e52]:
+                - generic [ref=e53]: Красный лук
+                - generic [ref=e54]: 29 ₽
+        - generic [ref=e55]:
+          - heading "Убрать ингредиенты" [level=3] [ref=e56]
+          - generic [ref=e57]:
+            - button "Пепперони" [ref=e58] [cursor=pointer]:
+              - text: Пепперони
+              - img [ref=e59]
+            - button "Моцарелла" [active] [ref=e61] [cursor=pointer]:
+              - text: Моцарелла
+              - img [ref=e62]
+            - button "Томаты" [ref=e64] [cursor=pointer]:
+              - text: Томаты
+              - img [ref=e65]
+            - button "Томатный соус" [ref=e67] [cursor=pointer]:
+              - text: Томатный соус
+              - img [ref=e68]
+      - heading "Детали продукта" [level=3] [ref=e71]
+    - button "0 ₽" [ref=e72] [cursor=pointer]:
+      - img [ref=e73]
+      - generic [ref=e75]: 0 ₽
+  - button "+" [ref=e76] [cursor=pointer]
 ```

@@ -1,5 +1,5 @@
 import { model, define } from '@effector-model/core-advanced';
-import { combine, is } from 'effector';
+import { combine, is, sample } from 'effector';
 import {
   productTrait,
   sizeFacet,
@@ -42,11 +42,7 @@ export const pizzaModel = model({
     size: { $size: data.defaultSize, $options: data.sizes || [] },
     dough: { $dough: data.defaultDough, $options: data.doughs || [] },
   }),
-  impl: (input, facets) => {
-    // 2. Initialize Product Metadata
-    // No need to sample if we return them in the structure
-    // But name/description are in extra, needs to be in product facet.
-
+  fn: (input, facets) => {
     // 3. Price Calculation Logic
     const $sizeCost = combine(facets.size.$size, input.sizes, (id, options) => {
       const list = (
@@ -78,21 +74,40 @@ export const pizzaModel = model({
       },
     );
 
-    return {
-      product: {
-        $name: input.name,
-        $description: input.description,
-        $composition: input.composition,
-        $image: input.image,
-        $nutritionalInfo: input.nutritionalInfo,
-        $price: $calculatedPrice,
-      },
-      size: {
-        $options: input.sizes,
-      },
-      dough: {
-        $options: input.doughs,
-      },
-    };
+    // Bind to product facet in fn
+    sample({
+      source: input.name,
+      target: facets.product.$name,
+    });
+    sample({
+      source: input.description,
+      target: facets.product.$description,
+    });
+    sample({
+      source: input.composition,
+      target: facets.product.$composition,
+    });
+    sample({
+      source: input.image,
+      target: facets.product.$image,
+    });
+    sample({
+      source: input.nutritionalInfo,
+      target: facets.product.$nutritionalInfo,
+    });
+    sample({
+      source: $calculatedPrice,
+      target: facets.product.$price,
+    });
+
+    // Options
+    sample({
+      source: input.sizes,
+      target: facets.size.$options,
+    });
+    sample({
+      source: input.doughs,
+      target: facets.dough.$options,
+    });
   },
 });

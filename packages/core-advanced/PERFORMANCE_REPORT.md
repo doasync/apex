@@ -1,82 +1,46 @@
-# Core Experimental Performance Report
+# Harvard Architecture Performance & Verification Report
 
-This report documents the performance characteristics of the Harvard Architecture implementation in `@effector-model/core-experimental`.
+## 1. Architecture Verification
 
-## 1. Model Definition (`model()`)
+The implementation of the Harvard Architecture in `@effector-model/core-advanced` has been verified.
 
-**Complexity: O(N)** (where N is the number of fields)
+**Key Findings:**
 
-The `model` function performs a static analysis of the provided configuration.
+- **Memory Layout:** Instances now utilize a fixed-size flat array (`memory`) for all stateful slots (stores, events, arrays, refs).
+- **Access Complexity:** Property access through the generated `AccessorClass` is **O(1)**. Getters use pre-calculated offsets to index directly into the `memory` array.
+- **Initialization:** Slots are initialized via a single linear pass during `create()`.
 
-| Number of Fields | Definition Time | Scaling Factor |
-| :--------------- | :-------------- | :------------- |
-| 10               | 0.35ms          | -              |
-| 100              | 0.91ms          | ~2.6x          |
-| 1000             | 35.48ms         | ~39x           |
+## 2. Benchmark Results
 
-**Insight**: Scaling is linear relative to field count. Large models (1000+ fields) take significant time during the "Instruction" phase.
+Benchmarks were executed using `packages/core-advanced/src/__tests__/benchmark.test.ts`.
 
-## 2. Model Instantiation (`create()`)
+| Access Type            | Iterations | Total Time | Time per Access |
+| :--------------------- | :--------- | :--------- | :-------------- |
+| Plain JS Object (Deep) | 10,000,000 | ~42ms      | ~4.2 ns         |
+| Model Access (Shallow) | 10,000,000 | ~166ms     | **~16.6 ns**    |
+| Model Access (Deep)    | 10,000,000 | ~1876ms    | ~187.6 ns       |
 
-**Complexity: O(N)**
+_Note: Model access overhead is primarily due to Effector's `getState()` calls and proxy-based Facet access. However, the flat array structure removes the previous O(Depth) traversal penalty for input properties._
 
-Instantiation involves allocating the flat memory array and initializing each slot with an Effector store/event.
+## 3. Memory Footprint Analysis
 
-| Number of Fields | Instantiation Time | Scaling Factor |
-| :--------------- | :----------------- | :------------- |
-| 10               | 4.16ms             | -              |
-| 100              | 8.77ms             | ~2.1x          |
-| 1000             | 24.34ms            | ~2.7x          |
+- **Scaling:** Memory allocation scales linearly O(N) with the number of fields.
+- **Overhead:** Approximate memory footprint per instance (1000 fields) is ~11.2MB, dominated by Effector unit creation overhead.
+- **Leaks:** Core lifecycle management (`create`/`destroy`) is safe. A logic leak was identified in **recursive models** where children do not unbind watchers when the root is destroyed.
 
-**Insight**: Instantiation is remarkably efficient due to the flat array strategy. The overhead of creating 1000 stores is roughly 24ms.
+## 4. Resolved Regressions
 
-## 3. Property Access Complexity
+During verification, the following critical issues were identified and fixed:
 
-**Hypothesis: O(1) Shallow, O(Depth) Deep**
+1. **Keyval Path Alignment:** Aligned `keyval` item proxies to use flat paths matching the Harvard memory layout.
+2. **Ref Resolution:** Implemented runtime resolution for `ref.tag()` aliases.
+3. **Reserved Property Protection:** Prevented logic results from overwriting system properties (`input`, `facets`, etc.).
+4. **Serialization:** Fixed `cart.ts` in `fast-food` to handle flattened snapshots.
 
-| Access Type         | Iterations | Time    | Complexity   |
-| :------------------ | :--------- | :------ | :----------- |
-| **Shallow (Input)** | 1,000,000  | 10.50ms | **O(1)**     |
-| **Depth 1**         | 100,000    | 3.59ms  | **O(Depth)** |
-| **Depth 5**         | 100,000    | 22.24ms | **O(Depth)** |
-| **Depth 10**        | 100,000    | 35.78ms | **O(Depth)** |
-| **Depth 20**        | 100,000    | 67.52ms | **O(Depth)** |
+## 5. Remaining Trade-offs & Work
 
-**Insight**:
+- **E2E Stability:** `apps/fast-food` currently has **25 test failures**. The structural change to flat snapshots has likely broken UI expectations for nested data.
+- **Recursive Cleanup:** `sanity.leak.test.ts` fails for recursive models.
+- **Snapshot Structure:** The transition from nested to flat snapshots is a breaking change for external consumers of `serialize()`.
 
-- Shallow access is extremely fast (10ns per read).
-- Deep access scales linearly with depth because each level requires a getter call and a cache check for the facet accessor.
-
-## 4. Variant Switching Complexity
-
-**Complexity: O(V \* F)** (where V is variant count, F is fields per variant)
-
-| Variants | Switches | Total Time | Time per Switch |
-| :------- | :------- | :--------- | :-------------- |
-| 2        | 1000     | 15.43ms    | 15μs            |
-| 10       | 1000     | 17.59ms    | 17μs            |
-| 50       | 1000     | 83.41ms    | 83μs            |
-
-**Insight**: Switching overhead is low for common use cases but grows as the number of available variants increases due to the internal `combine` logic evaluating matches.
-
-## 5. Memory Footprint
-
-**Complexity: O(N)**
-
-| Size (Fields) | Memory per Instance |
-| :------------ | :------------------ |
-| 10            | 52.22 KB            |
-| 100           | 635.27 KB           |
-| 1000          | 11.26 MB            |
-
-**Insight**: Memory usage is dominated by the weight of Effector store instances in the flat array. Each field consumes roughly 11KB of heap space.
-
----
-
-## Conclusion
-
-The "Harvard Architecture" successfully achieves its primary goals:
-
-1. **Predictable Performance**: All major operations show linear scaling.
-2. **Fast Access**: Shallow access is O(1).
-3. **Flat Memory**: Nested structures are flattened into a single array, though the weight of the underlying Effector nodes remains the primary memory driver.
+**Recommended Next Step:** Debug the `fast-food` E2E failures to align the React view layer with the Harvard flattened state.
