@@ -1,4 +1,4 @@
-import { model, define } from '@effector-model/core-experimental';
+import { model, define } from '@effector-model/core-advanced';
 import { is } from 'effector';
 import { productTrait } from '../traits';
 

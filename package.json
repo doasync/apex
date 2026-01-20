@@ -8,6 +8,7 @@
     "test:leaks": "nx run-many -t test:leaks",
     "test:watch": "nx run-many --target=test_watch --all --args=\"--\"",
     "test:types": "nx run-many --target=typetest --all",
+    "test:e2e": "nx e2e fast-food",
     "lint": "nx run-many --target=lint --all",
     "lint:format": "nx format:check --all",
     "lint:changes": "changeset status",

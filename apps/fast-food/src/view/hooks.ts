@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useUnit } from 'effector-react';
-import { select, isLens, Lens } from '@effector-model/core-experimental';
+import { select, isLens, Lens } from '@effector-model/core-advanced';
 import { Store, is, createStore } from 'effector';
 
 export function useLens<T>(lens: Lens | Store<T> | T, fallback: T): T {

@@ -1,6 +1,6 @@
 import { useUnit } from 'effector-react';
 import { useMemo } from 'react';
-import { createCursor } from '@effector-model/core-experimental';
+import { createCursor } from '@effector-model/core-advanced';
 import { TrashIcon } from '@heroicons/react/24/outline';
 import { CartItem } from './components/CartItem';
 import { useApp } from './AppContext';

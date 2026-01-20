@@ -1,6 +1,6 @@
 import { createEvent, sample, createEffect } from 'effector';
 import { createFactory } from '@withease/factories';
-import { keyval, union, serialize } from '@effector-model/core-experimental';
+import { keyval, union, serialize } from '@effector-model/core-advanced';
 import { ProductData } from '../types';
 import { pizzaModel } from './products/pizza';
 import { drinkModel } from './products/drink';

@@ -2,7 +2,7 @@
 
 **Status:** Draft
 **Based on:** `PRD.md` (v3.2)
-**Goal:** Comprehensive verification of the `@effector-model/core-experimental` implementation.
+**Goal:** Comprehensive verification of the `@effector-model/core-advanced` implementation.
 
 ---
 

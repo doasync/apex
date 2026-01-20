@@ -49,7 +49,7 @@ Catch errors at the editor level before they reach the browser.
 
 ### 3.3. API Guardrails & Runtime Validation
 
-Improve the DX of the `@effector-model/core-experimental` library.
+Improve the DX of the `@effector-model/core-advanced` library.
 
 - **Enhance `isLens` and `select`**:
   - Add internal validation to provide descriptive error messages when passed invalid inputs.

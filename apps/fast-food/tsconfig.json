@@ -19,9 +19,7 @@
     "paths": {
       "@effector/model": ["../../packages/core/index.ts"],
       "@effector/model-react": ["../../packages/react/index.ts"],
-      "@effector-model/core-experimental": [
-        "../../packages/core-experimental/index.ts"
-      ]
+      "@effector-model/core-advanced": ["../../packages/core-advanced/index.ts"]
     }
   },
   "include": ["src"],

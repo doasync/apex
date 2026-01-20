@@ -23,6 +23,13 @@
         "lintFilePatterns": ["apps/fast-food/**/*.{ts,js}"]
       }
     },
+    "e2e": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "apps/fast-food",
+        "command": "playwright test"
+      }
+    },
     "preview": {
       "executor": "@nrwl/vite:preview-server",
       "defaultConfiguration": "development",

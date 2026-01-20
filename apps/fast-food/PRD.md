@@ -11,7 +11,7 @@
 
 ### 1.1. Goal
 
-The primary goal is to re-implement the classic `food-order` demo using the new `@effector-model/core-experimental` API. This project serves as a research ground to demonstrate how the new **Model + Facets** architecture solves complex UI/UX challenges, including multi-instance application states and reliable runtime guardrails.
+The primary goal is to re-implement the classic `food-order` demo using the new `@effector-model/core-advanced` API. This project serves as a research ground to demonstrate how the new **Model + Facets** architecture solves complex UI/UX challenges, including multi-instance application states and reliable runtime guardrails.
 
 ### 1.2. The Problem (Legacy `food-order`)
 

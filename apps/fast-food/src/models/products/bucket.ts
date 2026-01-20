@@ -1,4 +1,4 @@
-import { model, define } from '@effector-model/core-experimental';
+import { model, define } from '@effector-model/core-advanced';
 import { combine, is } from 'effector';
 import { productTrait, sizeFacet } from '../traits';
 import { SizeOption } from '../../types';

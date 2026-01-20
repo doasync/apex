@@ -4,7 +4,7 @@ import {
   keyval,
   serialize,
   create,
-} from '@effector-model/core-experimental';
+} from '@effector-model/core-advanced';
 import { createFactory, invoke } from '@withease/factories';
 import { createEvent, sample, createEffect, Store } from 'effector';
 import { ProductData } from '../types';

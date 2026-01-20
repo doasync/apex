@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { burgerModel } from '../burger';
-import { create } from '@effector-model/core-experimental';
+import { create } from '@effector-model/core-advanced';
 import { createStore, fork, allSettled } from 'effector';
 
 describe('Burger Model', () => {

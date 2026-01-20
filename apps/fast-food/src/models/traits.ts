@@ -1,4 +1,4 @@
-import { facet, define } from '@effector-model/core-experimental';
+import { facet, define } from '@effector-model/core-advanced';
 import { sample } from 'effector';
 import { SizeOption } from '../types';
 

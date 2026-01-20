@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { pizzaModel } from '../products/pizza';
-import { create } from '@effector-model/core-experimental';
+import { create } from '@effector-model/core-advanced';
 import { fork } from 'effector';
 
 describe('Pizza Model', () => {

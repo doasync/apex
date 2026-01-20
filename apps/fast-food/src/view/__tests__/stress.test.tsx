@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render } from 'vitest-browser-react';
 import React from 'react';
 import { useLens } from '../hooks';
-import { select } from '@effector-model/core-experimental';
+import { select } from '@effector-model/core-advanced';
 
 describe('Predictable System Stress Test', () => {
   it('should throw an error when console.error is called (Runtime Guardrail)', () => {

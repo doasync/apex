@@ -1,5 +1,5 @@
 import { useUnit } from 'effector-react';
-import { select } from '@effector-model/core-experimental';
+import { select } from '@effector-model/core-advanced';
 import { useApp } from './AppContext';
 import { ProductView } from './components/ProductView';
 import { useLens } from './hooks';
