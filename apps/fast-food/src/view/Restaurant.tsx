@@ -303,6 +303,7 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
             onClick={() => toCart()}
             price={total}
             className="pointer-events-auto"
+            data-testid="cart-button"
           />
         </div>
       )}

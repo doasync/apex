@@ -120,6 +120,7 @@ export const ProductScreen = () => {
       price={params.editId ? undefined : total}
       icon={params.editId ? null : <PlusIcon />}
       className="pointer-events-auto"
+      data-testid="add-to-cart-button"
     />
   );
 

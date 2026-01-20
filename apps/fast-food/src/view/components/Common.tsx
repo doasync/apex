@@ -58,6 +58,7 @@ interface MainButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> 
   count?: number;
   variant?: 'pill' | 'full';
   icon?: React.ReactNode;
+  'data-testid'?: string;
 }
 
 export const MainButton = ({
@@ -68,13 +69,18 @@ export const MainButton = ({
   className = '',
   icon,
   children,
+  'data-testid': dataTestId,
   ...props
 }: MainButtonProps) => {
   const baseClasses =
     'bg-[var(--theme-color,#70a423)] text-white font-bold active:scale-[0.98] transition-all flex items-center justify-center gap-3 shadow-xl hover:brightness-90 whitespace-nowrap rounded-full px-10 py-4';
 
   return (
-    <button className={`${baseClasses} ${className}`} {...props}>
+    <button
+      className={`${baseClasses} ${className}`}
+      data-testid={dataTestId}
+      {...props}
+    >
       {icon !== undefined ? icon : <CartIcon className="w-6 h-6" />}
       {label && <span className="text-lg">{label}</span>}
       {count !== undefined && (
