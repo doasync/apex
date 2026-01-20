@@ -104,6 +104,11 @@ export interface Model<
           };
         }
       : Record<string, never>;
+    /**
+     * Event emitted when any memory slot in this model changes
+     * Payload is the offset of the changed slot
+     */
+    $$updates: Event<number>;
     destroy: () => void;
   } & FnResult;
 }

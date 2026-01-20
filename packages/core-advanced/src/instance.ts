@@ -22,6 +22,21 @@ import {
 } from './model';
 import { StoreDef, ArrayDef, isRef } from './define';
 
+function wrapStoreWithUpdates<T>(
+  store: WritableStore<T>,
+  offset: number,
+  updatesEvent: EventCallable<number>,
+): WritableStore<T> {
+  // Sample store changes and emit offset
+  sample({
+    clock: store,
+    filter: () => true,
+    fn: () => offset,
+    target: updatesEvent,
+  });
+  return store;
+}
+
 type WritableStore<T> = StoreWritable<T> & { rehydrate: EventCallable<T> };
 
 function createWritableStore<T>(
@@ -64,8 +79,11 @@ export function create<
     // 1. Memory Allocation (Fixed Size)
     const memory = new Array($descriptor.totalSize);
 
+    // Create updates event for fine-grained subscriptions
+    const $$updates = createEvent<number>();
+
     // 2. Initialize Slots (Hydration - Linear Pass)
-    initializeState($descriptor, memory, 0, config);
+    initializeState($descriptor, memory, 0, config, $$updates);
 
     // 3. Create Accessor Instance (Proxy to memory)
     const instance = new $descriptor.AccessorClass(memory, 0) as any;
@@ -182,6 +200,7 @@ export function create<
       'getVariant',
       '__impls',
       '__fn',
+      '$$updates',
     ]);
     for (const [key, value] of Object.entries(fnResult)) {
       if (!reserved.has(key) && !(key in instance)) {
@@ -273,6 +292,7 @@ export function create<
       getVariant: { value: getVariant, enumerable: false },
       __impls: { value: variantImpls, enumerable: false },
       __fn: { value: fnResult, enumerable: false },
+      $$updates: { value: $$updates, enumerable: true },
     });
 
     return instance;
@@ -280,12 +300,12 @@ export function create<
 }
 
 // --- Helpers ---
-
 function initializeState(
   descriptor: ModelDescriptor,
   memory: unknown[],
   baseOffset: number,
   config: { input?: any; state?: any },
+  updates?: EventCallable<number>,
 ) {
   for (const [key, field] of Object.entries(descriptor.schema)) {
     const offset = baseOffset + field.offset;
@@ -297,6 +317,13 @@ function initializeState(
         memory[offset] = initial;
       } else {
         memory[offset] = createWritableStore(initial, { skipVoid: false });
+        if (updates) {
+          memory[offset] = wrapStoreWithUpdates(
+            memory[offset] as WritableStore<unknown>,
+            offset,
+            updates,
+          );
+        }
       }
     } else if (field.kind === 'event') {
       memory[offset] = createEvent();
@@ -306,6 +333,13 @@ function initializeState(
         Array.isArray(initial) ? initial : [],
         { skipVoid: false },
       );
+      if (updates) {
+        memory[offset] = wrapStoreWithUpdates(
+          memory[offset] as WritableStore<unknown>,
+          offset,
+          updates,
+        );
+      }
     } else if (field.kind === 'ref') {
       memory[offset] = val !== undefined ? val : field.initial;
     }
@@ -318,6 +352,7 @@ function initializeState(
         memory,
         baseOffset + facetDesc.offset,
         { input: config.state?.[key] },
+        updates,
       );
     }
   }
@@ -332,6 +367,7 @@ function initializeState(
         memory,
         baseOffset + caseInfo.offset,
         {},
+        updates,
       );
     }
   }

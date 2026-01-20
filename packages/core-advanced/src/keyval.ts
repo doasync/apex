@@ -62,6 +62,10 @@ export type LensProxy<M> = Lensify<ModelInstanceType<M>> &
       source?: unknown;
       cases: Record<string, (scope: unknown) => unknown>;
     }) => unknown;
+    $$updates?: import('effector').Event<number>;
+    memory?: unknown[];
+    baseOffset?: number;
+    descriptor?: any;
   };
 
 export type InferKeyvalInput<M> =
@@ -679,6 +683,41 @@ export function createItemProxy(
         if (prop === 'state') return $state;
         if (prop === 'id') return $id;
         if (prop === 'path') return [];
+        // Add fine-grained properties
+        if (prop === '$$updates') {
+          // Get the $$updates from the actual instance
+          const getInstanceUpdates = () => {
+            const id = $id.getState();
+            if (id) {
+              const instance = ($instances.getState() as Record<string, any>)[
+                id
+              ];
+              return instance?.$$updates;
+            }
+            return undefined;
+          };
+          return getInstanceUpdates();
+        }
+        if (prop === 'memory') {
+          const getInstanceMemory = () => {
+            const id = $id.getState();
+            if (id) {
+              const instance = ($instances.getState() as Record<string, any>)[
+                id
+              ];
+              return instance?.memory;
+            }
+            return undefined;
+          };
+          return getInstanceMemory();
+        }
+        if (prop === 'baseOffset') {
+          return 0; // Root level has baseOffset of 0
+        }
+        if (prop === 'descriptor') {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          return (modelDef as any)?.$descriptor;
+        }
 
         if (prop === 'match') {
           return () => {
@@ -738,6 +777,10 @@ export function createItemProxy(
                         state: $state,
                         id: $id,
                         path: ['facets', facetName, fieldName],
+                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                        descriptor: (modelDef as any)?.$descriptor?.facets?.[
+                          facetName
+                        ]?.descriptor,
                       } as Lens;
                     },
                   },
@@ -757,6 +800,8 @@ export function createItemProxy(
                   state: $state,
                   id: $id,
                   path: [inputName],
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  descriptor: (modelDef as any)?.$descriptor,
                 } as Lens;
               },
             },
@@ -769,6 +814,8 @@ export function createItemProxy(
             state: $state,
             id: $id,
             path: ['activeVariant'],
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            descriptor: (modelDef as any)?.$descriptor,
           } as Lens;
         }
         return Reflect.get(target, prop);
