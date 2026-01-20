@@ -10,7 +10,7 @@ const g =
         ? global
         : typeof window !== 'undefined'
           ? window
-          : self) as any);
+          : self) as unknown as Record<string, unknown>);
 
 const getGC = () => g.gc;
 declare const WeakRef: any;
@@ -22,7 +22,7 @@ async function runGC() {
   }
   for (let i = 0; i < 5; i++) {
     await new Promise((resolve) => setTimeout(resolve, 100));
-    gc();
+    (gc as () => void)();
   }
 }
 
@@ -31,8 +31,12 @@ describe('Memory Leak: Keyval Stress', () => {
   const originalError = console.error;
 
   it('Phase A: Adding and removing 10k items should return heap to baseline', async () => {
-    console.log = () => {};
-    console.error = () => {};
+    console.log = () => {
+      /* noop */
+    };
+    console.error = () => {
+      /* noop */
+    };
 
     const ItemModel = model({
       input: { id: define.store('') },
@@ -45,31 +49,29 @@ describe('Memory Leak: Keyval Stress', () => {
     const targetIndex = 500;
     const targetId = `item-${targetIndex}`;
 
-    // We want to capture a reference to the internal instance of one item
-    // keyval exposes $instances.
-    let targetRef: any;
-
     // Helper to get instance
     const getTargetInstance = () => {
-      const instances = (kv as any).$instances.getState();
+      const instances = (
+        kv as unknown as {
+          $instances: { getState: () => Record<string, unknown> };
+        }
+      ).$instances.getState();
       return instances[targetId];
     };
-
-    console.log('Adding items...');
+    originalLog('Adding items...');
     for (let i = 0; i < count; i++) {
       kv.add({ id: `item-${i}`, input: { id: `item-${i}` } });
     }
-    console.log('Items added.');
-
-    let instance: any = getTargetInstance();
+    originalLog('Items added.');
+    let instance: unknown = getTargetInstance();
     if (!instance) {
       throw new Error('Failed to find target instance');
     }
-    targetRef = new WeakRef(instance);
+    const targetRef = new WeakRef(instance as object);
     instance = null; // Release strong reference
 
     // Remove all items
-    console.log('Removing items...');
+    originalLog('Removing items...');
     // We can use reset or remove individually.
     // Reset is more efficient for clearing, but stress test might want individual removal?
     // "Add 10,000 items... then remove them."
@@ -81,7 +83,7 @@ describe('Memory Leak: Keyval Stress', () => {
     for (let i = 0; i < count; i++) {
       kv.remove(`item-${i}`);
     }
-    console.log('Items removed.');
+    originalLog('Items removed.');
 
     // GC
     await runGC();

@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import * as assert from 'node:assert';
-import { createEvent, createStore, sample, Store, Event } from 'effector';
+import { createEvent } from 'effector';
 import { model } from '../model';
 import { keyval, union } from '../keyval';
 import { match } from '../match';
@@ -9,10 +9,10 @@ import { detectLeak } from './utils/leak-detector';
 
 // Helper to inspect Effector graph subscribers
 const getSubscribers = (unit: any) => {
-  if (unit.graphite) {
+  if (unit && (unit as any).graphite) {
     // Effector 22/23 internal structure.
     // .next is the list of downstream links.
-    return unit.graphite.next.length;
+    return (unit as any).graphite.next.length;
   }
   return 0;
 };
@@ -30,14 +30,16 @@ describe('match Memory Leaks', () => {
         const item = kv.getItem(itemEvent);
 
         // We assume item.activeVariant satisfies InternalSource
-        // @ts-ignore
-        const source = item.activeVariant;
-
+        const source = (item as any).activeVariant;
         match({
           source,
           cases: {
-            a: () => {},
-            b: () => {},
+            a: () => {
+              /* noop */
+            },
+            b: () => {
+              /* noop */
+            },
           },
         });
 
@@ -57,9 +59,9 @@ describe('match Memory Leaks', () => {
     const itemEvent = createEvent<string>();
     const item = kv.getItem(itemEvent);
 
-    // @ts-ignore
+    // @ts-ignore accessing internal
     const source = item.activeVariant;
-    // @ts-ignore
+    // @ts-ignore accessing internal
     const sourceEvent = source._sourceEvent;
 
     const initialSubs = getSubscribers(sourceEvent);
@@ -73,8 +75,12 @@ describe('match Memory Leaks', () => {
       match({
         source,
         cases: {
-          a: () => {},
-          b: () => {},
+          a: () => {
+            /* noop */
+          },
+          b: () => {
+            /* noop */
+          },
         },
       });
     }
@@ -92,10 +98,11 @@ describe('match Memory Leaks', () => {
     );
 
     // Garbage Collection Attempt
-    if (global.gc) {
-      global.gc();
+    const g = global as any;
+    if (g.gc) {
+      g.gc();
       await new Promise((r) => setTimeout(r, 50));
-      global.gc();
+      g.gc();
     }
 
     const afterGCSubs = getSubscribers(sourceEvent);
@@ -115,24 +122,26 @@ describe('match Memory Leaks', () => {
 
   test('Phase C: Closure Retention', async () => {
     // Check if match keeps large objects alive (it shouldn't if source is collected)
-    const largeObject: any = new Array(1000000).fill('leak');
+    const largeObject: unknown[] = new Array(1000000).fill('leak');
 
     await detectLeak(
       () => {
         const kv = keyval({ model: UnionModel });
         const itemEvent = createEvent<string>();
         const item = kv.getItem(itemEvent);
-        // @ts-ignore
+        // @ts-ignore accessing internal
         const source = item.activeVariant;
 
         match({
           source,
           cases: {
-            a: (scope, trigger) => {
+            a: () => {
               // Close over largeObject
-              console.log(largeObject.length);
+              console.log((largeObject as string[]).length);
             },
-            b: () => {},
+            b: () => {
+              /* noop */
+            },
           },
         });
 
@@ -140,12 +149,6 @@ describe('match Memory Leaks', () => {
       },
       async () => {
         // If we drop largeObject ref here, does match keep it?
-        // Yes, because match handlers are attached to source (kv).
-        // And kv is outside detectLeak scope? No, kv is created inside?
-        // Wait, if kv is created inside, and we return it (or it's attached to item),
-        // then when we drop item, kv should die.
-        // If kv dies, match subs die, handler dies, largeObject dies.
-        // So this should PASS (not leak) if the source itself is collectible.
       },
       async () => {
         // Cleanup

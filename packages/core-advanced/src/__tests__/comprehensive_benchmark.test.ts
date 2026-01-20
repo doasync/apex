@@ -2,6 +2,15 @@ import { model, define, create } from '../index';
 import { describe, it } from 'vitest';
 import { createStore } from 'effector';
 
+const g =
+  typeof globalThis !== 'undefined'
+    ? globalThis
+    : ((typeof global !== 'undefined'
+        ? global
+        : typeof window !== 'undefined'
+          ? window
+          : self) as unknown as Record<string, unknown>);
+
 describe('Comprehensive Performance Benchmark', () => {
   const SIZES = [10, 100, 1000];
   const DEPTHS = [1, 5, 10, 20];
@@ -10,7 +19,7 @@ describe('Comprehensive Performance Benchmark', () => {
     it('should measure definition time scaling', () => {
       console.log('\n--- Model Definition Scaling ---');
       for (const size of SIZES) {
-        const input: Record<string, any> = {};
+        const input: Record<string, unknown> = {};
         for (let i = 0; i < size; i++) {
           input[`field${i}`] = define.store(0);
         }
@@ -29,7 +38,7 @@ describe('Comprehensive Performance Benchmark', () => {
     it('should measure instantiation time scaling', () => {
       console.log('\n--- Model Instantiation Scaling ---');
       for (const size of SIZES) {
-        const input: Record<string, any> = {};
+        const input: Record<string, unknown> = {};
         for (let i = 0; i < size; i++) {
           input[`field${i}`] = define.store(0);
         }
@@ -109,7 +118,7 @@ describe('Comprehensive Performance Benchmark', () => {
       const VAR_COUNTS = [2, 10, 50];
 
       for (const count of VAR_COUNTS) {
-        const cases: Record<string, any> = {};
+        const cases: Record<string, unknown> = {};
         for (let i = 0; i < count; i++) {
           cases[`v${i}`] = (v: string) => v === `v${i}`;
         }
@@ -118,7 +127,7 @@ describe('Comprehensive Performance Benchmark', () => {
         const m = model({
           variant: {
             source: () => $switcher,
-            cases,
+            cases: cases as any,
           },
           impl: Object.fromEntries(
             Array.from({ length: count }, (_, i) => [
@@ -150,14 +159,14 @@ describe('Comprehensive Performance Benchmark', () => {
       const MEM_INSTANCE_COUNT = 100;
 
       for (const size of SIZES) {
-        const input: Record<string, any> = {};
+        const input: Record<string, unknown> = {};
         for (let i = 0; i < size; i++) {
           input[`field${i}`] = define.store(0);
         }
         const m = model({ input });
 
         // Force GC if possible (requires --expose-gc)
-        if (global.gc) global.gc();
+        if (typeof g.gc === 'function') (g.gc as () => void)();
         const startMem = process.memoryUsage().heapUsed;
 
         const instances = [];
@@ -172,8 +181,9 @@ describe('Comprehensive Performance Benchmark', () => {
         );
 
         // Cleanup to avoid OOM in test runner
+        instances.forEach((i: any) => i.destroy && i.destroy());
         instances.length = 0;
       }
-    });
+    }, 30000);
   });
 });

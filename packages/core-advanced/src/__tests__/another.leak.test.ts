@@ -24,7 +24,9 @@ describe('Comprehensive Memory Leak Suite', () => {
 
       await detectLeak(
         () => create(M, {}),
-        () => {},
+        () => {
+          /* noop */
+        },
         (i) => i.destroy(),
       );
     });
@@ -35,7 +37,9 @@ describe('Comprehensive Memory Leak Suite', () => {
         fn: () => {
           sample({
             clock: externalEvent,
-            fn: () => console.log('triggered'),
+            fn: () => {
+              /* noop */
+            },
           });
           return {};
         },
@@ -43,7 +47,9 @@ describe('Comprehensive Memory Leak Suite', () => {
 
       await detectLeak(
         () => create(M, {}),
-        () => {},
+        () => {
+          /* noop */
+        },
         (i) => i.destroy(),
       );
     });
@@ -72,7 +78,9 @@ describe('Comprehensive Memory Leak Suite', () => {
               children: [{}, {}, {}], // 3 children
             },
           }),
-        () => {},
+        () => {
+          /* noop */
+        },
         (i) => i.destroy(),
       );
     });
@@ -99,7 +107,9 @@ describe('Comprehensive Memory Leak Suite', () => {
 
       await detectLeak(
         () => create(M, {}),
-        () => {},
+        () => {
+          /* noop */
+        },
         (i) => i.destroy(),
       );
     });
@@ -111,8 +121,8 @@ describe('Comprehensive Memory Leak Suite', () => {
         variant: {
           source: () => $source,
           cases: {
-            A: (v: any) => v === 'A',
-            B: (v: any) => v === 'B',
+            A: (v: unknown) => v === 'A',
+            B: (v: unknown) => v === 'B',
           },
         },
         fn: () => ({}),
@@ -120,7 +130,9 @@ describe('Comprehensive Memory Leak Suite', () => {
 
       await detectLeak(
         () => create(M, {}),
-        () => {},
+        () => {
+          /* noop */
+        },
         (i) => i.destroy(),
       );
     });
@@ -165,8 +177,6 @@ describe('Comprehensive Memory Leak Suite', () => {
 
       // We need to access internal kv.$state.
       // In leak_brief.test.ts they cast kv to any to access $state.
-      const $state = (kv as any).$state;
-
       // Pre-warm cache to distinguish one-time setup from operation leaks
       kv.getItem('id');
 
@@ -177,11 +187,15 @@ describe('Comprehensive Memory Leak Suite', () => {
           // Access input.id to get a proper Lens object
           const lens = item.input.id;
 
-          const $store = select(lens as any).fallback(null);
-          const sub = $store.watch(() => {});
+          const $store = select(lens as unknown as any).fallback(null);
+          const sub = $store.watch(() => {
+            /* noop */
+          });
           return { sub, $store };
         },
-        () => {},
+        () => {
+          /* noop */
+        },
         ({ sub, $store }) => {
           sub();
           clearNode($store);
@@ -199,8 +213,12 @@ describe('Comprehensive Memory Leak Suite', () => {
           match({
             source: $source,
             cases: {
-              A: () => {},
-              _: () => {},
+              A: () => {
+                /* noop */
+              },
+              _: () => {
+                /* noop */
+              },
             },
           });
           return {};
@@ -209,7 +227,9 @@ describe('Comprehensive Memory Leak Suite', () => {
 
       await detectLeak(
         () => create(M, {}),
-        () => {},
+        () => {
+          /* noop */
+        },
         (i) => i.destroy(),
       );
     });

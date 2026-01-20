@@ -29,7 +29,7 @@ const LiquidSelector = ({
   return (
     <div
       className="flex bg-gray-200/60 backdrop-blur-md p-1.5 rounded-2xl border border-white/20 shadow-inner"
-      data-testid={`${testIdPrefix}-selector`}
+      data-testid={`selector-${testIdPrefix}-container`}
     >
       {options.map((opt) => {
         // Alias mapping for tests
@@ -42,6 +42,9 @@ const LiquidSelector = ({
           aliases.push('small');
         if (opt.id === 'thin') aliases.push('thin'); // explicit
 
+        // Use the first alias if available, otherwise fallback to ID
+        const testIdSuffix = aliases.length > 0 ? aliases[0] : opt.id;
+
         return (
           <button
             key={opt.id}
@@ -51,42 +54,9 @@ const LiquidSelector = ({
                 : 'text-gray-500 hover:text-gray-900 hover:bg-white/40'
             }`}
             onClick={() => onChange(opt.id)}
-            data-testid={`${testIdPrefix}-option-${opt.id}`}
+            data-testid={`selector-${testIdPrefix}-option-${testIdSuffix}`}
             data-selected={value === opt.id}
           >
-            <span
-              className="absolute inset-0"
-              data-testid={`${testIdPrefix}-option-${opt.label}`}
-            />
-            {/* Legacy/Duplicate IDs for compatibility */}
-            <span
-              className="absolute inset-0"
-              data-testid={`selector-${testIdPrefix}-option-${opt.id}`}
-            />
-            <span
-              className="absolute inset-0"
-              data-testid={`${testIdPrefix}-selector-${opt.id}`}
-            />
-            {aliases.map((alias) => (
-              <span
-                key={alias}
-                className="absolute inset-0"
-                data-testid={`${testIdPrefix}-option-${alias}`}
-                data-selected={value === opt.id ? 'true' : undefined}
-              />
-            ))}
-            {/* Specific fix for 'selector-size-option-thin' which implies 'dough' but uses 'size' prefix in old tests?
-                Actually the test expects 'selector-size-option-thin' for dough?
-                If so, we might need to be careful.
-                Let's assume 'selector-dough-option-thin' is correct for dough, but keep 'selector-size-option' generic if needed.
-            */}
-            {testIdPrefix === 'dough' && (
-              <span
-                className="absolute inset-0"
-                data-testid={`selector-size-option-${opt.id}`}
-              />
-            )}
-
             {opt.label}
           </button>
         );
@@ -417,7 +387,7 @@ export const PizzaDetails = ({
     <div className="space-y-6">
       {/* Selectors */}
       {showSelectors && (
-        <div className="space-y-3" data-testid="size-selector">
+        <div className="space-y-3" data-testid="selector-size-container">
           {sizes.length > 0 ? (
             <LiquidSelector
               options={sizes}
@@ -467,26 +437,8 @@ export const PizzaDetails = ({
                     : 'bg-white/80 backdrop-blur-md border-white shadow-sm hover:shadow-md hover:bg-white'
                 }`}
                 onClick={() => toggleExtra(ing.id)}
-                data-testid={`extra-ingredient-${ing.id}`}
+                data-testid={`ingredients-extra-item-${ing.id}`}
               >
-                <span
-                  className="absolute inset-0"
-                  data-testid={`ingredients-extra-item-${ing.id}`}
-                />
-                {ing.id === 'cheese_crust' && (
-                  <span
-                    className="absolute inset-0"
-                    data-testid={`extra-ingredient-cheese`}
-                  />
-                )}
-                <span
-                  className="absolute inset-0"
-                  data-testid={`ingredient-extra-${ing.id}`}
-                />
-                <span
-                  className="absolute inset-0"
-                  data-testid={`extra-ingredient-${ing.name}`}
-                />
                 <div className="absolute inset-0 bg-gradient-to-br from-white/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
                 {selectedExtras[ing.id] && (
@@ -542,26 +494,8 @@ export const PizzaDetails = ({
                     : 'bg-white border-gray-200 text-gray-700 shadow-sm'
                 }`}
                 onClick={() => toggleDefault(ing.id)}
-                data-testid={`default-ingredient-${ing.id}`}
+                data-testid={`ingredients-default-item-${ing.id}`}
               >
-                <span
-                  className={`absolute inset-0 ${removedDefaults[ing.id] ? 'line-through' : ''}`}
-                  data-testid={`ingredients-default-item-${ing.id}`}
-                />
-                {ing.id === 'red_onion' && (
-                  <span
-                    className="absolute inset-0"
-                    data-testid={`default-ingredient-onion`}
-                  />
-                )}
-                <span
-                  className="absolute inset-0"
-                  data-testid={`ingredient-default-${ing.id}`}
-                />
-                <span
-                  className="absolute inset-0"
-                  data-testid={`default-ingredient-${ing.name}`}
-                />
                 {ing.name}{' '}
                 {!removedDefaults[ing.id] && (
                   <svg
@@ -669,16 +603,8 @@ export const CoffeeDetails = ({
                     : 'bg-white/80 backdrop-blur-md border-white shadow-sm hover:shadow-md hover:bg-white'
                 }`}
                 onClick={() => toggleExtra(ing.id)}
-                data-testid={`extra-ingredient-${ing.id}`}
+                data-testid={`ingredients-extra-item-${ing.id}`}
               >
-                <span
-                  className="absolute inset-0"
-                  data-testid={`ingredients-extra-item-${ing.id}`}
-                />
-                <span
-                  className="absolute inset-0"
-                  data-testid={`extra-ingredient-${ing.name}`}
-                />
                 <div className="absolute inset-0 bg-gradient-to-br from-white/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
                 {selectedExtras[ing.id] && (
@@ -762,16 +688,8 @@ export const CocktailDetails = ({
                     : 'bg-white/80 backdrop-blur-md border-white shadow-sm hover:shadow-md hover:bg-white'
                 }`}
                 onClick={() => toggleExtra(ing.id)}
-                data-testid={`extra-ingredient-${ing.id}`}
+                data-testid={`ingredients-extra-item-${ing.id}`}
               >
-                <span
-                  className="absolute inset-0"
-                  data-testid={`ingredients-extra-item-${ing.id}`}
-                />
-                <span
-                  className="absolute inset-0"
-                  data-testid={`extra-ingredient-${ing.name}`}
-                />
                 <div className="absolute inset-0 bg-gradient-to-br from-white/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
                 {selectedExtras[ing.id] && (
@@ -877,16 +795,8 @@ export const BurgerDetails = ({
                     : 'bg-white/80 backdrop-blur-md border-white shadow-sm hover:shadow-md hover:bg-white'
                 }`}
                 onClick={() => toggleExtra(ing.id)}
-                data-testid={`extra-ingredient-${ing.id}`}
+                data-testid={`ingredients-extra-item-${ing.id}`}
               >
-                <span
-                  className="absolute inset-0"
-                  data-testid={`ingredients-extra-item-${ing.id}`}
-                />
-                <span
-                  className="absolute inset-0"
-                  data-testid={`extra-ingredient-${ing.name}`}
-                />
                 <div className="absolute inset-0 bg-gradient-to-br from-white/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
                 {selectedExtras[ing.id] && (
@@ -942,20 +852,8 @@ export const BurgerDetails = ({
                     : 'bg-white border-gray-200 text-gray-700 shadow-sm'
                 }`}
                 onClick={() => toggleDefault(ing.id)}
-                data-testid={`default-ingredient-${ing.id}`}
+                data-testid={`ingredients-default-item-${ing.id}`}
               >
-                <span
-                  className={`absolute inset-0 ${removedDefaults[ing.id] ? 'line-through' : ''}`}
-                  data-testid={`ingredients-default-item-${ing.id}`}
-                />
-                <span
-                  className="absolute inset-0"
-                  data-testid={`ingredient-default-${ing.id}`}
-                />
-                <span
-                  className="absolute inset-0"
-                  data-testid={`default-ingredient-${ing.name}`}
-                />
                 {ing.name}{' '}
                 {!removedDefaults[ing.id] && (
                   <svg

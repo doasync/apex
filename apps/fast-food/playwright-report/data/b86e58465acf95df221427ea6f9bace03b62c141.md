@@ -1,0 +1,304 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e3]:
+  - generic [ref=e10]:
+    - generic [ref=e11]:
+      - generic [ref=e12]:
+        - generic [ref=e13]:
+          - button "←" [ref=e14] [cursor=pointer]
+          - heading "Меню" [level=1] [ref=e15]
+        - generic [ref=e17] [cursor=pointer]: Dodo Pizza ▾
+      - generic [ref=e18]:
+        - button "Пицца" [ref=e19] [cursor=pointer]
+        - button "Закуски" [ref=e20] [cursor=pointer]
+        - button "Кофе" [ref=e21] [cursor=pointer]
+        - button "Напитки" [ref=e22] [cursor=pointer]
+        - button "Коктейли" [ref=e23] [cursor=pointer]
+        - button "Соусы" [ref=e24] [cursor=pointer]
+    - generic [ref=e25]:
+      - generic [ref=e26]:
+        - heading "Пицца" [level=2] [ref=e27]
+        - generic [ref=e28]:
+          - generic [ref=e29] [cursor=pointer]:
+            - img "Додо Пицца" [ref=e30]
+            - generic [ref=e31]:
+              - generic [ref=e32]: Додо Пицца
+              - generic [ref=e33]: Легендарная пицца. Бекон, митболы из говядины, пикантная пепперони, моцарелла, томаты, шампиньоны, сладкий перец, красный лук, чеснок, томатный соус
+              - generic [ref=e35]: от 639 ₽
+          - generic [ref=e36] [cursor=pointer]:
+            - img "Мексиканская" [ref=e37]
+            - generic [ref=e38]:
+              - generic [ref=e39]: Мексиканская
+              - generic [ref=e40]: Острая пицца с перчинкой. Цыпленок, острый перец халапеньо, соус сальса, томаты, сладкий перец, красный лук, моцарелла, томатный соус
+              - generic [ref=e42]: от 589 ₽
+          - generic [ref=e43] [cursor=pointer]:
+            - img "Сырный цыпленок" [ref=e44]
+            - generic [ref=e45]:
+              - generic [ref=e46]: Сырный цыпленок
+              - generic [ref=e47]: Нежный вкус. Цыпленок, моцарелла, сыры чеддер и пармезан, сырный соус, томаты
+              - generic [ref=e49]: от 539 ₽
+          - generic [ref=e50] [cursor=pointer]:
+            - img "Чизбургер-пицца" [ref=e51]
+            - generic [ref=e52]:
+              - generic [ref=e53]: Чизбургер-пицца
+              - generic [ref=e54]: Вкус любимого бургера. Мясной соус болоньезе, моцарелла, красный лук, томаты, соленые огурчики, соус бургер
+              - generic [ref=e56]: от 539 ₽
+          - generic [ref=e57] [cursor=pointer]:
+            - img "Ветчина и грибы" [ref=e58]
+            - generic [ref=e59]:
+              - generic [ref=e60]: Ветчина и грибы
+              - generic [ref=e61]: Классическое сочетание. Ветчина, шампиньоны, увеличенная порция моцареллы, томатный соус
+              - generic [ref=e63]: от 489 ₽
+          - generic [ref=e64] [cursor=pointer]:
+            - img "Пепперони Фреш" [ref=e65]
+            - generic [ref=e66]:
+              - generic [ref=e67]: Пепперони Фреш
+              - generic [ref=e68]: Легкая версия любимой классики. Пикантная пепперони, увеличенная порция моцареллы, томаты, томатный соус
+              - generic [ref=e70]: от 289 ₽
+          - generic [ref=e71] [cursor=pointer]:
+            - img "Аррива!" [ref=e72]
+            - generic [ref=e73]:
+              - generic [ref=e74]: Аррива!
+              - generic [ref=e75]: Яркая и острая. Цыпленок, острая чоризо, соус бургер, сладкий перец, красный лук, томаты, моцарелла, соус ранч, чеснок
+              - generic [ref=e77]: от 589 ₽
+          - generic [ref=e78] [cursor=pointer]:
+            - img "Овощи и грибы" [ref=e79]
+            - generic [ref=e80]:
+              - generic [ref=e81]: Овощи и грибы
+              - generic [ref=e82]: Сочная и легкая. Томатный соус, моцарелла, сладкий перец, шампиньоны, красный лук, томаты, маслины, брынза
+              - generic [ref=e84]: от 499 ₽
+          - generic [ref=e85] [cursor=pointer]:
+            - img "Broken Pizza" [ref=e86]
+            - generic [ref=e87]:
+              - generic [ref=e88]: Broken Pizza
+              - generic [ref=e89]: For testing purposes - missing sizes
+              - generic [ref=e91]: от 100 ₽
+      - generic [ref=e92]:
+        - heading "Закуски" [level=2] [ref=e93]
+        - generic [ref=e94]:
+          - generic [ref=e95] [cursor=pointer]:
+            - img "Додстер" [ref=e96]
+            - generic [ref=e97]:
+              - generic [ref=e98]: Додстер
+              - generic [ref=e99]: Легендарная горячая закуска с цыпленком, томатами, моцареллой, соусом ранч в тонкой пшеничной лепешке.
+              - generic [ref=e101]: от 169 ₽
+          - generic [ref=e102] [cursor=pointer]:
+            - img "Додстер Острый" [ref=e103]
+            - generic [ref=e104]:
+              - generic [ref=e105]: Додстер Острый
+              - generic [ref=e106]: Горячая закуска с цыпленком, перцем халапеньо, маринованными огурчиками, томатами, моцареллой и соусом барбекю.
+              - generic [ref=e108]: от 169 ₽
+          - generic [ref=e109] [cursor=pointer]:
+            - img "Картофель из печи" [ref=e110]
+            - generic [ref=e111]:
+              - generic [ref=e112]: Картофель из печи
+              - generic [ref=e113]: Запеченный в печи картофель с пряностями.
+              - generic [ref=e115]: от 99 ₽
+      - generic [ref=e116]:
+        - heading "Кофе" [level=2] [ref=e117]
+        - generic [ref=e118]:
+          - generic [ref=e119] [cursor=pointer]:
+            - img "Капучино" [ref=e120]
+            - generic [ref=e121]:
+              - generic [ref=e122]: Капучино
+              - generic [ref=e123]: Классический кофе с молочной пенкой
+              - generic [ref=e125]: от 149 ₽
+          - generic [ref=e126] [cursor=pointer]:
+            - img "Латте" [ref=e127]
+            - generic [ref=e128]:
+              - generic [ref=e129]: Латте
+              - generic [ref=e130]: Мягкий кофейный напиток с большим количеством молока
+              - generic [ref=e132]: от 159 ₽
+          - generic [ref=e133] [cursor=pointer]:
+            - img "Американо" [ref=e134]
+            - generic [ref=e135]:
+              - generic [ref=e136]: Американо
+              - generic [ref=e137]: Эспрессо с горячей водой
+              - generic [ref=e139]: от 109 ₽
+          - generic [ref=e140] [cursor=pointer]:
+            - img "Раф Цитрус" [ref=e141]
+            - generic [ref=e142]:
+              - generic [ref=e143]: Раф Цитрус
+              - generic [ref=e144]: Кофейный напиток со сливками и цитрусовым сахаром
+              - generic [ref=e146]: от 179 ₽
+          - generic [ref=e147] [cursor=pointer]:
+            - img "Кокосовый Латте" [ref=e148]
+            - generic [ref=e149]:
+              - generic [ref=e150]: Кокосовый Латте
+              - generic [ref=e151]: Латте на кокосовом молоке
+              - generic [ref=e153]: от 199 ₽
+      - generic [ref=e154]:
+        - heading "Напитки" [level=2] [ref=e155]
+        - generic [ref=e156]:
+          - generic [ref=e157] [cursor=pointer]:
+            - img "Добрый Кола" [ref=e158]
+            - generic [ref=e159]:
+              - generic [ref=e160]: Добрый Кола
+              - generic [ref=e161]: Классический вкус колы
+              - generic [ref=e163]: от 99 ₽
+          - generic [ref=e164] [cursor=pointer]:
+            - img "Добрый Кола Зеро" [ref=e165]
+            - generic [ref=e166]:
+              - generic [ref=e167]: Добрый Кола Зеро
+              - generic [ref=e168]: Любимый вкус без сахара
+              - generic [ref=e170]: от 99 ₽
+          - generic [ref=e171] [cursor=pointer]:
+            - img "Добрый Апельсин" [ref=e172]
+            - generic [ref=e173]:
+              - generic [ref=e174]: Добрый Апельсин
+              - generic [ref=e175]: Газированный напиток со вкусом апельсина
+              - generic [ref=e177]: от 99 ₽
+          - generic [ref=e178] [cursor=pointer]:
+            - img "Добрый Лимон-Лайм" [ref=e179]
+            - generic [ref=e180]:
+              - generic [ref=e181]: Добрый Лимон-Лайм
+              - generic [ref=e182]: Освежающий вкус лимона и лайма
+              - generic [ref=e184]: от 99 ₽
+          - generic [ref=e185] [cursor=pointer]:
+            - img "Сок Рич Яблочный" [ref=e186]
+            - generic [ref=e187]:
+              - generic [ref=e188]: Сок Рич Яблочный
+              - generic [ref=e189]: Восстановленный яблочный сок
+              - generic [ref=e191]: от 119 ₽
+          - generic [ref=e192] [cursor=pointer]:
+            - img "Сок Рич Апельсиновый" [ref=e193]
+            - generic [ref=e194]:
+              - generic [ref=e195]: Сок Рич Апельсиновый
+              - generic [ref=e196]: 100% апельсиновый сок
+              - generic [ref=e198]: от 129 ₽
+          - generic [ref=e199] [cursor=pointer]:
+            - img "Морс Клюквенный" [ref=e200]
+            - generic [ref=e201]:
+              - generic [ref=e202]: Морс Клюквенный
+              - generic [ref=e203]: Натуральный морс из клюквы
+              - generic [ref=e205]: от 109 ₽
+          - generic [ref=e206] [cursor=pointer]:
+            - img "Морс Смородиновый" [ref=e207]
+            - generic [ref=e208]:
+              - generic [ref=e209]: Морс Смородиновый
+              - generic [ref=e210]: Натуральный морс из черной смородины
+              - generic [ref=e212]: от 109 ₽
+          - generic [ref=e213] [cursor=pointer]:
+            - img "Вода негазированная" [ref=e214]
+            - generic [ref=e215]:
+              - generic [ref=e216]: Вода негазированная
+              - generic [ref=e217]: Чистая питьевая вода
+              - generic [ref=e219]: от 69 ₽
+      - generic [ref=e220]:
+        - heading "Коктейли" [level=2] [ref=e221]
+        - generic [ref=e222]:
+          - generic [ref=e223] [cursor=pointer]:
+            - img "Клубничный молочный коктейль" [ref=e224]
+            - generic [ref=e225]:
+              - generic [ref=e226]: Клубничный молочный коктейль
+              - generic [ref=e227]: Молочный коктейль с клубничным сиропом
+              - generic [ref=e229]: от 179 ₽
+          - generic [ref=e230] [cursor=pointer]:
+            - img "Шоколадный молочный коктейль" [ref=e231]
+            - generic [ref=e232]:
+              - generic [ref=e233]: Шоколадный молочный коктейль
+              - generic [ref=e234]: Молочный коктейль с какао и шоколадным сиропом
+              - generic [ref=e236]: от 179 ₽
+          - generic [ref=e237] [cursor=pointer]:
+            - img "Ванильный молочный коктейль" [ref=e238]
+            - generic [ref=e239]:
+              - generic [ref=e240]: Ванильный молочный коктейль
+              - generic [ref=e241]: Классический молочный коктейль
+              - generic [ref=e243]: от 179 ₽
+          - generic [ref=e244] [cursor=pointer]:
+            - img "Молочный коктейль с печеньем Орео" [ref=e245]
+            - generic [ref=e246]:
+              - generic [ref=e247]: Молочный коктейль с печеньем Орео
+              - generic [ref=e248]: Молочный коктейль с крошкой печенья Орео
+              - generic [ref=e250]: от 199 ₽
+          - generic [ref=e251] [cursor=pointer]:
+            - img "Банановый молочный коктейль" [ref=e252]
+            - generic [ref=e253]:
+              - generic [ref=e254]: Банановый молочный коктейль
+              - generic [ref=e255]: Молочный коктейль с банановым пюре
+              - generic [ref=e257]: от 179 ₽
+      - generic [ref=e258]:
+        - heading "Соусы" [level=2] [ref=e259]
+        - generic [ref=e260]:
+          - generic [ref=e261] [cursor=pointer]:
+            - img "Сырный соус" [ref=e262]
+            - generic [ref=e263]:
+              - generic [ref=e264]: Сырный соус
+              - generic [ref=e265]: Классический сырный соус
+              - generic [ref=e267]: от 35 ₽
+          - generic [ref=e268] [cursor=pointer]:
+            - img "Чесночный соус" [ref=e269]
+            - generic [ref=e270]:
+              - generic [ref=e271]: Чесночный соус
+              - generic [ref=e272]: Ароматный чесночный соус
+              - generic [ref=e274]: от 35 ₽
+          - generic [ref=e275] [cursor=pointer]:
+            - img "Барбекю" [ref=e276]
+            - generic [ref=e277]:
+              - generic [ref=e278]: Барбекю
+              - generic [ref=e279]: Соус с дымком
+              - generic [ref=e281]: от 35 ₽
+          - generic [ref=e282] [cursor=pointer]:
+            - img "Ранч" [ref=e283]
+            - generic [ref=e284]:
+              - generic [ref=e285]: Ранч
+              - generic [ref=e286]: Сливочно-чесночный соус с травами
+              - generic [ref=e288]: от 35 ₽
+          - generic [ref=e289] [cursor=pointer]:
+            - img "Бургер" [ref=e290]
+            - generic [ref=e291]:
+              - generic [ref=e292]: Бургер
+              - generic [ref=e293]: Пикантный соус для любителей бургеров
+              - generic [ref=e295]: от 35 ₽
+          - generic [ref=e296] [cursor=pointer]:
+            - img "Малиновое варенье" [ref=e297]
+            - generic [ref=e298]:
+              - generic [ref=e299]: Малиновое варенье
+              - generic [ref=e300]: Сладкое дополнение к десертам и сырникам
+              - generic [ref=e302]: от 35 ₽
+          - generic [ref=e303] [cursor=pointer]:
+            - img "Сгущенное молоко" [ref=e304]
+            - generic [ref=e305]:
+              - generic [ref=e306]: Сгущенное молоко
+              - generic [ref=e307]: Классическая сгущенка
+              - generic [ref=e309]: от 35 ₽
+          - generic [ref=e310] [cursor=pointer]:
+            - img "Карри" [ref=e311]
+            - generic [ref=e312]:
+              - generic [ref=e313]: Карри
+              - generic [ref=e314]: Пряный индийский соус
+              - generic [ref=e316]: от 35 ₽
+  - generic [ref=e322]:
+    - heading "Рестораны" [level=1] [ref=e324]
+    - generic [ref=e325]:
+      - generic [ref=e326] [cursor=pointer]:
+        - generic [ref=e327]:
+          - img "Dodo Pizza" [ref=e328]
+          - generic [ref=e329]:
+            - generic [ref=e330]: Пицца
+            - generic [ref=e331]: Паста
+          - generic [ref=e332]:
+            - generic [ref=e333]: ★ 4.8
+            - generic [ref=e334]: (1.2k)
+        - generic [ref=e335]:
+          - generic [ref=e336]:
+            - heading "Dodo Pizza" [level=2] [ref=e337]
+            - generic [ref=e338]: 35 мин
+          - paragraph [ref=e339]: ul. Amurskaya 1A
+      - generic [ref=e340] [cursor=pointer]:
+        - generic [ref=e341]:
+          - img "KFC" [ref=e342]
+          - generic [ref=e343]:
+            - generic [ref=e344]: Бургеры
+            - generic [ref=e345]: Курица
+          - generic [ref=e346]:
+            - generic [ref=e347]: ★ 4.6
+            - generic [ref=e348]: (3.1k)
+        - generic [ref=e349]:
+          - generic [ref=e350]:
+            - heading "KFC" [level=2] [ref=e351]
+            - generic [ref=e352]: 25 мин
+          - paragraph [ref=e353]: ul. Tverskaya 10
+  - button "+" [ref=e354] [cursor=pointer]
+```

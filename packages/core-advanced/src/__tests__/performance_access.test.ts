@@ -46,6 +46,8 @@ describe('Performance Architecture Verification', () => {
 
     expect(is.store(themeStore)).toBe(true);
     expect(themeStore.getState()).toBe('light'); // Default
+
+    expect(is.store(notifStore)).toBe(true);
   });
 
   it('should use O(1) array access for properties', () => {

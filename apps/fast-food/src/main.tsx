@@ -27,13 +27,9 @@ function Root() {
       {apps.map(({ id, instance }, index) => (
         <div
           key={id}
-          data-testid={`instance-${index + 1}`}
+          data-testid={`shell-instance-container-${index}`}
           className="contents relative"
         >
-          <span
-            className="absolute inset-0 pointer-events-none"
-            data-testid={`shell-instance-container-${index}`}
-          />
           <AppProvider app={instance}>
             <AppView />
           </AppProvider>
@@ -43,12 +39,8 @@ function Root() {
         className="add-app-button relative"
         onClick={addApp}
         title="Add another phone"
-        data-testid="add-instance-fab"
+        data-testid="shell-add-instance-button"
       >
-        <span
-          className="absolute inset-0"
-          data-testid="shell-add-instance-button"
-        />
         +
       </button>
     </div>

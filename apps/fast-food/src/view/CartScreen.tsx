@@ -121,17 +121,8 @@ export const CartScreen = () => {
             price={total}
             className="pointer-events-auto relative"
             icon={null}
-            data-testid="checkout-button"
-          >
-            <span
-              className="absolute inset-0"
-              data-testid="cart-checkout-button"
-            />
-            <span
-              className="absolute inset-0"
-              data-testid="save-changes-button"
-            />
-          </MainButton>
+            data-testid="cart-checkout-button"
+          ></MainButton>
         </div>
       )}
     </div>

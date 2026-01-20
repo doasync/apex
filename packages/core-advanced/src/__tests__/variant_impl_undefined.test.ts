@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { model, define, create } from '../index';
+import { Store } from 'effector';
 
 describe('Model Instance - Variant Implementation Robustness', () => {
   it('should not throw if a variant implementation returns undefined', () => {
@@ -8,10 +9,11 @@ describe('Model Instance - Variant Implementation Robustness', () => {
         $status: define.store<'active' | 'inactive'>('active'),
       },
       variant: {
-        source: (input: any) => input.$status,
+        source: (input: { $status: Store<'active' | 'inactive'> }) =>
+          input.$status,
         cases: {
-          active: (v: any) => v === 'active',
-          inactive: (v: any) => v === 'inactive',
+          active: (v: string) => v === 'active',
+          inactive: (v: string) => v === 'inactive',
         },
       },
       impl: {

@@ -1,13 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  createStore,
-  createEvent,
-  sample,
-  Store,
-  Event,
-  is,
-  clearNode,
-} from 'effector';
+import { createStore, sample, clearNode } from 'effector';
 import { model } from '../model';
 import { define } from '../define';
 import { keyval } from '../keyval';
@@ -99,7 +91,7 @@ describe('Memory Leak Comprehensive Suite', () => {
       const item = kv.getItem('id');
 
       // LensProxy exposes internal source via activeVariant getter for matching
-      const internalSource = item.activeVariant as any;
+      const internalSource = (item as any).activeVariant as any;
 
       // match() subscribes to _sourceEvent (which is activeVariant store in this context)
       // or _activeVariants store depending on implementation
@@ -109,7 +101,9 @@ describe('Memory Leak Comprehensive Suite', () => {
         match({
           source: internalSource,
           cases: {
-            default: () => {},
+            default: () => {
+              /* noop */
+            },
           },
         });
       }
@@ -130,7 +124,7 @@ describe('Memory Leak Comprehensive Suite', () => {
         const $store = createStore(`id-${i}`);
         const item = kv.getItem($store);
         // Access property to ensure proxy is active
-        const _ = item.id;
+        void (item as any).id;
       }
 
       const finalInstancesSubs = getSubscriberCount((kv as any).$instances);
@@ -149,7 +143,9 @@ describe('Memory Leak Comprehensive Suite', () => {
         // Convert to store (simulated via select().fallback(null))
         const $store = select(lens as any).fallback(null);
         // Subscribe to ensure it activates
-        const sub = $store.watch(() => {});
+        const sub = $store.watch(() => {
+          /* noop */
+        });
         sub(); // Unsubscribe immediately
         clearNode($store);
       }
@@ -171,8 +167,8 @@ describe('Memory Leak Comprehensive Suite', () => {
           // resolvedVariant = variant || (input as { type?: string })?.type;
           // It uses input.type to determine variant if not provided!
           cases: {
-            A: (type: any) => type === 'A',
-            B: (type: any) => type === 'B',
+            A: (type: unknown) => type === 'A',
+            B: (type: unknown) => type === 'B',
           },
         },
       });
@@ -206,7 +202,9 @@ describe('Memory Leak Comprehensive Suite', () => {
         kv.add({ id, input: { id } });
         const cursor = createCursor(kv);
         const derived = cursor.filter(() => true);
-        const sub = derived.$items.watch(() => {});
+        const sub = derived.$items.watch(() => {
+          /* noop */
+        });
 
         kv.remove(id);
         sub(); // Unsubscribe

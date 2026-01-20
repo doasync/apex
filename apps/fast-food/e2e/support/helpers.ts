@@ -20,8 +20,8 @@ export async function addToCart(page: Page) {
 }
 
 export async function openCart(page: Page) {
-  // Expected ID: cart-button (was menu-global-cart-button)
-  await page.getByTestId('cart-button').click();
+  // Expected ID: menu-global-cart-button
+  await page.getByTestId('menu-global-cart-button').click();
 }
 
 export async function checkout(page: Page) {

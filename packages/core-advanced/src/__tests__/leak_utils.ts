@@ -14,13 +14,15 @@ export function getSubscriberCount(unit: any): number {
 export async function checkMemoryLeak({
   targets,
   setup,
-  trigger = () => {},
+  trigger = () => {
+    /* noop */
+  },
   teardown,
 }: {
-  targets: any[]; // List of long-lived units to monitor
-  setup: () => any;
-  trigger?: (instance: any) => void | Promise<void>;
-  teardown: (instance: any) => void;
+  targets: unknown[]; // List of long-lived units to monitor
+  setup: () => unknown;
+  trigger?: (instance: unknown) => void | Promise<void>;
+  teardown: (instance: unknown) => void;
 }) {
   const initialSubs = targets.map(getSubscriberCount);
 

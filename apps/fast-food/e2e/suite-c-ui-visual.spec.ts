@@ -58,7 +58,7 @@ test.describe('Suite C: UI/Visual', () => {
       // TC-012
       await selectRestaurant(page, 'dodo');
       // Initially hidden
-      await expect(page.getByTestId('cart-button')).toBeHidden();
+      await expect(page.getByTestId('menu-global-cart-button')).toBeHidden();
 
       // Add item
       await openProduct(page, 'pepperoni'); // Assuming 'pepperoni' exists
@@ -66,7 +66,7 @@ test.describe('Suite C: UI/Visual', () => {
       // Product screen closes automatically
 
       // Now visible
-      await expect(page.getByTestId('cart-button')).toBeVisible();
+      await expect(page.getByTestId('menu-global-cart-button')).toBeVisible();
     });
   });
 
@@ -78,7 +78,7 @@ test.describe('Suite C: UI/Visual', () => {
       await selectRestaurant(page, 'dodo');
       await openProduct(page, 'pepperoni');
 
-      const footer = page.getByTestId('add-to-cart-button');
+      const footer = page.getByTestId('product-detail-add-button');
       await expect(footer).toBeVisible();
 
       // Check if it contains price (text check)
@@ -103,7 +103,7 @@ test.describe('Suite C: UI/Visual', () => {
 
       // Find a default ingredient (e.g., Mozzarella)
       const defaultIngredient = page
-        .getByTestId('default-ingredient-mozzarella')
+        .getByTestId('ingredients-default-item-mozzarella')
         .first();
 
       // If not found, we might need to skip or try another
@@ -183,7 +183,7 @@ test.describe('Suite C: UI/Visual', () => {
       // Product screen closes automatically
 
       await openCart(page);
-      const cartTotal = await getPrice(page, 'checkout-button');
+      const cartTotal = await getPrice(page, 'cart-checkout-button');
 
       await checkout(page);
 
@@ -214,7 +214,7 @@ test.describe('Suite C: UI/Visual', () => {
       await page.getByTestId('cart-item-decrement-pepperoni').click();
 
       // Check item container style
-      const item = page.getByTestId('cart-item-container-pepperoni').first();
+      const item = page.getByTestId('cart-item-pepperoni').first();
       await expect(item).toHaveAttribute('data-soft-deleted', 'true');
     });
   });

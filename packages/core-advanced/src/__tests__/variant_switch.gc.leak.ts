@@ -11,7 +11,7 @@ const g =
         ? global
         : typeof window !== 'undefined'
           ? window
-          : self) as any);
+          : self) as unknown as Record<string, unknown>);
 
 const getGC = () => g.gc;
 declare const WeakRef: any;
@@ -23,11 +23,11 @@ async function runGC() {
     return;
   }
   await new Promise((resolve) => setTimeout(resolve, 0));
-  gc();
+  (gc as () => void)();
   await new Promise((resolve) => setTimeout(resolve, 50));
-  gc();
+  (gc as () => void)();
   await new Promise((resolve) => setTimeout(resolve, 100));
-  gc();
+  (gc as () => void)();
 }
 
 describe('Memory Leak: Variant Switch', () => {

@@ -9,6 +9,7 @@ import {
 } from 'effector';
 import { Keyval, LensProxy, InferKeyvalInput } from './keyval';
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const FinalizationRegistry: any;
 
 const cursorRegistry = new FinalizationRegistry((units: any[]) => {
@@ -104,7 +105,7 @@ function createCursorImpl<M>(
   const $isEmpty = $sourceIds.map((s) => s.length === 0);
 
   const token = {};
-  const unitsToClear: any[] = [
+  const unitsToClear: unknown[] = [
     remove,
     removeFx,
     update,
@@ -148,7 +149,7 @@ function createCursorImpl<M>(
         ({ ids, state }: { ids: string[]; state: Record<string, unknown> }) => {
           ids.forEach((id) => {
             if (!state[id]) return;
-            const proxy = createValueProxy(state[id]);
+            const proxy = createValueProxy(state[id] as object);
             fn(proxy as LensProxy<M>);
           });
         },
@@ -166,7 +167,7 @@ function createCursorImpl<M>(
         return ids.some((id) => {
           const itemState = state[id];
           if (!itemState) return false;
-          const proxy = createSyncProxy(itemState);
+          const proxy = createSyncProxy(itemState as object);
           const result = predicate(proxy as LensProxy<M>);
           if (result && typeof result === 'object' && 'getState' in result) {
             return (result as unknown as MockStore<boolean>).getState();
@@ -180,7 +181,7 @@ function createCursorImpl<M>(
         return ids.every((id) => {
           const itemState = state[id];
           if (!itemState) return false;
-          const proxy = createSyncProxy(itemState);
+          const proxy = createSyncProxy(itemState as object);
           const result = predicate(proxy as LensProxy<M>);
           if (result && typeof result === 'object' && 'getState' in result) {
             return (result as unknown as MockStore<boolean>).getState();
@@ -210,7 +211,7 @@ function createCursorImpl<M>(
           // Graceful handling for missing state (though shouldn't happen if id is in list)
           if (!itemState) return null as unknown;
 
-          const proxy = createValueProxy(itemState);
+          const proxy = createValueProxy(itemState as object);
           const result = fn(proxy as LensProxy<M>);
 
           if (result && typeof result === 'object' && 'getState' in result) {
@@ -226,7 +227,7 @@ function createCursorImpl<M>(
           const itemState = state[id];
           if (!itemState) return false;
 
-          const proxy = createSyncProxy(itemState);
+          const proxy = createSyncProxy(itemState as object);
           const result = predicate(proxy as LensProxy<M>);
 
           if (result && typeof result === 'object' && 'getState' in result) {
@@ -246,8 +247,8 @@ function createCursorImpl<M>(
           if (!stateA) return 0;
           if (!stateB) return 0;
 
-          const proxyA = createValueProxy(stateA) as LensProxy<M>;
-          const proxyB = createValueProxy(stateB) as LensProxy<M>;
+          const proxyA = createValueProxy(stateA as object) as LensProxy<M>;
+          const proxyB = createValueProxy(stateB as object) as LensProxy<M>;
 
           return comparator(proxyA, proxyB);
         });
@@ -259,7 +260,7 @@ function createCursorImpl<M>(
       if (typeof FinalizationRegistry !== 'undefined') {
         cursorRegistry.unregister(token);
       }
-      unitsToClear.forEach((unit) => clearNode(unit));
+      unitsToClear.forEach((unit) => clearNode(unit as any));
     },
   };
 

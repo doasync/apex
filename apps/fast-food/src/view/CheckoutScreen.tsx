@@ -30,10 +30,6 @@ const ReceiptItem = ({ id, model }: { id: string; model: any }) => {
       className="relative flex justify-between items-start py-2 border-b border-dashed border-gray-300 last:border-0 font-mono text-sm text-gray-800"
       data-testid={`receipt-item-${id}`}
     >
-      <span
-        className="absolute inset-0"
-        data-testid={`receipt-item-${nameSlug}`}
-      />
       <div className="flex-1 pr-4">
         <div className="font-bold">{name}</div>
         <Match model={item} cases={cases as any} mode="cart" />
@@ -115,10 +111,6 @@ export const CheckoutScreen = () => {
                 <div className="flex justify-between items-center font-mono text-lg font-black text-gray-900">
                   <span>ИТОГО</span>
                   <span data-testid="receipt-total-price">{total} ₽</span>
-                  <span
-                    className="absolute inset-0"
-                    data-testid="receipt-total"
-                  />
                 </div>
               </div>
 
@@ -140,13 +132,8 @@ export const CheckoutScreen = () => {
           label="В меню"
           icon={null}
           className="pointer-events-auto relative"
-          data-testid="back-to-menu-button"
-        >
-          <span
-            className="absolute inset-0"
-            data-testid="success-back-button"
-          />
-        </MainButton>
+          data-testid="success-back-button"
+        ></MainButton>
       </div>
     </div>
   );

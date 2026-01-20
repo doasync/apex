@@ -457,7 +457,11 @@ function traverseAndBind(
 ) {
   if (!obj || typeof obj !== 'object') return;
   if (visited.has(obj)) return;
-  visited.add(obj);
+
+  // Don't let stores/events block other paths to the same unit
+  if (!is.unit(obj)) {
+    visited.add(obj);
+  }
 
   for (const key in obj) {
     if (
@@ -465,9 +469,11 @@ function traverseAndBind(
       key === '__impls' ||
       key === '__fn' ||
       key === 'variant' ||
-      key === '_facets'
+      key === '_facets' ||
+      key === 'facets'
     )
       continue;
+
     const val = (obj as Record<string, unknown>)[key];
 
     if (is.store(val)) {

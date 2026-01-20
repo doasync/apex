@@ -269,7 +269,7 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
           <div
             ref={tabsRef}
             className="flex overflow-x-auto px-4 py-3 gap-2 border-b border-[#e2e2e9] no-scrollbar"
-            data-testid="category-tabs"
+            data-testid="menu-category-tabs"
           >
             {categories.map((cat) => (
               <button
@@ -280,15 +280,10 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
                     : 'bg-gray-100 text-[#333]'
                 }`}
                 onClick={() => scrollTo(cat.id)}
-                data-testid={`category-tab-${cat.id.split('_')[1]}`}
+                data-testid={`menu-category-tab-${cat.id.split('_')[1]}`}
                 data-active={activeTab === cat.id}
               >
-                <span
-                  data-testid={`menu-category-tab-${cat.id.split('_')[1]}`}
-                  data-active={activeTab === cat.id}
-                >
-                  {cat.title}
-                </span>
+                <span data-active={activeTab === cat.id}>{cat.title}</span>
               </button>
             ))}
           </div>
@@ -300,7 +295,7 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
               key={cat.id}
               id={cat.id}
               className="scroll-mt-[120px]"
-              data-testid={`category-section-${cat.id.split('_')[1]}`}
+              data-testid={`menu-category-section-${cat.id.split('_')[1]}`}
             >
               <h2
                 className="text-2xl font-bold pt-4 pb-4"
@@ -330,7 +325,7 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
             onClick={() => toCart()}
             price={total}
             className="pointer-events-auto"
-            data-testid="cart-button"
+            data-testid="menu-global-cart-button"
           />
         </div>
       )}
@@ -369,31 +364,25 @@ const ProductCard = ({
     <div
       className="group flex flex-col bg-white rounded-[24px] overflow-hidden border border-[#e2e2e9] p-3 h-full cursor-pointer active:scale-[0.98] transition-all shadow-sm hover:shadow-md"
       onClick={onAdd}
-      data-testid={testId ? `product-card-${testId}` : undefined}
+      data-testid={
+        testId ? `menu-product-card-${testId}` : `menu-product-card-${index}`
+      }
     >
       <img
         src={bg}
         alt={item.name}
         className="w-full aspect-square object-cover mb-3 rounded-xl"
         data-testid={
-          testId ? `menu-product-card-${testId}` : `menu-product-card-${index}`
+          testId
+            ? `menu-product-image-${testId}`
+            : `menu-product-image-${index}`
         }
       />
       <div className="flex-1 flex flex-col px-1">
-        <div
-          className="font-bold text-[1rem] mb-1 line-clamp-2 leading-tight text-[#333] group-hover:text-[var(--theme-color,#ff6900)] transition-colors"
-          data-testid={testId ? `product-card-${item.name}` : undefined}
-        >
+        <div className="font-bold text-[1rem] mb-1 line-clamp-2 leading-tight text-[#333] group-hover:text-[var(--theme-color,#ff6900)] transition-colors">
           {item.name}
         </div>
-        <div
-          className="text-xs text-gray-400 line-clamp-3 mb-3 flex-1 leading-normal"
-          data-testid={
-            index === 0
-              ? `product-card-${index}`
-              : `product-card-index-${index}`
-          }
-        >
+        <div className="text-xs text-gray-400 line-clamp-3 mb-3 flex-1 leading-normal">
           {item.description}
         </div>
         <div className="flex justify-start items-center mt-auto pb-1">

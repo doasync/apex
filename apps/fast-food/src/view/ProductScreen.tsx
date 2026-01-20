@@ -127,16 +127,12 @@ export const ProductScreen = () => {
       price={params.editId ? undefined : total}
       icon={params.editId ? null : <PlusIcon />}
       className="pointer-events-auto relative"
-      data-testid="add-to-cart-button"
-    >
-      <span
-        className="absolute inset-0"
-        data-testid="product-detail-add-button"
-      />
-      {params.editId && (
-        <span className="absolute inset-0" data-testid="save-changes-button" />
-      )}
-    </MainButton>
+      data-testid={
+        mode === 'ingredients'
+          ? 'ingredients-done-button'
+          : 'product-detail-add-button'
+      }
+    ></MainButton>
   );
 
   if (mode === 'ingredients') {
@@ -144,19 +140,15 @@ export const ProductScreen = () => {
       <div
         className="absolute inset-0 bg-[#f3f3f7] z-[100] flex flex-col animate-in slide-in-from-bottom duration-300"
         style={getRestaurantTheme(params.restaurantId as string)}
-        data-testid="ingredients-screen-container"
+        data-testid="ingredients-screen"
       >
         <div className="w-full h-full flex flex-col">
           <div className="sticky top-0 bg-white/80 backdrop-blur-md z-10 px-4 py-4 border-b border-gray-100 flex justify-between items-center">
             <button
               onClick={() => toggleMode()}
               className="relative text-2xl w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 active:scale-90 transition-all"
-              data-testid="close-product-button"
+              data-testid="product-detail-close"
             >
-              <span
-                className="absolute inset-0"
-                data-testid="product-detail-close"
-              />
               ✕
             </button>
             <div className="flex flex-col items-center">
@@ -231,12 +223,8 @@ export const ProductScreen = () => {
         <button
           onClick={close}
           className="absolute top-6 left-6 z-50 w-10 h-10 bg-white/40 backdrop-blur-md border border-white/20 rounded-full flex items-center justify-center text-xl shadow-md hover:bg-white/60 active:scale-90 transition-all"
-          data-testid="close-product-button"
+          data-testid="product-detail-close"
         >
-          <span
-            className="absolute inset-0"
-            data-testid="product-detail-close"
-          />
           ✕
         </button>
 
@@ -252,16 +240,8 @@ export const ProductScreen = () => {
               <button
                 onClick={() => toggleMode()}
                 className="relative bg-white text-[#333] px-6 py-3 rounded-full shadow-xl border border-gray-100 flex items-center gap-2 font-bold text-sm hover:bg-gray-50 active:scale-95 transition-all"
-                data-testid="configure-ingredients-button"
+                data-testid="product-detail-ingredients-fab"
               >
-                <span
-                  className="absolute inset-0"
-                  data-testid="toggle-ingredients-mode"
-                />
-                <span
-                  className="absolute inset-0"
-                  data-testid="product-detail-ingredients-fab"
-                />
                 <PencilIcon className="w-4 h-4 text-gray-600" />
                 <span>
                   {hasCustomizableIngredients ? 'Настроить состав' : 'Состав'}

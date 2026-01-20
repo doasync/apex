@@ -1,0 +1,159 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e3]:
+  - generic [ref=e10]:
+    - generic [ref=e11]:
+      - generic [ref=e12]:
+        - generic [ref=e13]:
+          - button "←" [ref=e14] [cursor=pointer]
+          - heading "Меню" [level=1] [ref=e15]
+        - generic [ref=e17] [cursor=pointer]: KFC ▾
+      - generic [ref=e18]:
+        - button "Бургеры" [ref=e19] [cursor=pointer]
+        - button "Твистеры" [ref=e20] [cursor=pointer]
+        - button "Баскеты" [ref=e21] [cursor=pointer]
+        - button "Снэки" [ref=e22] [cursor=pointer]
+        - button "Напитки" [ref=e23] [cursor=pointer]
+        - button "Соусы" [ref=e24] [cursor=pointer]
+    - generic [ref=e25]:
+      - generic [ref=e26]:
+        - heading "Бургеры" [level=2] [ref=e27]
+        - generic [ref=e28]:
+          - generic [ref=e29] [cursor=pointer]:
+            - img "Сандерс Бургер Оригинальный" [ref=e30]
+            - generic [ref=e31]:
+              - generic [ref=e32]: Сандерс Бургер Оригинальный
+              - generic [ref=e33]: Легендарное филе в секретной панировке 11 трав и специй, хрустящие маринованные огурчики, сладкий красный лук и фирменный соус на мягкой булочке с кунжутом.
+              - generic [ref=e35]: от 179 ₽
+          - generic [ref=e36] [cursor=pointer]:
+            - img "Шефбургер Де Люкс" [ref=e37]
+            - generic [ref=e38]:
+              - generic [ref=e39]: Шефбургер Де Люкс
+              - generic [ref=e40]: Большое сочное филе, свежие томаты, хрустящий салат айсберг и сливочный соус Цезарь. Идеальный баланс вкуса.
+              - generic [ref=e42]: от 199 ₽
+          - generic [ref=e43] [cursor=pointer]:
+            - img "Маэстро Бургер Гурмэ" [ref=e44]
+            - generic [ref=e45]:
+              - generic [ref=e46]: Маэстро Бургер Гурмэ
+              - generic [ref=e47]: Премиальный бургер на бриоши. Нежное филе, благородный сыр Эмменталь, копченый бекон, свежий салат и авторский соус.
+              - generic [ref=e49]: от 289 ₽
+      - generic [ref=e50]:
+        - heading "Твистеры" [level=2] [ref=e51]
+        - generic [ref=e52]:
+          - generic [ref=e53] [cursor=pointer]:
+            - img "Твистер Оригинальный" [ref=e54]
+            - generic [ref=e55]:
+              - generic [ref=e56]: Твистер Оригинальный
+              - generic [ref=e57]: "Классика жанра: кусочки нежного филе, свежие томаты, салат и майонезный соус, завернутые в пшеничную тортилью, поджаренную на гриле."
+              - generic [ref=e59]: от 199 ₽
+          - generic [ref=e60] [cursor=pointer]:
+            - img "Твистер Спешл" [ref=e61]
+            - generic [ref=e62]:
+              - generic [ref=e63]: Твистер Спешл
+              - generic [ref=e64]: Насыщенный вкус с беконом, сыром и пикантным горчичным соусом.
+              - generic [ref=e66]: от 229 ₽
+      - generic [ref=e67]:
+        - heading "Баскеты" [level=2] [ref=e68]
+        - generic [ref=e69]:
+          - generic [ref=e70] [cursor=pointer]:
+            - img "Баскет Дуэт" [ref=e71]
+            - generic [ref=e72]:
+              - generic [ref=e73]: Баскет Дуэт
+              - generic [ref=e74]: "Идеальный набор для двоих: 2 ножки, 4 крыла, 4 стрипса и 2 малых картофеля фри."
+              - generic [ref=e76]: от 449 ₽
+          - generic [ref=e77] [cursor=pointer]:
+            - img "Баскет 25 Крыльев" [ref=e78]
+            - generic [ref=e79]:
+              - generic [ref=e80]: Баскет 25 Крыльев
+              - generic [ref=e81]: Гора легендарных острых крылышек для большой компании. Только хардкор.
+              - generic [ref=e83]: от 799 ₽
+      - generic [ref=e84]:
+        - heading "Снэки" [level=2] [ref=e85]
+        - generic [ref=e86]:
+          - generic [ref=e87] [cursor=pointer]:
+            - img "Картофель Фри" [ref=e88]
+            - generic [ref=e89]:
+              - generic [ref=e90]: Картофель Фри
+              - generic [ref=e91]: Золотистые, хрустящие ломтики картофеля, обжаренные до совершенства.
+              - generic [ref=e93]: от 89 ₽
+          - generic [ref=e94] [cursor=pointer]:
+            - img "Наггетсы" [ref=e95]
+            - generic [ref=e96]:
+              - generic [ref=e97]: Наггетсы
+              - generic [ref=e98]: Нежнейшее куриное филе в фирменной панировке. Идеально с соусом.
+              - generic [ref=e100]: от 99 ₽
+      - generic [ref=e101]:
+        - heading "Напитки" [level=2] [ref=e102]
+        - generic [ref=e103]:
+          - generic [ref=e104] [cursor=pointer]:
+            - img "Добрый Кола" [ref=e105]
+            - generic [ref=e106]:
+              - generic [ref=e107]: Добрый Кола
+              - generic [ref=e108]: Классический вкус колы
+              - generic [ref=e110]: от 99 ₽
+          - generic [ref=e111] [cursor=pointer]:
+            - img "Добрый Апельсин" [ref=e112]
+            - generic [ref=e113]:
+              - generic [ref=e114]: Добрый Апельсин
+              - generic [ref=e115]: Газированный напиток со вкусом апельсина
+              - generic [ref=e117]: от 99 ₽
+          - generic [ref=e118] [cursor=pointer]:
+            - img "Липтон Зеленый Чай" [ref=e119]
+            - generic [ref=e120]:
+              - generic [ref=e121]: Липтон Зеленый Чай
+              - generic [ref=e122]: Холодный чай
+              - generic [ref=e124]: от 99 ₽
+          - generic [ref=e125] [cursor=pointer]:
+            - img "Вода негазированная" [ref=e126]
+            - generic [ref=e127]:
+              - generic [ref=e128]: Вода негазированная
+              - generic [ref=e129]: Чистая питьевая вода
+              - generic [ref=e131]: от 69 ₽
+          - generic [ref=e132] [cursor=pointer]:
+            - img "Милкшейк Клубнично-Сливочный" [ref=e133]
+            - generic [ref=e134]:
+              - generic [ref=e135]: Милкшейк Клубнично-Сливочный
+              - generic [ref=e136]: Густой молочный коктейль с натуральным клубничным пюре.
+              - generic [ref=e138]: от 129 ₽
+          - generic [ref=e139] [cursor=pointer]:
+            - img "Лимонад Маракуйя-Манго" [ref=e140]
+            - generic [ref=e141]:
+              - generic [ref=e142]: Лимонад Маракуйя-Манго
+              - generic [ref=e143]: Освежающий тропический лимонад со льдом.
+              - generic [ref=e145]: от 119 ₽
+      - generic [ref=e146]:
+        - heading "Соусы" [level=2] [ref=e147]
+        - generic [ref=e148]:
+          - generic [ref=e149] [cursor=pointer]:
+            - img "Сырный Пармеджано" [ref=e150]
+            - generic [ref=e151]:
+              - generic [ref=e152]: Сырный Пармеджано
+              - generic [ref=e153]: Нежный соус с богатым вкусом сыра Пармезан.
+              - generic [ref=e155]: от 40 ₽
+          - generic [ref=e156] [cursor=pointer]:
+            - img "Барбекю Смоки" [ref=e157]
+            - generic [ref=e158]:
+              - generic [ref=e159]: Барбекю Смоки
+              - generic [ref=e160]: Густой соус с ароматом дымка и специй.
+              - generic [ref=e162]: от 40 ₽
+          - generic [ref=e163] [cursor=pointer]:
+            - img "Чесночный Ранч" [ref=e164]
+            - generic [ref=e165]:
+              - generic [ref=e166]: Чесночный Ранч
+              - generic [ref=e167]: Сливочно-чесночный соус с пряными травами.
+              - generic [ref=e169]: от 40 ₽
+          - generic [ref=e170] [cursor=pointer]:
+            - img "Кетчуп Томатный" [ref=e171]
+            - generic [ref=e172]:
+              - generic [ref=e173]: Кетчуп Томатный
+              - generic [ref=e174]: Классический кетчуп из спелых томатов.
+              - generic [ref=e176]: от 40 ₽
+          - generic [ref=e177] [cursor=pointer]:
+            - img "Трюфельный" [ref=e178]
+            - generic [ref=e179]:
+              - generic [ref=e180]: Трюфельный
+              - generic [ref=e181]: Изысканный соус с ароматом черного трюфеля.
+              - generic [ref=e183]: от 59 ₽
+  - button "+" [ref=e184] [cursor=pointer]
+```

@@ -5,13 +5,13 @@ const g =
         ? global
         : typeof window !== 'undefined'
           ? window
-          : self) as any);
+          : self) as unknown as Record<string, any>);
 
 function safeRequire(mod: string) {
   try {
     // @ts-ignore
-    return typeof require === 'function' ? require(mod) : null;
-  } catch (e) {
+    return typeof require === 'function' ? (global as any).require(mod) : null;
+  } catch {
     return null;
   }
 }
@@ -28,7 +28,9 @@ try {
     if (vm) {
       try {
         vm.runInNewContext('gc = global.gc'); // Sometimes needed to expose it
-      } catch (e) {}
+      } catch {
+        /* noop */
+      }
     }
   }
   if (!g.gc) {

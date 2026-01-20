@@ -103,7 +103,7 @@ describe('Memory Leak Suite', () => {
       const listInstance = keyval({ model: ItemModel });
 
       // Add item
-      const item = listInstance.add({
+      listInstance.add({
         id: '1',
         input: {},
       });

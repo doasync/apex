@@ -1,9 +1,7 @@
 import { describe, it } from 'node:test';
-import { createStore, createEvent } from 'effector';
 import { keyval } from '../keyval';
 import { define } from '../define';
 import { model } from '../model';
-import { create } from '../instance';
 
 const g =
   typeof globalThis !== 'undefined'
@@ -12,7 +10,7 @@ const g =
         ? global
         : typeof window !== 'undefined'
           ? window
-          : self) as any);
+          : self) as unknown as Record<string, unknown>);
 
 const getGC = () => g.gc;
 declare const WeakRef: any;
@@ -23,17 +21,15 @@ async function runGC() {
     return;
   }
   await new Promise((resolve) => setTimeout(resolve, 0));
-  gc();
+  (gc as () => void)();
   await new Promise((resolve) => setTimeout(resolve, 50));
-  gc();
+  (gc as () => void)();
   await new Promise((resolve) => setTimeout(resolve, 100));
-  gc();
+  (gc as () => void)();
 }
 
 describe('Memory Leak: Closure Trap', () => {
   it('Phase A: Child instance should be collected when removed from Parent (keyval)', async () => {
-    let childRef: any;
-
     const ChildModel = model({
       input: { id: define.store('') },
       impl: ({ id }) => {
@@ -53,7 +49,7 @@ describe('Memory Leak: Closure Trap', () => {
     let child = instances['child-1'];
 
     if (!child) throw new Error('Child not found');
-    childRef = new WeakRef(child);
+    const childRef = new WeakRef(child);
 
     // Clear local references
     child = null;
@@ -77,8 +73,6 @@ describe('Memory Leak: Closure Trap', () => {
   });
 
   it('Phase B: Child instance should be collected when Parent is destroyed (via reset)', async () => {
-    let childRef: any;
-
     const ChildModel = model({
       input: { id: define.store('') },
       impl: ({ id }) => {
@@ -93,7 +87,7 @@ describe('Memory Leak: Closure Trap', () => {
 
     let instances: any = (kv as any).$instances.getState();
     let child = instances['child-2'];
-    childRef = new WeakRef(child);
+    const childRef = new WeakRef(child);
 
     // Clear local references
     child = null;
@@ -115,7 +109,6 @@ describe('Memory Leak: Closure Trap', () => {
     // This tests that if we hold a reference to a method, the instance stays alive (expected).
     // But if we drop it, it dies.
 
-    let childRef: any;
     let methodRef: any;
 
     const ChildModel = model({
@@ -133,7 +126,7 @@ describe('Memory Leak: Closure Trap', () => {
 
     let instances: any = (kv as any).$instances.getState();
     let child = instances['child-3'];
-    childRef = new WeakRef(child);
+    const childRef = new WeakRef(child);
 
     // Hold reference to method
     methodRef = (child as any).logId;

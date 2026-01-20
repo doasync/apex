@@ -19,6 +19,14 @@
       "rules": {
         "no-unused-labels": "off"
       }
+    },
+    {
+      "files": ["src/__tests__/**/*.ts", "src/__tests__/**/*.tsx"],
+      "rules": {
+        "@typescript-eslint/no-explicit-any": "off",
+        "@typescript-eslint/ban-ts-comment": "off",
+        "@typescript-eslint/no-empty-function": "off"
+      }
     }
   ]
 }

@@ -20,7 +20,7 @@ test.describe('Suite B: Business Logic', () => {
     await selectRestaurant(page, 'dodo');
     await openProduct(page, 'pepperoni');
 
-    const addToCartBtn = page.getByTestId('add-to-cart-button');
+    const addToCartBtn = page.getByTestId('product-detail-add-button');
     await expect(addToCartBtn).toBeVisible();
 
     // TC-004: Should include default size price in Pizza base price
@@ -28,7 +28,7 @@ test.describe('Suite B: Business Logic', () => {
     await expect(addToCartBtn).toContainText(/\d+/);
 
     // TC-017: Should increase price when extra ingredient is selected
-    const cheeseExtra = page.getByTestId('extra-ingredient-cheese');
+    const cheeseExtra = page.getByTestId('ingredients-extra-item-bacon');
     await cheeseExtra.click();
     // Verify price increased (e.g. +50 = 500)
     await expect(addToCartBtn).toContainText(/\d+/);
@@ -43,13 +43,15 @@ test.describe('Suite B: Business Logic', () => {
     await selectRestaurant(page, 'dodo');
     await openProduct(page, 'pepperoni');
 
-    const initialPrice = await getPrice(page, 'add-to-cart-button');
+    const initialPrice = await getPrice(page, 'product-detail-add-button');
 
     // Remove default ingredient (e.g. Tomatoes, as Pepperoni Fresh doesn't have Onion)
-    const defaultIngredient = page.getByTestId('default-ingredient-tomatoes');
+    const defaultIngredient = page.getByTestId(
+      'ingredients-default-item-tomatoes',
+    );
     await defaultIngredient.click();
     // Verify price did NOT decrease (Requirement TC-005)
-    const newPrice = await getPrice(page, 'add-to-cart-button');
+    const newPrice = await getPrice(page, 'product-detail-add-button');
     expect(newPrice).toBe(initialPrice);
   });
 
@@ -63,7 +65,7 @@ test.describe('Suite B: Business Logic', () => {
     await openCart(page);
 
     // Target Item: Pepperoni
-    const cartItem = page.getByTestId('cart-item-container-pepperoni').first();
+    const cartItem = page.getByTestId('cart-item-pepperoni').first();
     const decrementBtn = page
       .getByTestId('cart-item-decrement-pepperoni')
       .first();
@@ -108,7 +110,7 @@ test.describe('Suite B: Business Logic', () => {
     await openProduct(page, 'bucket'); // assuming 'bucket' product exists
     await addToCart(page);
     // 3. Check Global Cart Stats (TC-026)
-    const globalCartBtn = page.getByTestId('cart-button');
+    const globalCartBtn = page.getByTestId('menu-global-cart-button');
     await expect(globalCartBtn).toBeVisible();
 
     // Verify total price/items across all restaurants

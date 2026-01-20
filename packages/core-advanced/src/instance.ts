@@ -18,10 +18,8 @@ import {
   InferInput,
   InferFacets,
   ModelDescriptor,
-  FacetDescriptor,
 } from './model';
-import { isRef, StoreDef, EventDef, ArrayDef } from './define';
-import { FacetShape, Facet } from './facet';
+import { StoreDef, ArrayDef } from './define';
 
 type WritableStore<T> = StoreWritable<T> & { rehydrate: EventCallable<T> };
 
@@ -41,7 +39,6 @@ export function create<
   Facets extends Record<string, unknown>,
   Variants extends {
     source: unknown;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     cases: Record<string, (val: any) => boolean>;
   },
   FnResult = Record<string, unknown>,
@@ -74,9 +71,12 @@ export function create<
     const instance = new $descriptor.AccessorClass(memory, 0) as any;
 
     // 4. Variant Logic Setup
-    let $activeVariant: Store<string | null> = createStore(null, {
-      skipVoid: false,
-    });
+    let $activeVariant: Store<string | null> = createStore<string | null>(
+      null,
+      {
+        skipVoid: false,
+      },
+    );
     const variantEvents: Record<
       string,
       { enter: Event<void>; leave: Event<void> }
@@ -94,18 +94,16 @@ export function create<
       // Since instance matches the shape of inputs/extras, this works.
       const sourceValue = sourceFn(instance);
 
-      let $source;
+      let $source: Store<unknown>;
       if (is.store(sourceValue)) {
-        $source = sourceValue;
+        $source = sourceValue as Store<unknown>;
       } else {
         $source = createStore(sourceValue, { skipVoid: false });
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      $activeVariant = $source.map((val: any) => {
+      $activeVariant = $source.map((val: unknown) => {
         for (const [name, check] of Object.entries(cases)) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          if ((check as (v: any) => boolean)(val)) return name;
+          if ((check as (v: unknown) => boolean)(val)) return name;
         }
         return null;
       });
@@ -351,7 +349,10 @@ function applyLogic(
       facetDesc.descriptor,
       memory,
       baseOffset + facetDesc.offset,
-      (facetFnResult.impl || facetFnResult || {}) as Record<string, unknown>, // Handle wrapper objects
+      ((facetFnResult as any).impl || facetFnResult || {}) as Record<
+        string,
+        unknown
+      >, // Handle wrapper objects
       facetVariantImpls,
       $activeVariant,
       facetInstance,

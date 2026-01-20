@@ -91,7 +91,9 @@ describe('Complex Patterns Memory Leak', () => {
 
       await detectLeak(
         () => create(ModelWithTrait, {}),
-        () => {},
+        () => {
+          /* noop */
+        },
         (i: any) => i.destroy(),
       );
     });
@@ -133,7 +135,9 @@ describe('Complex Patterns Memory Leak', () => {
           );
 
           // Ensure cursor is active/subscribed
-          const sub = cursor.$items.watch(() => {});
+          const sub = cursor.$items.watch(() => {
+            /* noop */
+          });
 
           // Remove item
           kv.remove('1');
@@ -160,7 +164,9 @@ describe('Complex Patterns Memory Leak', () => {
       const root = createCursor(list);
       const cursor = root.filter(() => true);
 
-      const sub = cursor.$items.watch(() => {}); // Keep cursor alive
+      const sub = cursor.$items.watch(() => {
+        /* noop */
+      }); // Keep cursor alive
 
       // Subs on list.$items:
       // 1. root.$size

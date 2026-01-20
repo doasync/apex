@@ -31,8 +31,7 @@ test.describe('Suite D: Data Integrity', () => {
       await addInstanceBtn.click();
 
       // 2. Interact with Instance 0
-      // Note: 'shell-instance-container-0' is an overlay span. Use 'instance-1' wrapper.
-      const instance0 = page.getByTestId('instance-1');
+      const instance0 = page.getByTestId('shell-instance-container-0');
       // If containers are not identifiable, we can't test isolation.
       await expect(instance0).toBeVisible();
 
@@ -45,14 +44,18 @@ test.describe('Suite D: Data Integrity', () => {
       // Product screen closes automatically on add
 
       // 3. Verify Instance 1 is empty (assuming instance 1 starts fresh)
-      const instance1 = page.getByTestId('instance-2');
+      const instance1 = page.getByTestId('shell-instance-container-1');
       if (await instance1.isVisible()) {
         // Check if global cart button is hidden in instance 1
-        await expect(instance1.getByTestId('cart-button')).toBeHidden();
+        await expect(
+          instance1.getByTestId('menu-global-cart-button'),
+        ).toBeHidden();
       }
 
       // Verify Instance 0 has it
-      await expect(instance0.getByTestId('cart-button')).toBeVisible();
+      await expect(
+        instance0.getByTestId('menu-global-cart-button'),
+      ).toBeVisible();
     });
   });
 
@@ -82,7 +85,7 @@ test.describe('Suite D: Data Integrity', () => {
       const backButton = page.getByTestId('success-back-button');
       if (await backButton.isVisible()) {
         await backButton.click();
-        await expect(page.getByTestId('cart-button')).toBeHidden();
+        await expect(page.getByTestId('menu-global-cart-button')).toBeHidden();
       }
     });
   });
@@ -164,7 +167,7 @@ test.describe('Suite D: Data Integrity', () => {
       await selectRestaurant(page, 'dodo');
 
       // Check Cart
-      await expect(page.getByTestId('cart-button')).toBeVisible();
+      await expect(page.getByTestId('menu-global-cart-button')).toBeVisible();
     });
   });
 

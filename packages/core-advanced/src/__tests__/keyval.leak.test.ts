@@ -1,5 +1,4 @@
-import { test, describe, expect } from 'vitest';
-import { createStore } from 'effector';
+import { test, describe } from 'vitest';
 import { keyval } from '../keyval';
 import { model } from '../model';
 import { define } from '../define';
@@ -15,7 +14,9 @@ describe('Memory Leak Attack: keyval', () => {
   test('Phase A: Naive Creation and Destruction', async () => {
     await detectLeak(
       () => keyval({ model: simpleModel }),
-      () => {},
+      () => {
+        /* noop */
+      },
       (kv) => kv.reset(),
     );
   });
@@ -27,16 +28,20 @@ describe('Memory Leak Attack: keyval', () => {
         kv.add({ id: '1', input: { value: 1 } });
         kv.add({ id: '2', input: { value: 2 } });
 
-        const sub1 = kv.$items.watch(() => {});
-        const sub2 = kv.$state.watch(() => {});
+        const sub1 = kv.$items.watch(() => {
+          /* noop */
+        });
+        const sub2 = kv.$state.watch(() => {
+          /* noop */
+        });
 
         kv.update({ id: '1', input: { value: 10 } });
 
         kv.remove('1');
         kv.remove('2');
 
-        sub1.unsubscribe();
-        sub2.unsubscribe();
+        sub1();
+        sub2();
       },
       (kv) => kv.reset(),
     );
@@ -48,11 +53,15 @@ describe('Memory Leak Attack: keyval', () => {
     try {
       await detectLeak(
         () => kv.getItem('leaked-proxy'),
-        () => {},
-        () => {},
+        () => {
+          /* noop */
+        },
+        () => {
+          /* noop */
+        },
       );
-    } catch (e: any) {
-      if (e.message.includes('Memory Leak Detected')) {
+    } catch (e: unknown) {
+      if (e instanceof Error && e.message.includes('Memory Leak Detected')) {
         console.log('Phase C: LEAK CONFIRMED (Proxy retained by keyval cache)');
         return;
       }

@@ -92,7 +92,7 @@ test.describe('Suite A: User Flows', () => {
       // Expect Global Cart Screen (showing both restaurants)
       await expect(page.getByTestId('cart-screen')).toBeVisible();
       await expect(
-        page.locator('[data-testid^="cart-item-container-"]').first(),
+        page.locator('[data-testid^="cart-item-"]').first(),
       ).toBeVisible();
     });
   });
@@ -121,14 +121,14 @@ test.describe('Suite A: User Flows', () => {
       await openProduct(page, 'pepperoni');
 
       // Select Size
-      await page.getByTestId('size-option-large').click();
+      await page.getByTestId('selector-size-option-large').click();
 
       // Select Dough
-      await page.getByTestId('selector-size-option-thin').click();
+      await page.getByTestId('selector-dough-option-thin').click();
 
       // Verify selection state (e.g. checked class or attribute)
       await expect(
-        page.locator('[data-testid="size-option-large"]').first(),
+        page.locator('[data-testid="selector-size-option-large"]').first(),
       ).toHaveAttribute('data-selected', 'true');
     });
   });

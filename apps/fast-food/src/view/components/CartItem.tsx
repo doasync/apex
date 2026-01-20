@@ -76,18 +76,9 @@ export const CartItem = ({
   return (
     <div
       className="relative p-4 flex flex-col border-b border-gray-100 last:border-0 transition-all bg-white"
-      data-testid={`cart-item-${id}`}
+      data-testid={`cart-item-${nameSlug}`}
       data-soft-deleted={isDeleted ? 'true' : undefined}
     >
-      <span
-        className="absolute inset-0"
-        data-testid={`cart-item-${nameSlug}`}
-      />
-      <span
-        className="absolute inset-0"
-        data-testid={`cart-item-container-${nameSlug}`}
-        data-soft-deleted={isDeleted ? 'true' : undefined}
-      />
       <div
         className={`flex gap-4 transition-all ${isDeleted ? 'opacity-50 grayscale' : 'opacity-100'}`}
         data-testid={`cart-item-content-${nameSlug}`}
@@ -131,23 +122,15 @@ export const CartItem = ({
               <button
                 className="relative px-4 py-2 rounded-xl bg-green-50 text-green-600 font-bold text-sm active:scale-95 transition-all border border-green-100 shadow-sm"
                 onClick={() => restore()}
-                data-testid="restore-button"
+                data-testid={`cart-item-restore-${nameSlug}`}
               >
-                <span
-                  className="absolute inset-0"
-                  data-testid={`cart-item-restore-${nameSlug}`}
-                />
                 Вернуть
               </button>
               <button
                 className="relative px-4 py-2 rounded-xl bg-red-50 text-red-500 font-bold text-sm active:scale-95 transition-all border border-red-100 shadow-sm"
                 onClick={() => remove(id)}
-                data-testid="hard-delete-button"
+                data-testid={`cart-item-delete-${nameSlug}`}
               >
-                <span
-                  className="absolute inset-0"
-                  data-testid={`cart-item-delete-${nameSlug}`}
-                />
                 Удалить
               </button>
             </div>
@@ -157,16 +140,8 @@ export const CartItem = ({
                 <button
                   className="relative text-[var(--theme-color,#ff6900)] font-bold text-sm hover:opacity-80 active:scale-95 transition-all"
                   onClick={() => openEdit(id)}
-                  data-testid="cart-item-edit-button"
+                  data-testid={`cart-item-edit-${nameSlug}`}
                 >
-                  <span
-                    className="absolute inset-0"
-                    data-testid={`cart-item-edit-${nameSlug}`}
-                  />
-                  <span
-                    className="absolute inset-0"
-                    data-testid={`cart-item-edit-${name}`}
-                  />
                   Изменить
                 </button>
               )}
@@ -176,32 +151,22 @@ export const CartItem = ({
                   className="relative p-0.5 text-gray-600 hover:text-gray-900 active:scale-90 transition-all disabled:opacity-30 disabled:pointer-events-none"
                   onClick={() => decrement()}
                   disabled={isCheckout}
-                  data-testid="cart-item-decrement"
+                  data-testid={`cart-item-decrement-${nameSlug}`}
                 >
-                  <span
-                    className="absolute inset-0"
-                    data-testid={`cart-item-decrement-${nameSlug}`}
-                  />
                   <MinusIcon className="w-4 h-4" strokeWidth={2.5} />
                 </button>
                 <span
                   className="relative min-w-[1rem] text-center font-bold text-sm text-gray-900"
-                  data-testid="cart-item-quantity"
+                  data-testid={`cart-item-quantity-${nameSlug}`}
                 >
-                  <span data-testid={`cart-item-quantity-${nameSlug}`}>
-                    {quantity}
-                  </span>
+                  {quantity}
                 </span>
                 <button
                   className="relative p-1 text-gray-600 hover:text-gray-900 active:scale-90 transition-all disabled:opacity-30 disabled:pointer-events-none"
                   onClick={() => increment()}
                   disabled={isCheckout}
-                  data-testid="cart-item-increment"
+                  data-testid={`cart-item-increment-${nameSlug}`}
                 >
-                  <span
-                    className="absolute inset-0"
-                    data-testid={`cart-item-increment-${nameSlug}`}
-                  />
                   <PlusIcon className="w-4 h-4" strokeWidth={2.5} />
                 </button>
               </div>
