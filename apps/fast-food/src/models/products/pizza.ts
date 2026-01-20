@@ -76,10 +76,6 @@ export const pizzaModel = model({
 
     // Bind to product facet in fn
     sample({
-      source: input.name,
-      target: facets.product.$name,
-    });
-    sample({
       source: input.description,
       target: facets.product.$description,
     });
@@ -100,14 +96,21 @@ export const pizzaModel = model({
       target: facets.product.$price,
     });
 
-    // Options
-    sample({
-      source: input.sizes,
-      target: facets.size.$options,
-    });
-    sample({
-      source: input.doughs,
-      target: facets.dough.$options,
-    });
+    return {
+      product: {
+        $name: input.name,
+        $description: input.description,
+        $composition: input.composition,
+        $image: input.image,
+        $nutritionalInfo: input.nutritionalInfo,
+        $price: $calculatedPrice,
+      },
+      size: {
+        $options: input.sizes,
+      },
+      dough: {
+        $options: input.doughs,
+      },
+    };
   },
 });

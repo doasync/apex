@@ -78,30 +78,22 @@ export function select(source: Lens | Store<unknown>) {
 }
 
 function toStore(lens: Lens): Store<unknown> {
-  // Use $state for reactive updates
+  // Use $state for reactive updates (primitive snapshots)
   if (lens.state) {
     return combine(
       lens.state,
       lens.id,
-      (state, id) => {
-        if (!id || !state[id]) return lens.fallbackValue;
+      (stateMap, id) => {
+        if (!id || !stateMap[id]) return lens.fallbackValue;
 
-        let value: unknown = state[id];
-        console.log(
-          `[lens] Resolving path ${lens.path.join('.')} for id ${id}`,
-        );
+        let value: unknown = stateMap[id];
 
+        // Traverse the path on the primitive snapshot
         for (const key of lens.path) {
-          if (
-            value &&
-            typeof value === 'object' &&
-            key in (value as Record<string, unknown>)
-          ) {
-            value = (value as Record<string, unknown>)[key];
-          } else {
-            return lens.fallbackValue;
-          }
+          if (!value || typeof value !== 'object') return lens.fallbackValue;
+          value = (value as any)[key];
         }
+
         return value === undefined ? lens.fallbackValue : value;
       },
       { skipVoid: false },

@@ -186,34 +186,52 @@ const createCartModelImpl = () => {
   });
 
   const $cartByRestaurant = (cartModel as any).$instances.map(
-    (instances: Record<string, any>) => {
+    (instances: Record<string, unknown>) => {
+      console.log(
+        '[CartModel] Recalculating $cartByRestaurant from $instances',
+      );
       const grouped: Record<
         string,
         { items: any[]; total: number; count: number }
       > = {};
 
       Object.entries(instances).forEach(([id, instance]) => {
-        const product = instance.facets.product;
+        const inst = instance as ProductInstance;
+        const product = inst.facets.product as CommonProductFacet;
 
-        // Skip deleted items
-        if (product.$isDeleted.getState()) return;
+        // Now product.$price, product.$quantity are actual Stores!
+        const isDeleted = product.$isDeleted.getState();
 
-        // Get Restaurant ID
+        if (isDeleted) {
+          console.log(`[CartModel] Item ${id} is deleted, skipping`);
+          return;
+        }
+
         const rId = product.$restaurantId.getState();
 
-        if (!rId) return;
+        if (!rId) {
+          console.log(`[CartModel] Item ${id} has no restaurantId, skipping`);
+          return;
+        }
 
         if (!grouped[rId]) grouped[rId] = { items: [], total: 0, count: 0 };
 
-        const price = product.$price.getState() || 0;
-        const quantity = product.$quantity.getState() || 0;
+        const price = product.$price.getState();
+        const quantity = product.$quantity.getState();
         const itemTotal = price * quantity;
+
+        const name = product.$name.getState();
+        const activeVariant = inst.activeVariant.getState();
+
+        console.log(
+          `[CartModel] Item ${id} for restaurant ${rId}: price=${price}, quantity=${quantity}, isDeleted=${isDeleted}, total=${itemTotal}`,
+        );
 
         grouped[rId].items.push({
           id,
-          instance,
-          name: product.$name.getState() || 'Unknown',
-          activeVariant: instance.activeVariant.getState(),
+          instance: inst,
+          name,
+          activeVariant,
         });
         grouped[rId].total += itemTotal;
         grouped[rId].count += quantity;
