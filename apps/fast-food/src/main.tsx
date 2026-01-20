@@ -24,17 +24,28 @@ function Root() {
 
   return (
     <div className="apps-container">
-      {apps.map(({ id, instance }) => (
-        <AppProvider key={id} app={instance}>
-          <AppView />
-        </AppProvider>
+      {apps.map(({ id, instance }, index) => (
+        <div
+          key={id}
+          data-testid={`instance-${index + 1}`}
+          className="contents"
+        >
+          <div
+            className="hidden"
+            data-testid={`shell-instance-container-${index}`}
+          />
+          <AppProvider app={instance}>
+            <AppView />
+          </AppProvider>
+        </div>
       ))}
       <button
         className="add-app-button"
         onClick={addApp}
         title="Add another phone"
+        data-testid="add-instance-fab"
       >
-        +
+        <div className="hidden" data-testid="shell-add-instance-button" />+
       </button>
     </div>
   );

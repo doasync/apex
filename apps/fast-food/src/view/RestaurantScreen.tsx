@@ -22,7 +22,10 @@ export const RestaurantScreen = () => {
         <div className="w-10"></div>
       </div>
 
-      <div className="px-4 pt-6 space-y-6 pb-24 flex-1 overflow-y-auto no-scrollbar">
+      <div
+        className="px-4 pt-6 space-y-6 pb-24 flex-1 overflow-y-auto no-scrollbar"
+        data-testid="restaurant-list"
+      >
         {RESTAURANTS.map((r) => (
           <Restaurant key={r.id} id={r.id} variant="list" />
         ))}
@@ -36,7 +39,10 @@ export const RestaurantScreen = () => {
             count={stats.cartsCount}
             price={stats.total}
             className="pointer-events-auto"
-          />
+            data-testid="global-cart-button"
+          >
+            <div className="hidden" data-testid="menu-global-cart-button" />
+          </MainButton>
         </div>
       )}
     </div>

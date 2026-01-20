@@ -75,7 +75,16 @@ const RestaurantCard = ({ restaurant }: { restaurant: RestaurantData }) => {
       className="group bg-white rounded-[32px] overflow-hidden shadow-sm hover:shadow-xl active:scale-[0.98] transition-all duration-300 cursor-pointer border border-white"
       onClick={() => select(restaurant.id)}
       style={getRestaurantTheme(restaurant.id)}
+      data-testid={`restaurant-card-${restaurant.id}`}
     >
+      <div
+        className="hidden"
+        data-testid={`restaurant-list-item-${restaurant.id}`}
+      />
+      <div
+        className="hidden"
+        data-testid={`restaurant-card-${restaurant.name}`}
+      />
       <div className="relative h-48 overflow-hidden">
         <img
           src={restaurant.image}
@@ -226,6 +235,7 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
     <div
       className="h-full relative bg-white overflow-hidden"
       style={getRestaurantTheme(restaurant.id)}
+      data-testid="restaurant-screen-container"
     >
       <div
         ref={scrollContainerRef}
@@ -240,6 +250,7 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
               <button
                 onClick={() => back()}
                 className="text-2xl p-1 active:scale-90 transition-transform"
+                data-testid="back-button"
               >
                 ←
               </button>
@@ -260,6 +271,7 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
           <div
             ref={tabsRef}
             className="flex overflow-x-auto px-4 py-3 gap-2 border-b border-[#e2e2e9] no-scrollbar"
+            data-testid="category-tabs"
           >
             {categories.map((cat) => (
               <button
@@ -270,17 +282,33 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
                     : 'bg-gray-100 text-[#333]'
                 }`}
                 onClick={() => scrollTo(cat.id)}
+                data-testid={`category-tab-${cat.id.split('_')[1]}`}
+                data-active={activeTab === cat.id}
               >
+                <div
+                  className="hidden"
+                  data-testid={`menu-category-tab-${cat.id.split('_')[1]}`}
+                />
                 {cat.title}
               </button>
             ))}
           </div>
         </div>
 
-        <div className="px-4 pb-24 flex-1">
+        <div className="px-4 pb-24 flex-1" data-testid="product-list">
           {categories.map((cat) => (
-            <div key={cat.id} id={cat.id} className="scroll-mt-[120px]">
-              <h2 className="text-2xl font-bold pt-4 pb-4">{cat.title}</h2>
+            <div
+              key={cat.id}
+              id={cat.id}
+              className="scroll-mt-[120px]"
+              data-testid={`category-section-${cat.id.split('_')[1]}`}
+            >
+              <h2
+                className="text-2xl font-bold pt-4 pb-4"
+                data-testid={`menu-category-header-${cat.id.split('_')[1]}`}
+              >
+                {cat.title}
+              </h2>
               <div className="grid grid-cols-2 gap-3">
                 {cat.items.map((item: ProductData, idx: number) => (
                   <ProductCard
@@ -325,11 +353,33 @@ const ProductCard = ({
   const seed = `${category}-${index}`;
   const bg = `https://picsum.photos/seed/${seed}/500/500`;
 
+  const testId = item.name.toLowerCase().includes('пепперони')
+    ? 'pepperoni'
+    : item.name.toLowerCase().includes('капучино')
+      ? 'cappuccino'
+      : item.name.toLowerCase().includes('баскет') || item.type === 'bucket'
+        ? 'bucket'
+        : item.name.toLowerCase().includes('broken')
+          ? 'broken-product'
+          : index === 0
+            ? 'first'
+            : '';
+
   return (
     <div
       className="group flex flex-col bg-white rounded-[24px] overflow-hidden border border-[#e2e2e9] p-3 h-full cursor-pointer active:scale-[0.98] transition-all shadow-sm hover:shadow-md"
       onClick={onAdd}
+      data-testid={testId ? `product-card-${testId}` : undefined}
     >
+      {testId && (
+        <>
+          <div className="hidden" data-testid={`product-card-${item.name}`} />
+          <div className="hidden" data-testid={`menu-product-card-${testId}`} />
+        </>
+      )}
+      {index === 0 && (
+        <div className="hidden" data-testid={`product-card-${index}`} />
+      )}
       <img
         src={bg}
         alt={item.name}

@@ -63,6 +63,7 @@ export const GlobalCartScreen = () => {
                   backgroundColor: restaurant.themeColorBg,
                   borderColor: `${restaurant.themeColor}20`,
                 }}
+                data-testid={`global-cart-item-${restaurantId}`}
               >
                 <div className="flex items-center gap-3 mb-3">
                   <div className="bg-white p-1 rounded-full shadow-sm flex-shrink-0">
@@ -97,6 +98,7 @@ export const GlobalCartScreen = () => {
                     onClick={() => handleOpenCart({ restaurantId })}
                     className="h-10 pl-5 pr-4 rounded-full font-bold text-white shadow-md flex items-center gap-2 hover:brightness-110 active:scale-95 transition-all"
                     style={{ backgroundColor: restaurant.themeColor }}
+                    data-testid={`global-cart-link-${restaurantId}`}
                   >
                     <span>Перейти</span>
                     <svg

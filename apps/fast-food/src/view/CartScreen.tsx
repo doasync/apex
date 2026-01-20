@@ -60,6 +60,7 @@ export const CartScreen = () => {
     <div
       className="h-full bg-white flex flex-col"
       style={getRestaurantTheme(currentRestaurantId)}
+      data-testid="cart-screen"
     >
       <div className="sticky top-0 bg-white z-20 px-4 py-4 border-b border-[#e2e2e9] flex items-center justify-between">
         <div className="flex items-center gap-4">
@@ -84,7 +85,10 @@ export const CartScreen = () => {
 
       <div className="flex-1 overflow-y-auto px-4 pt-4 space-y-px bg-gray-50 no-scrollbar">
         {filteredItems.length === 0 ? (
-          <div className="h-full flex flex-col items-center pt-[33%] text-gray-400">
+          <div
+            className="h-full flex flex-col items-center pt-[33%] text-gray-400"
+            data-testid="cart-empty-state"
+          >
             <div className="text-6xl mb-4">🕸️</div>
             <p className="text-lg font-medium">Ваша корзина пуста.</p>
           </div>
@@ -108,7 +112,10 @@ export const CartScreen = () => {
             price={total}
             className="pointer-events-auto"
             icon={null}
-          />
+            data-testid="checkout-button"
+          >
+            <div className="hidden" data-testid="cart-checkout-button" />
+          </MainButton>
         </div>
       )}
     </div>

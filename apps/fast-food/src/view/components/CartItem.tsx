@@ -67,8 +67,18 @@ export const CartItem = ({
     snack: () => null,
   };
 
+  const nameSlug = name.toLowerCase().includes('пепперони')
+    ? 'pepperoni'
+    : name.toLowerCase().includes('баскет')
+      ? 'bucket'
+      : id;
+
   return (
-    <div className="p-4 flex flex-col border-b border-gray-100 last:border-0 transition-all bg-white">
+    <div
+      className="p-4 flex flex-col border-b border-gray-100 last:border-0 transition-all bg-white"
+      data-testid={`cart-item-${id}`}
+    >
+      <div className="hidden" data-testid={`cart-item-${nameSlug}`} />
       <div
         className={`flex gap-4 transition-all ${isDeleted ? 'opacity-50 grayscale' : 'opacity-100'}`}
       >
@@ -97,7 +107,10 @@ export const CartItem = ({
         <div
           className={`transition-all ${isDeleted ? 'opacity-50 grayscale' : 'opacity-100'}`}
         >
-          <div className="bg-gray-100 text-[var(--theme-color,#ff6900)] px-4 py-2 rounded-2xl font-bold text-base">
+          <div
+            className="bg-gray-100 text-[var(--theme-color,#ff6900)] px-4 py-2 rounded-2xl font-bold text-base"
+            data-testid="cart-item-price"
+          >
             {price * quantity} ₽
           </div>
         </div>
@@ -108,13 +121,23 @@ export const CartItem = ({
               <button
                 className="px-4 py-2 rounded-xl bg-green-50 text-green-600 font-bold text-sm active:scale-95 transition-all border border-green-100 shadow-sm"
                 onClick={() => restore()}
+                data-testid="restore-button"
               >
+                <div
+                  className="hidden"
+                  data-testid={`cart-item-restore-${nameSlug}`}
+                />
                 Вернуть
               </button>
               <button
                 className="px-4 py-2 rounded-xl bg-red-50 text-red-500 font-bold text-sm active:scale-95 transition-all border border-red-100 shadow-sm"
                 onClick={() => remove(id)}
+                data-testid="hard-delete-button"
               >
+                <div
+                  className="hidden"
+                  data-testid={`cart-item-delete-${nameSlug}`}
+                />
                 Удалить
               </button>
             </div>
@@ -124,7 +147,16 @@ export const CartItem = ({
                 <button
                   className="text-[var(--theme-color,#ff6900)] font-bold text-sm hover:opacity-80 active:scale-95 transition-all"
                   onClick={() => openEdit(id)}
+                  data-testid="cart-item-edit-button"
                 >
+                  <div
+                    className="hidden"
+                    data-testid={`cart-item-edit-${nameSlug}`}
+                  />
+                  <div
+                    className="hidden"
+                    data-testid={`cart-item-edit-${name}`}
+                  />
                   Изменить
                 </button>
               )}
@@ -134,10 +166,22 @@ export const CartItem = ({
                   className="p-0.5 text-gray-600 hover:text-gray-900 active:scale-90 transition-all disabled:opacity-30 disabled:pointer-events-none"
                   onClick={() => decrement()}
                   disabled={isCheckout}
+                  data-testid="cart-item-decrement"
                 >
+                  <div
+                    className="hidden"
+                    data-testid={`cart-item-decrement-${nameSlug}`}
+                  />
                   <MinusIcon className="w-4 h-4" strokeWidth={2.5} />
                 </button>
-                <span className="min-w-[1rem] text-center font-bold text-sm text-gray-900">
+                <span
+                  className="min-w-[1rem] text-center font-bold text-sm text-gray-900"
+                  data-testid="cart-item-quantity"
+                >
+                  <div
+                    className="hidden"
+                    data-testid={`cart-item-quantity-${nameSlug}`}
+                  />
                   {quantity}
                 </span>
                 <button

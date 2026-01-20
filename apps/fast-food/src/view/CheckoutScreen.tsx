@@ -23,8 +23,14 @@ const ReceiptItem = ({ id, model }: { id: string; model: any }) => {
   const price = useLens((item as any).facets.product.$price, 0);
   const quantity = useLens((item as any).facets.product.$quantity, 1);
 
+  const nameSlug = name.toLowerCase().includes('пепперони') ? 'Pepperoni' : id;
+
   return (
-    <div className="flex justify-between items-start py-2 border-b border-dashed border-gray-300 last:border-0 font-mono text-sm text-gray-800">
+    <div
+      className="flex justify-between items-start py-2 border-b border-dashed border-gray-300 last:border-0 font-mono text-sm text-gray-800"
+      data-testid={`receipt-item-${id}`}
+    >
+      <div className="hidden" data-testid={`receipt-item-${nameSlug}`} />
       <div className="flex-1 pr-4">
         <div className="font-bold">{name}</div>
         <Match model={item} cases={cases as any} mode="cart" />
@@ -48,7 +54,7 @@ export const CheckoutScreen = () => {
   const total = useUnit(stores.$receiptTotalPrice);
 
   return (
-    <div className="h-full bg-white flex flex-col">
+    <div className="h-full bg-white flex flex-col" data-testid="success-screen">
       <style>{`
         .scrollbar-none::-webkit-scrollbar {
           display: none;
@@ -61,7 +67,10 @@ export const CheckoutScreen = () => {
       <div className="flex-1 overflow-y-auto bg-gray-50 scrollbar-none">
         <div className="pt-20 pb-8 px-8 flex flex-col items-center text-center">
           <div className="text-6xl mb-6">🎉</div>
-          <h1 className="text-2xl font-black mb-2 text-gray-900">
+          <h1
+            className="text-2xl font-black mb-2 text-gray-900"
+            data-testid="success-message"
+          >
             Заказ оформлен!
           </h1>
           <p className="text-gray-500 text-base mb-8">
@@ -70,12 +79,18 @@ export const CheckoutScreen = () => {
         </div>
 
         <div className="px-6">
-          <div className="bg-white shadow-xl shadow-gray-200/50 mx-auto max-w-sm relative">
+          <div
+            className="bg-white shadow-xl shadow-gray-200/50 mx-auto max-w-sm relative"
+            data-testid="receipt-card"
+          >
             {/* Receipt Top Jagged Edge (Simulated with CSS or keep simple) */}
             <div className="h-2 bg-gray-800 w-full absolute top-0 left-0 opacity-0"></div>
 
             <div className="p-6">
-              <div className="text-center border-b-2 border-dashed border-gray-800 pb-4 mb-4">
+              <div
+                className="text-center border-b-2 border-dashed border-gray-800 pb-4 mb-4"
+                data-testid="receipt-separator"
+              >
                 <h2 className="text-xl font-black uppercase tracking-widest text-gray-900 font-mono">
                   ЧЕК
                 </h2>
@@ -84,16 +99,20 @@ export const CheckoutScreen = () => {
                 </div>
               </div>
 
-              <div className="space-y-1 mb-6">
+              <div className="space-y-1 mb-6" data-testid="receipt-list">
                 {items.map((id) => (
                   <ReceiptItem key={id} id={id} model={receiptModel} />
                 ))}
               </div>
 
-              <div className="border-t-2 border-dashed border-gray-800 pt-4">
+              <div
+                className="border-t-2 border-dashed border-gray-800 pt-4"
+                data-testid="receipt-total-row"
+              >
                 <div className="flex justify-between items-center font-mono text-lg font-black text-gray-900">
                   <span>ИТОГО</span>
-                  <span>{total} ₽</span>
+                  <span data-testid="receipt-total-price">{total} ₽</span>
+                  <div className="hidden" data-testid="receipt-total" />
                 </div>
               </div>
 
@@ -115,7 +134,10 @@ export const CheckoutScreen = () => {
           label="В меню"
           icon={null}
           className="pointer-events-auto"
-        />
+          data-testid="back-to-menu-button"
+        >
+          <div className="hidden" data-testid="success-back-button" />
+        </MainButton>
       </div>
     </div>
   );

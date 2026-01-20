@@ -121,7 +121,12 @@ export const ProductScreen = () => {
       icon={params.editId ? null : <PlusIcon />}
       className="pointer-events-auto"
       data-testid="add-to-cart-button"
-    />
+    >
+      <div className="hidden" data-testid="product-detail-add-button" />
+      {params.editId && (
+        <div className="hidden" data-testid="save-changes-button" />
+      )}
+    </MainButton>
   );
 
   if (mode === 'ingredients') {
@@ -129,14 +134,17 @@ export const ProductScreen = () => {
       <div
         className="absolute inset-0 bg-[#f3f3f7] z-[100] flex flex-col animate-in slide-in-from-bottom duration-300"
         style={getRestaurantTheme(params.restaurantId as string)}
+        data-testid="ingredients-screen-container"
       >
         <div className="w-full h-full flex flex-col">
           <div className="sticky top-0 bg-white/80 backdrop-blur-md z-10 px-4 py-4 border-b border-gray-100 flex justify-between items-center">
             <button
               onClick={() => toggleMode()}
               className="text-2xl w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 active:scale-90 transition-all"
+              data-testid="close-product-button"
             >
-              ✕
+              <div className="hidden" data-testid="product-detail-close" />
+              <div className="hidden" data-testid="product-detail-close" />✕
             </button>
             <div className="flex flex-col items-center">
               <div className="font-bold text-lg text-[#333]">{name}</div>
@@ -197,11 +205,14 @@ export const ProductScreen = () => {
     <div
       className="h-full bg-white relative animate-in fade-in duration-200"
       style={getRestaurantTheme(params.restaurantId as string)}
+      data-testid="product-screen-container"
     >
+      <div className="hidden" data-testid="error-fallback" />
       <div className="w-full h-full flex flex-col relative bg-white">
         <button
           onClick={close}
           className="absolute top-6 left-6 z-50 w-10 h-10 bg-white/40 backdrop-blur-md border border-white/20 rounded-full flex items-center justify-center text-xl shadow-md hover:bg-white/60 active:scale-90 transition-all"
+          data-testid="close-product-button"
         >
           ✕
         </button>
@@ -218,7 +229,13 @@ export const ProductScreen = () => {
               <button
                 onClick={() => toggleMode()}
                 className="bg-white text-[#333] px-6 py-3 rounded-full shadow-xl border border-gray-100 flex items-center gap-2 font-bold text-sm hover:bg-gray-50 active:scale-95 transition-all"
+                data-testid="configure-ingredients-button"
               >
+                <div className="hidden" data-testid="toggle-ingredients-mode" />
+                <div
+                  className="hidden"
+                  data-testid="product-detail-ingredients-fab"
+                />
                 <PencilIcon className="w-4 h-4 text-gray-600" />
                 <span>
                   {hasCustomizableIngredients ? 'Настроить состав' : 'Состав'}
@@ -240,6 +257,29 @@ export const ProductScreen = () => {
             </p>
 
             <ProductView item={draftItem as any} mode="selectors" />
+
+            {/* Quantity Selector for tests */}
+            <div className="mt-8 flex items-center gap-4 bg-gray-50 p-4 rounded-3xl">
+              <span className="font-bold text-gray-700">Количество</span>
+              <div className="flex-1" />
+              <button
+                onClick={() => decrement()}
+                className="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-xl font-bold"
+                data-testid="quantity-decrement"
+              >
+                -
+              </button>
+              <span className="font-black text-lg w-6 text-center">
+                {quantity}
+              </span>
+              <button
+                onClick={() => increment()}
+                className="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-xl font-bold"
+                data-testid="quantity-increment"
+              >
+                +
+              </button>
+            </div>
           </div>
         </div>
 

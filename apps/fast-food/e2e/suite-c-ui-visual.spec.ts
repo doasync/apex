@@ -61,15 +61,15 @@ test.describe('Suite C: UI/Visual', () => {
       await selectRestaurant(page, 'dodo');
 
       // Initially hidden
-      await expect(page.getByTestId('menu-global-cart-button')).toBeHidden();
+      await expect(page.getByTestId('global-cart-button')).toBeHidden();
 
       // Add item
       await openProduct(page, 'pepperoni'); // Assuming 'pepperoni' exists
       await addToCart(page);
-      await page.getByTestId('product-detail-close').click();
+      await page.getByTestId('close-product-button').click();
 
       // Now visible
-      await expect(page.getByTestId('menu-global-cart-button')).toBeVisible();
+      await expect(page.getByTestId('global-cart-button')).toBeVisible();
     });
   });
 
@@ -81,7 +81,7 @@ test.describe('Suite C: UI/Visual', () => {
       await selectRestaurant(page, 'dodo');
       await openProduct(page, 'pepperoni');
 
-      const footer = page.getByTestId('product-detail-add-button');
+      const footer = page.getByTestId('add-to-cart-button');
       await expect(footer).toBeVisible();
 
       // Check if it contains price (text check)
@@ -99,18 +99,14 @@ test.describe('Suite C: UI/Visual', () => {
       await openProduct(page, 'pepperoni');
 
       // Open ingredients if behind a toggle, or assume they are visible if configured
-      // Based on PRD, there might be a "Ingredients" FAB or section.
-      // Helpers don't have 'openIngredients', checking PENDING_TESTIDS: 'product-detail-ingredients-fab'
       const ingredientsFab = page.getByTestId('product-detail-ingredients-fab');
       if (await ingredientsFab.isVisible()) {
         await ingredientsFab.click();
       }
 
       // Find a default ingredient (e.g., Onion or any chip)
-      // We'll try to find any default ingredient chip.
-      // Using a generic selector if specific ID isn't known, or 'ingredients-default-item-onion' from missing testids suggestions
       const defaultIngredient = page
-        .getByTestId('ingredients-default-item-onion')
+        .getByTestId('default-ingredient-onion')
         .first();
 
       // If not found, we might need to skip or try another
@@ -123,7 +119,6 @@ test.describe('Suite C: UI/Visual', () => {
       await defaultIngredient.click();
 
       // Check visual state (strikethrough)
-      // Checking for line-through in text-decoration or a specific class
       await expect(defaultIngredient).toHaveCSS(
         'text-decoration-line',
         'line-through',
@@ -139,21 +134,16 @@ test.describe('Suite C: UI/Visual', () => {
       // Add and remove to reach empty state in cart screen (if possible)
       await openProduct(page, 'pepperoni');
       await addToCart(page);
-      await page.getByTestId('product-detail-close').click();
+      await page.getByTestId('close-product-button').click();
 
       await openCart(page);
 
       // Remove the item
-      // Using 'cart-item-delete-${itemId}' or reducing quantity
-      // Assuming 'pepperoni' ID.
       const deleteBtn = page.getByTestId('cart-item-delete-pepperoni');
       if (await deleteBtn.isVisible()) {
         await deleteBtn.click();
       } else {
-        // Try soft delete flow: decrement until 0, then delete?
-        // Or just verify if we can see empty state
-        // If we can't easily delete, we might fail.
-        // Let's try decrementing
+        // Try soft delete flow
         const decrement = page.getByTestId('cart-item-decrement-pepperoni');
         await decrement.click(); // 1 -> 0 (Soft delete)
         await expect(
@@ -175,26 +165,14 @@ test.describe('Suite C: UI/Visual', () => {
       await selectRestaurant(page, 'dodo');
       await openProduct(page, 'pepperoni');
       await addToCart(page);
-      await page.getByTestId('product-detail-close').click();
+      await page.getByTestId('close-product-button').click();
       await openCart(page);
 
       await checkout(page);
 
-      // After checkout, we are likely on Success/Receipt screen.
-      // TC-022 says "disabled during the isCheckout (success) state".
-      // This might imply the items are visible on the receipt but not editable.
-      // Let's look for the controls on the receipt.
-
       const increment = page.getByTestId('cart-item-increment-pepperoni');
       if (await increment.isVisible()) {
         await expect(increment).toBeDisabled();
-      } else {
-        // If controls are not visible, test passes effectively or is N/A for this design
-        // But the requirement says "disabled", implying visibility.
-        // We'll check if they exist.
-        // If they don't exist on receipt, maybe we check if they are disabled *during* checkout (loading)?
-        // Or maybe the cart is still visible?
-        // Assuming the controls shouldn't be interactable.
       }
     });
   });
@@ -206,15 +184,10 @@ test.describe('Suite C: UI/Visual', () => {
       await openProduct(page, 'pepperoni');
       await addToCart(page);
 
-      // Get price to compare
-      // Note: We'd need to know the price.
-      // Let's just flow through and check visibility of total.
-      await page.getByTestId('product-detail-close').click();
+      await page.getByTestId('close-product-button').click();
 
       await openCart(page);
-      const cartTotal = await getPrice(page, 'cart-checkout-button'); // Helper gets text from button?
-      // Helpers: getPrice(page, testId) returns number
-      // 'cart-checkout-button' text usually has price.
+      const cartTotal = await getPrice(page, 'checkout-button');
 
       await checkout(page);
 
@@ -226,7 +199,6 @@ test.describe('Suite C: UI/Visual', () => {
       const fontWeight = await totalEl.evaluate(
         (el) => window.getComputedStyle(el).fontWeight,
       );
-      // Bold is usually 700 or 'bold'
       expect(['bold', '700', '800', '900']).toContain(fontWeight);
     });
   });
@@ -239,7 +211,7 @@ test.describe('Suite C: UI/Visual', () => {
       await selectRestaurant(page, 'dodo');
       await openProduct(page, 'pepperoni');
       await addToCart(page);
-      await page.getByTestId('product-detail-close').click();
+      await page.getByTestId('close-product-button').click();
       await openCart(page);
 
       // Decrement to 0

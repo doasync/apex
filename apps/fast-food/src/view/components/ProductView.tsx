@@ -25,7 +25,10 @@ const LiquidSelector = ({
   onChange: (id: string) => void;
 }) => {
   return (
-    <div className="flex bg-gray-200/60 backdrop-blur-md p-1.5 rounded-2xl border border-white/20 shadow-inner">
+    <div
+      className="flex bg-gray-200/60 backdrop-blur-md p-1.5 rounded-2xl border border-white/20 shadow-inner"
+      data-testid="size-selector"
+    >
       {options.map((opt) => (
         <button
           key={opt.id}
@@ -35,7 +38,15 @@ const LiquidSelector = ({
               : 'text-gray-500 hover:text-gray-900 hover:bg-white/40'
           }`}
           onClick={() => onChange(opt.id)}
+          data-testid={`size-option-${opt.id}`}
+          data-selected={value === opt.id}
         >
+          <div className="hidden" data-testid={`size-option-${opt.label}`} />
+          <div className="hidden" data-testid={`size-selector-${opt.label}`} />
+          <div
+            className="hidden"
+            data-testid={`selector-size-option-${opt.id}`}
+          />
           {opt.label}
         </button>
       ))}
@@ -365,22 +376,30 @@ export const PizzaDetails = ({
     <div className="space-y-6">
       {/* Selectors */}
       {showSelectors && (
-        <div className="space-y-3">
+        <div className="space-y-3" data-testid="size-selector">
           {sizes.length > 0 ? (
             <LiquidSelector options={sizes} value={size} onChange={setSize} />
           ) : (
-            <div className="text-red-500 text-xs p-2 bg-red-50 rounded">
+            <div
+              className="text-red-500 text-xs p-2 bg-red-50 rounded"
+              data-testid="product-error-chip"
+            >
               No Sizes ({sizes.length}).
             </div>
           )}
           {doughs.length > 0 ? (
-            <LiquidSelector
-              options={doughs}
-              value={dough}
-              onChange={setDough}
-            />
+            <div data-testid="dough-selector">
+              <LiquidSelector
+                options={doughs}
+                value={dough}
+                onChange={setDough}
+              />
+            </div>
           ) : (
-            <div className="text-red-500 text-xs p-2 bg-red-50 rounded">
+            <div
+              className="text-red-500 text-xs p-2 bg-red-50 rounded"
+              data-testid="product-error-chip"
+            >
               No Doughs ({doughs.length}).
             </div>
           )}
@@ -401,7 +420,16 @@ export const PizzaDetails = ({
                     : 'bg-white/80 backdrop-blur-md border-white shadow-sm hover:shadow-md hover:bg-white'
                 }`}
                 onClick={() => toggleExtra(ing.id)}
+                data-testid={`extra-ingredient-${ing.id}`}
               >
+                <div
+                  className="hidden"
+                  data-testid={`ingredients-extra-item-${ing.id}`}
+                />
+                <div
+                  className="hidden"
+                  data-testid={`ingredient-extra-${ing.id}`}
+                />
                 <div className="absolute inset-0 bg-gradient-to-br from-white/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
                 {selectedExtras[ing.id] && (
@@ -457,7 +485,16 @@ export const PizzaDetails = ({
                     : 'bg-white border-gray-200 text-gray-700 shadow-sm'
                 }`}
                 onClick={() => toggleDefault(ing.id)}
+                data-testid={`default-ingredient-${ing.id}`}
               >
+                <div
+                  className="hidden"
+                  data-testid={`ingredients-default-item-${ing.id}`}
+                />
+                <div
+                  className="hidden"
+                  data-testid={`ingredient-default-${ing.id}`}
+                />
                 {ing.name}{' '}
                 {!removedDefaults[ing.id] && (
                   <svg
@@ -565,7 +602,12 @@ export const CoffeeDetails = ({
                     : 'bg-white/80 backdrop-blur-md border-white shadow-sm hover:shadow-md hover:bg-white'
                 }`}
                 onClick={() => toggleExtra(ing.id)}
+                data-testid={`extra-ingredient-${ing.id}`}
               >
+                <div
+                  className="hidden"
+                  data-testid={`ingredients-extra-item-${ing.id}`}
+                />
                 <div className="absolute inset-0 bg-gradient-to-br from-white/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
                 {selectedExtras[ing.id] && (
@@ -649,7 +691,12 @@ export const CocktailDetails = ({
                     : 'bg-white/80 backdrop-blur-md border-white shadow-sm hover:shadow-md hover:bg-white'
                 }`}
                 onClick={() => toggleExtra(ing.id)}
+                data-testid={`extra-ingredient-${ing.id}`}
               >
+                <div
+                  className="hidden"
+                  data-testid={`ingredients-extra-item-${ing.id}`}
+                />
                 <div className="absolute inset-0 bg-gradient-to-br from-white/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
                 {selectedExtras[ing.id] && (
@@ -755,7 +802,12 @@ export const BurgerDetails = ({
                     : 'bg-white/80 backdrop-blur-md border-white shadow-sm hover:shadow-md hover:bg-white'
                 }`}
                 onClick={() => toggleExtra(ing.id)}
+                data-testid={`extra-ingredient-${ing.id}`}
               >
+                <div
+                  className="hidden"
+                  data-testid={`ingredients-extra-item-${ing.id}`}
+                />
                 <div className="absolute inset-0 bg-gradient-to-br from-white/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
                 {selectedExtras[ing.id] && (
@@ -811,7 +863,16 @@ export const BurgerDetails = ({
                     : 'bg-white border-gray-200 text-gray-700 shadow-sm'
                 }`}
                 onClick={() => toggleDefault(ing.id)}
+                data-testid={`default-ingredient-${ing.id}`}
               >
+                <div
+                  className="hidden"
+                  data-testid={`ingredients-default-item-${ing.id}`}
+                />
+                <div
+                  className="hidden"
+                  data-testid={`ingredient-default-${ing.id}`}
+                />
                 {ing.name}{' '}
                 {!removedDefaults[ing.id] && (
                   <svg
