@@ -22,6 +22,7 @@ export const GlobalCartScreen = () => {
         <button
           onClick={handleBack}
           className="p-2 -ml-2 rounded-full hover:bg-gray-100 active:scale-95 transition-all"
+          data-testid="back-button"
         >
           <svg
             className="w-6 h-6 text-gray-800"
@@ -73,7 +74,10 @@ export const GlobalCartScreen = () => {
                       className="w-10 h-10 rounded-full object-cover"
                     />
                   </div>
-                  <h3 className="text-2xl font-black text-[#222] tracking-tight leading-tight">
+                  <h3
+                    className="text-2xl font-black text-[#222] tracking-tight leading-tight"
+                    data-testid={`cart-restaurant-header-${restaurantId}`}
+                  >
                     {restaurant.name}
                   </h3>
                 </div>

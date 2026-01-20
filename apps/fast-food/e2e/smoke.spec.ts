@@ -16,8 +16,8 @@ test('smoke test: app loads without console errors', async ({ page }) => {
   // Check for root element
   await expect(page.locator('#root')).toBeVisible();
 
-  // Wait a bit to ensure initial scripts run
-  await page.waitForTimeout(1000);
+  // Wait for app to be interactive to ensure initial scripts run
+  await expect(page.getByTestId('shell-add-instance-button')).toBeVisible();
 
   expect(consoleErrors).toEqual([]);
 });

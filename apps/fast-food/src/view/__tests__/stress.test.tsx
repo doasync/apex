@@ -4,7 +4,7 @@ import React from 'react';
 import { useLens } from '../hooks';
 import { select } from '@effector-model/core-experimental';
 
-describe.skip('Predictable System Stress Test', () => {
+describe('Predictable System Stress Test', () => {
   it('should throw an error when console.error is called (Runtime Guardrail)', () => {
     expect(() => {
       console.error('Test error');

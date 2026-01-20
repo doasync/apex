@@ -820,5 +820,27 @@
     "defaultSize": "30",
     "defaultDough": "traditional",
     "composition": "Тесто (мука пшеничная, вода, масло, сахар, дрожжи), соус томатный, сыр моцарелла, перец сладкий, шампиньоны, лук красный, томаты, маслины, сыр брынза."
+  },
+  {
+    "type": "pizza",
+    "name": "Broken Pizza",
+    "description": "For testing purposes - missing sizes",
+    "basePrice": 100,
+    "nutritionalInfo": {
+      "calories": 0,
+      "weight": 0
+    },
+    "sizes": [],
+    "doughs": [
+      {
+        "id": "traditional",
+        "label": "Traditional"
+      }
+    ],
+    "defaultIngredients": [],
+    "extraIngredients": [],
+    "defaultSize": "30",
+    "defaultDough": "traditional",
+    "composition": "Test"
   }
 ]

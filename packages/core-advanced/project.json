@@ -1,13 +1,13 @@
 {
-  "name": "core-experimental",
+  "name": "core-advanced",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "packages/core-experimental/src",
+  "sourceRoot": "packages/core-advanced/src",
   "projectType": "library",
   "targets": {
     "pack": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "node tools/scripts/typepack.mjs --package core-experimental"
+        "command": "node tools/scripts/typepack.mjs --package core-advanced"
       },
       "dependsOn": [
         {
@@ -20,10 +20,10 @@
       "executor": "@nrwl/rollup:rollup",
       "outputs": ["{options.outputPath}"],
       "options": {
-        "outputPath": "dist/packages/core-experimental",
-        "entryFile": "packages/core-experimental/index.ts",
-        "tsConfig": "packages/core-experimental/tsconfig.build.json",
-        "project": "packages/core-experimental/package.json",
+        "outputPath": "dist/packages/core-advanced",
+        "entryFile": "packages/core-advanced/index.ts",
+        "tsConfig": "packages/core-advanced/tsconfig.build.json",
+        "project": "packages/core-advanced/package.json",
         "format": ["esm", "cjs"],
         "generateExportsField": true,
         "compiler": "babel"
@@ -32,7 +32,7 @@
     "publish": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "node tools/scripts/publish.mjs core-experimental"
+        "command": "node tools/scripts/publish.mjs core-advanced"
       },
       "dependsOn": [
         {
@@ -45,35 +45,35 @@
       "executor": "@nrwl/linter:eslint",
       "outputs": ["{options.outputFile}"],
       "options": {
-        "lintFilePatterns": ["packages/core-experimental/**/*.ts"]
+        "lintFilePatterns": ["packages/core-advanced/**/*.ts"]
       }
     },
     "test": {
       "executor": "nx:run-commands",
       "options": {
         "command": "vitest run --passWithNoTests",
-        "cwd": "packages/core-experimental"
+        "cwd": "packages/core-advanced"
       }
     },
     "test_watch": {
       "executor": "@nrwl/vite:test",
       "options": {
         "watch": true,
-        "config": "packages/core-experimental/vite.config.mts",
+        "config": "packages/core-advanced/vite.config.mts",
         "passWithNoTests": true
       }
     },
     "typetest": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "tsc --noEmit -p packages/core-experimental/tsconfig.json"
+        "command": "tsc --noEmit -p packages/core-advanced/tsconfig.json"
       }
     },
     "size": {
       "executor": "./tools/executors/size-limit:size-limit",
       "options": {
         "limit": "75 kB",
-        "outputPath": "dist/packages/core-experimental"
+        "outputPath": "dist/packages/core-advanced"
       },
       "dependsOn": [
         {

@@ -75,12 +75,22 @@ export const CartItem = ({
 
   return (
     <div
-      className="p-4 flex flex-col border-b border-gray-100 last:border-0 transition-all bg-white"
+      className="relative p-4 flex flex-col border-b border-gray-100 last:border-0 transition-all bg-white"
       data-testid={`cart-item-${id}`}
+      data-soft-deleted={isDeleted ? 'true' : undefined}
     >
-      <div className="hidden" data-testid={`cart-item-${nameSlug}`} />
+      <span
+        className="absolute inset-0"
+        data-testid={`cart-item-${nameSlug}`}
+      />
+      <span
+        className="absolute inset-0"
+        data-testid={`cart-item-container-${nameSlug}`}
+        data-soft-deleted={isDeleted ? 'true' : undefined}
+      />
       <div
         className={`flex gap-4 transition-all ${isDeleted ? 'opacity-50 grayscale' : 'opacity-100'}`}
+        data-testid={`cart-item-content-${nameSlug}`}
       >
         {/* Product Image */}
         <div className="w-20 h-20 flex-shrink-0">
@@ -119,23 +129,23 @@ export const CartItem = ({
           {isDeleted ? (
             <div className="flex items-center gap-2">
               <button
-                className="px-4 py-2 rounded-xl bg-green-50 text-green-600 font-bold text-sm active:scale-95 transition-all border border-green-100 shadow-sm"
+                className="relative px-4 py-2 rounded-xl bg-green-50 text-green-600 font-bold text-sm active:scale-95 transition-all border border-green-100 shadow-sm"
                 onClick={() => restore()}
                 data-testid="restore-button"
               >
-                <div
-                  className="hidden"
+                <span
+                  className="absolute inset-0"
                   data-testid={`cart-item-restore-${nameSlug}`}
                 />
                 Вернуть
               </button>
               <button
-                className="px-4 py-2 rounded-xl bg-red-50 text-red-500 font-bold text-sm active:scale-95 transition-all border border-red-100 shadow-sm"
+                className="relative px-4 py-2 rounded-xl bg-red-50 text-red-500 font-bold text-sm active:scale-95 transition-all border border-red-100 shadow-sm"
                 onClick={() => remove(id)}
                 data-testid="hard-delete-button"
               >
-                <div
-                  className="hidden"
+                <span
+                  className="absolute inset-0"
                   data-testid={`cart-item-delete-${nameSlug}`}
                 />
                 Удалить
@@ -145,16 +155,16 @@ export const CartItem = ({
             <>
               {!isCheckout && (
                 <button
-                  className="text-[var(--theme-color,#ff6900)] font-bold text-sm hover:opacity-80 active:scale-95 transition-all"
+                  className="relative text-[var(--theme-color,#ff6900)] font-bold text-sm hover:opacity-80 active:scale-95 transition-all"
                   onClick={() => openEdit(id)}
                   data-testid="cart-item-edit-button"
                 >
-                  <div
-                    className="hidden"
+                  <span
+                    className="absolute inset-0"
                     data-testid={`cart-item-edit-${nameSlug}`}
                   />
-                  <div
-                    className="hidden"
+                  <span
+                    className="absolute inset-0"
                     data-testid={`cart-item-edit-${name}`}
                   />
                   Изменить
@@ -163,32 +173,35 @@ export const CartItem = ({
 
               <div className="flex items-center gap-3 bg-gray-100 px-3 py-1.5 rounded-2xl">
                 <button
-                  className="p-0.5 text-gray-600 hover:text-gray-900 active:scale-90 transition-all disabled:opacity-30 disabled:pointer-events-none"
+                  className="relative p-0.5 text-gray-600 hover:text-gray-900 active:scale-90 transition-all disabled:opacity-30 disabled:pointer-events-none"
                   onClick={() => decrement()}
                   disabled={isCheckout}
                   data-testid="cart-item-decrement"
                 >
-                  <div
-                    className="hidden"
+                  <span
+                    className="absolute inset-0"
                     data-testid={`cart-item-decrement-${nameSlug}`}
                   />
                   <MinusIcon className="w-4 h-4" strokeWidth={2.5} />
                 </button>
                 <span
-                  className="min-w-[1rem] text-center font-bold text-sm text-gray-900"
+                  className="relative min-w-[1rem] text-center font-bold text-sm text-gray-900"
                   data-testid="cart-item-quantity"
                 >
-                  <div
-                    className="hidden"
-                    data-testid={`cart-item-quantity-${nameSlug}`}
-                  />
-                  {quantity}
+                  <span data-testid={`cart-item-quantity-${nameSlug}`}>
+                    {quantity}
+                  </span>
                 </span>
                 <button
-                  className="p-1 text-gray-600 hover:text-gray-900 active:scale-90 transition-all disabled:opacity-30 disabled:pointer-events-none"
+                  className="relative p-1 text-gray-600 hover:text-gray-900 active:scale-90 transition-all disabled:opacity-30 disabled:pointer-events-none"
                   onClick={() => increment()}
                   disabled={isCheckout}
+                  data-testid="cart-item-increment"
                 >
+                  <span
+                    className="absolute inset-0"
+                    data-testid={`cart-item-increment-${nameSlug}`}
+                  />
                   <PlusIcon className="w-4 h-4" strokeWidth={2.5} />
                 </button>
               </div>

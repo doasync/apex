@@ -1,4 +1,4 @@
-import { Page, expect } from '@playwright/test';
+import { Page } from '@playwright/test';
 
 export async function openApp(page: Page) {
   await page.goto('/');
@@ -11,7 +11,7 @@ export async function selectRestaurant(page: Page, restaurantId: string) {
 
 export async function openProduct(page: Page, productId: string) {
   // Expected ID: menu-product-card-${productId}
-  await page.getByTestId(`menu-product-card-${productId}`).click();
+  await page.getByTestId(`menu-product-card-${productId}`).first().click();
 }
 
 export async function addToCart(page: Page) {
@@ -20,8 +20,8 @@ export async function addToCart(page: Page) {
 }
 
 export async function openCart(page: Page) {
-  // Expected ID: menu-global-cart-button
-  await page.getByTestId('menu-global-cart-button').click();
+  // Expected ID: cart-button (was menu-global-cart-button)
+  await page.getByTestId('cart-button').click();
 }
 
 export async function checkout(page: Page) {

@@ -75,17 +75,12 @@ const RestaurantCard = ({ restaurant }: { restaurant: RestaurantData }) => {
       className="group bg-white rounded-[32px] overflow-hidden shadow-sm hover:shadow-xl active:scale-[0.98] transition-all duration-300 cursor-pointer border border-white"
       onClick={() => select(restaurant.id)}
       style={getRestaurantTheme(restaurant.id)}
-      data-testid={`restaurant-card-${restaurant.id}`}
+      data-testid={`restaurant-list-item-${restaurant.id}`}
     >
       <div
-        className="hidden"
-        data-testid={`restaurant-list-item-${restaurant.id}`}
-      />
-      <div
-        className="hidden"
-        data-testid={`restaurant-card-${restaurant.name}`}
-      />
-      <div className="relative h-48 overflow-hidden">
+        className="relative h-48 overflow-hidden"
+        data-testid={`restaurant-card-${restaurant.id}`}
+      >
         <img
           src={restaurant.image}
           alt={restaurant.name}
@@ -113,7 +108,10 @@ const RestaurantCard = ({ restaurant }: { restaurant: RestaurantData }) => {
 
       <div className="p-6">
         <div className="flex justify-between items-start mb-1">
-          <h2 className="text-xl font-black text-[#333] leading-tight group-hover:text-[var(--theme-color,#ff6900)] transition-colors">
+          <h2
+            className="text-xl font-black text-[#333] leading-tight group-hover:text-[var(--theme-color,#ff6900)] transition-colors"
+            data-testid={`restaurant-card-${restaurant.name}`}
+          >
             {restaurant.name}
           </h2>
           <div className="bg-gray-50 px-3 py-1 rounded-xl text-[10px] font-black text-gray-500 uppercase tracking-tighter">
@@ -285,11 +283,12 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
                 data-testid={`category-tab-${cat.id.split('_')[1]}`}
                 data-active={activeTab === cat.id}
               >
-                <div
-                  className="hidden"
+                <span
                   data-testid={`menu-category-tab-${cat.id.split('_')[1]}`}
-                />
-                {cat.title}
+                  data-active={activeTab === cat.id}
+                >
+                  {cat.title}
+                </span>
               </button>
             ))}
           </div>
@@ -352,18 +351,19 @@ const ProductCard = ({
 }) => {
   const seed = `${category}-${index}`;
   const bg = `https://picsum.photos/seed/${seed}/500/500`;
-
-  const testId = item.name.toLowerCase().includes('пепперони')
+  const testId = item.name.toLowerCase().includes('пепперони фреш')
     ? 'pepperoni'
     : item.name.toLowerCase().includes('капучино')
       ? 'cappuccino'
-      : item.name.toLowerCase().includes('баскет') || item.type === 'bucket'
-        ? 'bucket'
-        : item.name.toLowerCase().includes('broken')
-          ? 'broken-product'
-          : index === 0
-            ? 'first'
-            : '';
+      : item.type === 'coffee'
+        ? 'coffee'
+        : item.name.toLowerCase().includes('баскет') || item.type === 'bucket'
+          ? 'bucket'
+          : item.name.toLowerCase().includes('broken')
+            ? 'broken-product'
+            : index === 0
+              ? 'first'
+              : '';
 
   return (
     <div
@@ -371,25 +371,29 @@ const ProductCard = ({
       onClick={onAdd}
       data-testid={testId ? `product-card-${testId}` : undefined}
     >
-      {testId && (
-        <>
-          <div className="hidden" data-testid={`product-card-${item.name}`} />
-          <div className="hidden" data-testid={`menu-product-card-${testId}`} />
-        </>
-      )}
-      {index === 0 && (
-        <div className="hidden" data-testid={`product-card-${index}`} />
-      )}
       <img
         src={bg}
         alt={item.name}
         className="w-full aspect-square object-cover mb-3 rounded-xl"
+        data-testid={
+          testId ? `menu-product-card-${testId}` : `menu-product-card-${index}`
+        }
       />
       <div className="flex-1 flex flex-col px-1">
-        <div className="font-bold text-[1rem] mb-1 line-clamp-2 leading-tight text-[#333] group-hover:text-[var(--theme-color,#ff6900)] transition-colors">
+        <div
+          className="font-bold text-[1rem] mb-1 line-clamp-2 leading-tight text-[#333] group-hover:text-[var(--theme-color,#ff6900)] transition-colors"
+          data-testid={testId ? `product-card-${item.name}` : undefined}
+        >
           {item.name}
         </div>
-        <div className="text-xs text-gray-400 line-clamp-3 mb-3 flex-1 leading-normal">
+        <div
+          className="text-xs text-gray-400 line-clamp-3 mb-3 flex-1 leading-normal"
+          data-testid={
+            index === 0
+              ? `product-card-${index}`
+              : `product-card-index-${index}`
+          }
+        >
           {item.description}
         </div>
         <div className="flex justify-start items-center mt-auto pb-1">

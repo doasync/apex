@@ -28,10 +28,10 @@ function Root() {
         <div
           key={id}
           data-testid={`instance-${index + 1}`}
-          className="contents"
+          className="contents relative"
         >
-          <div
-            className="hidden"
+          <span
+            className="absolute inset-0 pointer-events-none"
             data-testid={`shell-instance-container-${index}`}
           />
           <AppProvider app={instance}>
@@ -40,12 +40,16 @@ function Root() {
         </div>
       ))}
       <button
-        className="add-app-button"
+        className="add-app-button relative"
         onClick={addApp}
         title="Add another phone"
         data-testid="add-instance-fab"
       >
-        <div className="hidden" data-testid="shell-add-instance-button" />+
+        <span
+          className="absolute inset-0"
+          data-testid="shell-add-instance-button"
+        />
+        +
       </button>
     </div>
   );

@@ -62,11 +62,20 @@ export const CartScreen = () => {
       style={getRestaurantTheme(currentRestaurantId)}
       data-testid="cart-screen"
     >
+      {currentRestaurantId && (
+        <div
+          className="px-6 py-2 bg-gray-50 border-b border-gray-100 text-[10px] font-black uppercase tracking-widest text-gray-400"
+          data-testid={`cart-restaurant-header-${currentRestaurantId}`}
+        >
+          Ресторан: {currentRestaurantId}
+        </div>
+      )}
       <div className="sticky top-0 bg-white z-20 px-4 py-4 border-b border-[#e2e2e9] flex items-center justify-between">
         <div className="flex items-center gap-4">
           <button
             onClick={() => goBack()}
             className="text-2xl p-1 active:scale-90 transition-transform"
+            data-testid="back-button"
           >
             ←
           </button>
@@ -110,11 +119,18 @@ export const CartScreen = () => {
             onClick={() => doCheckout()}
             label="Оформить за"
             price={total}
-            className="pointer-events-auto"
+            className="pointer-events-auto relative"
             icon={null}
             data-testid="checkout-button"
           >
-            <div className="hidden" data-testid="cart-checkout-button" />
+            <span
+              className="absolute inset-0"
+              data-testid="cart-checkout-button"
+            />
+            <span
+              className="absolute inset-0"
+              data-testid="save-changes-button"
+            />
           </MainButton>
         </div>
       )}

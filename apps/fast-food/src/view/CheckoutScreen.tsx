@@ -27,10 +27,13 @@ const ReceiptItem = ({ id, model }: { id: string; model: any }) => {
 
   return (
     <div
-      className="flex justify-between items-start py-2 border-b border-dashed border-gray-300 last:border-0 font-mono text-sm text-gray-800"
+      className="relative flex justify-between items-start py-2 border-b border-dashed border-gray-300 last:border-0 font-mono text-sm text-gray-800"
       data-testid={`receipt-item-${id}`}
     >
-      <div className="hidden" data-testid={`receipt-item-${nameSlug}`} />
+      <span
+        className="absolute inset-0"
+        data-testid={`receipt-item-${nameSlug}`}
+      />
       <div className="flex-1 pr-4">
         <div className="font-bold">{name}</div>
         <Match model={item} cases={cases as any} mode="cart" />
@@ -112,7 +115,10 @@ export const CheckoutScreen = () => {
                 <div className="flex justify-between items-center font-mono text-lg font-black text-gray-900">
                   <span>ИТОГО</span>
                   <span data-testid="receipt-total-price">{total} ₽</span>
-                  <div className="hidden" data-testid="receipt-total" />
+                  <span
+                    className="absolute inset-0"
+                    data-testid="receipt-total"
+                  />
                 </div>
               </div>
 
@@ -133,10 +139,13 @@ export const CheckoutScreen = () => {
           onClick={() => finish()}
           label="В меню"
           icon={null}
-          className="pointer-events-auto"
+          className="pointer-events-auto relative"
           data-testid="back-to-menu-button"
         >
-          <div className="hidden" data-testid="success-back-button" />
+          <span
+            className="absolute inset-0"
+            data-testid="success-back-button"
+          />
         </MainButton>
       </div>
     </div>

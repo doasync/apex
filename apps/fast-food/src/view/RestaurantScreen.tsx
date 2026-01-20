@@ -38,10 +38,13 @@ export const RestaurantScreen = () => {
             label="Корзины"
             count={stats.cartsCount}
             price={stats.total}
-            className="pointer-events-auto"
+            className="pointer-events-auto relative"
             data-testid="global-cart-button"
           >
-            <div className="hidden" data-testid="menu-global-cart-button" />
+            <span
+              className="absolute inset-0"
+              data-testid="menu-global-cart-button"
+            />
           </MainButton>
         </div>
       )}
