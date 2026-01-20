@@ -31,14 +31,15 @@ export function useLens<T>(lens: Lens | Store<T> | T, fallback: T): T {
     // 3. Identification for memoization
     const pathStr = l.path?.join('.') || '';
     const lensId = is.store(l.id) ? 'stable' : String(l.id || '');
-
     if (
       storeRef.current &&
       lensRef.current &&
       ((lensRef.current as any).path?.join('.') || '') === pathStr &&
       (is.store(lensRef.current.id)
         ? 'stable'
-        : String(lensRef.current.id || '')) === lensId
+        : String(lensRef.current.id || '')) === lensId &&
+      // Check if state source is the same
+      (lensRef.current as Lens).state === l.state
     ) {
       return storeRef.current;
     }

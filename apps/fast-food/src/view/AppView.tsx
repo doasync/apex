@@ -35,16 +35,14 @@ export const AppView = () => {
             className="bg-white rounded-[32px] overflow-hidden relative flex flex-col"
             style={{ width: FRAME_WIDTH, height: FRAME_HEIGHT }}
           >
-            <div className="h-full overflow-y-auto no-scrollbar scroll-smooth">
-              {variant === 'restaurants' && <RestaurantScreen />}
-              {variant === 'menu' && (
-                <Restaurant id={params.restaurantId} variant="full" />
-              )}
-              {variant === 'product' && <ProductScreen />}
-              {variant === 'cart' && <CartScreen />}
-              {variant === 'congrats' && <CheckoutScreen />}
-              {variant === 'globalCart' && <GlobalCartScreen />}
-            </div>
+            {variant === 'restaurants' && <RestaurantScreen />}
+            {variant === 'menu' && (
+              <Restaurant id={params.restaurantId} variant="full" />
+            )}
+            {variant === 'product' && <ProductScreen />}
+            {variant === 'cart' && <CartScreen />}
+            {variant === 'congrats' && <CheckoutScreen />}
+            {variant === 'globalCart' && <GlobalCartScreen />}
           </div>
         </div>
       </div>

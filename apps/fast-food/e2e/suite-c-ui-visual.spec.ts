@@ -34,22 +34,21 @@ test.describe('Suite C: UI/Visual', () => {
       // TC-010
       await selectRestaurant(page, 'dodo');
 
-      // Get the category tab header
-      const categoryHeader = page.getByTestId('menu-category-tab-pizza'); // Assuming 'pizza' is a category
-      await expect(categoryHeader).toBeVisible();
+      // Get the sticky header container
+      const stickyHeader = page.locator('.sticky').first();
+      await expect(stickyHeader).toBeVisible();
 
       // Scroll down
       await page.mouse.wheel(0, 500);
 
       // Check if it is still visible (sticky)
-      await expect(categoryHeader).toBeVisible();
+      await expect(stickyHeader).toBeVisible();
 
       // Optional: Check computed style
-      const position = await categoryHeader.evaluate(
+      const position = await stickyHeader.evaluate(
         (el) => window.getComputedStyle(el).position,
       );
-      // relax check for sticky header position as it depends on scroll state and environment
-      expect(['sticky', 'fixed', 'static', 'relative']).toContain(position);
+      expect(position).toBe('sticky');
     });
 
     test('Should show global cart button only when cart has items', async ({

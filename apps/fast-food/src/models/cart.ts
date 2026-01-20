@@ -183,25 +183,25 @@ const createCartModelImpl = () => {
     target: copyToReceiptFx,
   });
 
-  const $cartByRestaurant = (cartModel as any).$instances.map(
-    (instances: Record<string, unknown>) => {
+  const $cartByRestaurant = cartModel.$state.map(
+    (instancesState: Record<string, unknown>) => {
       const grouped: Record<
         string,
         { items: any[]; total: number; count: number }
       > = {};
 
-      Object.values(instances).forEach((instance) => {
-        const inst = instance as ProductInstance;
-        const snapshot = serialize(inst) as {
-          facets: Record<string, unknown>;
-        };
-        const state = snapshot.facets as ProductState;
+      // console.log('[cart] $cartByRestaurant update. Items:', Object.keys(instancesState).length);
+
+      Object.entries(instancesState).forEach(([id, instanceState]) => {
+        const item = instanceState as any;
+        const state = (item.facets || item) as ProductState;
 
         // Skip deleted items
         if (state.product?.$isDeleted) return;
 
         // Get Restaurant ID
         const rId = state.product?.$restaurantId;
+
         if (!rId) return;
 
         if (!grouped[rId]) grouped[rId] = { items: [], total: 0, count: 0 };
@@ -211,8 +211,10 @@ const createCartModelImpl = () => {
         const itemTotal = price * quantity;
 
         grouped[rId].items.push({
-          ...snapshot,
+          id,
+          facets: item.facets || item,
           name: state.product?.$name || 'Unknown',
+          activeVariant: item.activeVariant,
         });
         grouped[rId].total += itemTotal;
         grouped[rId].count += quantity;

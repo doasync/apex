@@ -335,12 +335,17 @@ export function keyval<M extends Union<any> | Model<any, any, any>>(
         target: updateVariant,
       });
 
-      const initialVariant = instance.activeVariant.getState();
+      const initialVariant =
+        resolvedVariant || instance.activeVariant.getState();
       if (initialVariant !== null) {
         updateVariant({ id, variant: initialVariant });
       }
 
       traverseAndBind(instance, [], id, updateState);
+
+      if (resolvedVariant) {
+        updateState({ id, path: ['activeVariant'], value: resolvedVariant });
+      }
 
       return { id, instance };
     },
@@ -469,8 +474,7 @@ function traverseAndBind(
       key === '__impls' ||
       key === '__fn' ||
       key === 'variant' ||
-      key === '_facets' ||
-      key === 'facets'
+      key === '_facets'
     )
       continue;
 
@@ -730,7 +734,7 @@ export function createItemProxy(
                         source: $instances,
                         state: $state,
                         id: $id,
-                        path: ['facets', facetName, fieldName],
+                        path: [facetName, fieldName],
                       } as Lens;
                     },
                   },
@@ -759,9 +763,9 @@ export function createItemProxy(
           return {
             __type: 'lens',
             source: $instances,
-            state: $state,
+            state: $activeVariants,
             id: $id,
-            path: ['activeVariant'],
+            path: [],
           } as Lens;
         }
         return Reflect.get(target, prop);
