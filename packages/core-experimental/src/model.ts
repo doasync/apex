@@ -36,40 +36,12 @@ export type InferImplementation<S extends FacetShape> = {
 
 import { Event } from 'effector';
 
-export type Offset = number;
-
-export interface FieldDescriptor {
-  kind: 'store' | 'event' | 'ref' | 'array';
-  offset: Offset;
-  initial?: unknown;
-}
-
-export interface FacetDescriptor {
-  offset: Offset;
-  descriptor: ModelDescriptor;
-}
-
-export interface VariantDescriptor {
-  tagOffset: Offset;
-  cases: Record<string, ModelDescriptor>;
-}
-
-export interface ModelDescriptor {
-  type: 'model';
-  totalSize: number;
-  schema: Record<string, FieldDescriptor>;
-  facets: Record<string, FacetDescriptor>;
-  variants?: VariantDescriptor;
-  AccessorClass: new (memory: unknown[], baseOffset?: number) => unknown;
-}
-
 export interface Model<
   Input,
   Facets,
   Variants,
   FnResult = Record<string, unknown>,
 > {
-  $descriptor?: ModelDescriptor;
   config: {
     input?: Input;
     extra?: Input;
@@ -142,11 +114,9 @@ export function model<
   ) => FnResult | void;
   init?: (data: unknown) => unknown;
 }): Model<Input, Facets, Variants, FnResult> {
-  const descriptor = analyzeModel(config);
   return {
     config,
     init: config.init || (() => ({})),
-    $descriptor: descriptor,
   } as unknown as Model<Input, Facets, Variants, FnResult>;
 }
 
@@ -160,147 +130,4 @@ export function implement<S extends Record<string, any>>(
     facet,
     impl: implementation,
   };
-}
-
-function analyzeModel(config: {
-  input?: Record<string, any>;
-  extra?: Record<string, any>;
-  facets?: Record<string, any>;
-  variant?: { cases: Record<string, any> };
-}): ModelDescriptor {
-  let currentOffset = 0;
-  const schema: Record<string, FieldDescriptor> = {};
-  const facets: Record<string, FacetDescriptor> = {};
-
-  // 1. Analyze Inputs/Extras
-  const fields = { ...config.input, ...config.extra };
-  for (const [key, def] of Object.entries(fields)) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const fieldDef = def as any;
-    let kind: 'store' | 'event' | 'ref' | 'array' = 'store';
-    let initial = fieldDef;
-
-    if (
-      fieldDef &&
-      typeof fieldDef === 'object' &&
-      'type' in fieldDef &&
-      ['store', 'event', 'array', 'ref'].includes(fieldDef.type)
-    ) {
-      kind = fieldDef.type;
-      if (kind === 'ref') {
-        initial = fieldDef;
-      } else {
-        initial = fieldDef.initial;
-      }
-    } else if (
-      fieldDef &&
-      typeof fieldDef === 'object' &&
-      fieldDef.$descriptor &&
-      fieldDef.$descriptor.type === 'model'
-    ) {
-      kind = 'ref';
-    }
-
-    schema[key] = {
-      kind,
-      offset: currentOffset++,
-      initial,
-    };
-  }
-
-  // 2. Analyze Facets
-  if (config.facets) {
-    for (const [key, facetDef] of Object.entries(config.facets)) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const fDef = facetDef as any;
-      let descriptor: ModelDescriptor;
-
-      if (fDef.$descriptor) {
-        descriptor = fDef.$descriptor;
-      } else if (fDef.shape) {
-        // Recursively analyze shape
-        descriptor = analyzeModel({ input: fDef.shape });
-      } else {
-        // Fallback for raw object shapes
-        descriptor = analyzeModel({ input: fDef });
-      }
-
-      facets[key] = {
-        offset: currentOffset,
-        descriptor,
-      };
-      currentOffset += descriptor.totalSize;
-    }
-  }
-
-  // 3. Analyze Variants
-  let variantsDescriptor: VariantDescriptor | undefined;
-  if (config.variant) {
-    const tagOffset = currentOffset++;
-    const cases: Record<string, ModelDescriptor> = {};
-    // Future: analyze variant shapes if provided
-    variantsDescriptor = { tagOffset, cases };
-  }
-
-  // 4. Generate Accessor Class
-  const AccessorClass = generateAccessorClass({
-    type: 'model',
-    totalSize: currentOffset,
-    schema,
-    facets,
-    variants: variantsDescriptor,
-  });
-
-  return {
-    type: 'model',
-    totalSize: currentOffset,
-    schema,
-    facets,
-    variants: variantsDescriptor,
-    AccessorClass,
-  };
-}
-
-function generateAccessorClass(desc: Omit<ModelDescriptor, 'AccessorClass'>) {
-  class GeneratedModel {
-    memory: unknown[];
-    baseOffset: number;
-    _facets: Record<string, unknown> = {};
-
-    constructor(memory: unknown[], baseOffset = 0) {
-      this.memory = memory;
-      this.baseOffset = baseOffset;
-    }
-  }
-
-  // Define Getters for Fields
-  for (const [key, field] of Object.entries(desc.schema)) {
-    Object.defineProperty(GeneratedModel.prototype, key, {
-      get() {
-        return this.memory[this.baseOffset + field.offset];
-      },
-      enumerable: true,
-    });
-  }
-
-  // Define Getters for Facets
-  for (const [key, facet] of Object.entries(desc.facets)) {
-    Object.defineProperty(GeneratedModel.prototype, key, {
-      get() {
-        if (!this._facets[key]) {
-          this._facets[key] = new facet.descriptor.AccessorClass(
-            this.memory,
-            this.baseOffset + facet.offset,
-          );
-        }
-        return this._facets[key];
-      },
-      enumerable: true,
-    });
-  }
-
-  return GeneratedModel as unknown as new (
-    memory: unknown[],
-    baseOffset?: number,
-  ) => unknown;
 }

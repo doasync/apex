@@ -5,15 +5,8 @@ import {
   createEvent,
   createEffect,
   sample,
-  clearNode,
 } from 'effector';
 import { Keyval, LensProxy, InferKeyvalInput } from './keyval';
-
-declare const FinalizationRegistry: any;
-
-const cursorRegistry = new FinalizationRegistry((units: any[]) => {
-  units.forEach((unit) => clearNode(unit));
-});
 
 // --- Unknown code, useless ---
 
@@ -49,18 +42,15 @@ export interface Cursor<M> {
   // Set Operations
   union: (other: Cursor<M>) => Cursor<M>;
   intersection: (other: Cursor<M>) => Cursor<M>;
-
-  dispose: () => void;
 }
 
 export function createCursor<M>(kv: Keyval<M>): Cursor<M> {
-  return createCursorImpl(kv, kv.$items, false);
+  return createCursorImpl(kv, kv.$items);
 }
 
 function createCursorImpl<M>(
   kv: Keyval<M>,
   $sourceIds: Store<string[]>,
-  ownsSource: boolean,
 ): Cursor<M> {
   const remove = createEvent();
 
@@ -100,46 +90,27 @@ function createCursorImpl<M>(
     target: updateFx,
   });
 
-  const $size = $sourceIds.map((s) => s.length);
-  const $isEmpty = $sourceIds.map((s) => s.length === 0);
-
-  const token = {};
-  const unitsToClear: any[] = [
-    remove,
-    removeFx,
-    update,
-    updateFx,
-    $size,
-    $isEmpty,
-  ];
-  if (ownsSource) {
-    unitsToClear.push($sourceIds);
-  }
-
   const api: Cursor<M> = {
     $items: $sourceIds,
     remove,
     update,
-    $size,
-    $isEmpty,
+    $size: $sourceIds.map((s) => s.length),
+    $isEmpty: $sourceIds.map((s) => s.length === 0),
 
     slice: (start, end) =>
       createCursorImpl(
         kv,
         $sourceIds.map((ids) => ids.slice(start, end)),
-        true,
       ),
     take: (n) =>
       createCursorImpl(
         kv,
         $sourceIds.map((ids) => ids.slice(0, n)),
-        true,
       ),
     skip: (n) =>
       createCursorImpl(
         kv,
         $sourceIds.map((ids) => ids.slice(n)),
-        true,
       ),
 
     forEach: (fn) => {
@@ -193,14 +164,14 @@ function createCursorImpl<M>(
       const $union = combine($sourceIds, other.$items, (a, b) => {
         return Array.from(new Set([...a, ...b]));
       });
-      return createCursorImpl(kv, $union, true);
+      return createCursorImpl(kv, $union);
     },
 
     intersection: (other) => {
       const $intersection = combine($sourceIds, other.$items, (a, b) => {
         return a.filter((x) => b.includes(x));
       });
-      return createCursorImpl(kv, $intersection, true);
+      return createCursorImpl(kv, $intersection);
     },
 
     map: <T>(fn: (item: LensProxy<M>) => T) => {
@@ -236,7 +207,7 @@ function createCursorImpl<M>(
         });
       });
 
-      return createCursorImpl(kv, $filteredIds, true);
+      return createCursorImpl(kv, $filteredIds);
     },
     sort: (comparator) => {
       const $sortedIds = combine($sourceIds, kv.$state, (ids, state) => {
@@ -252,26 +223,9 @@ function createCursorImpl<M>(
           return comparator(proxyA, proxyB);
         });
       });
-      return createCursorImpl(kv, $sortedIds, true);
-    },
-
-    dispose: () => {
-      if (typeof FinalizationRegistry !== 'undefined') {
-        cursorRegistry.unregister(token);
-      }
-      unitsToClear.forEach((unit) => clearNode(unit));
+      return createCursorImpl(kv, $sortedIds);
     },
   };
-
-  // FinalizationRegistry might be missing in some environments
-  const canUseRegistry = typeof FinalizationRegistry !== 'undefined';
-
-  if (canUseRegistry) {
-    cursorRegistry.register(api, unitsToClear, token);
-  }
-
-  cursorRegistry.register(api, unitsToClear);
-
   return api;
 }
 

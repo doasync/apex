@@ -3,13 +3,9 @@
   "version": "0.0.8",
   "type": "module",
   "scripts": {
-    "test": "vitest run --exclude '**/*.leak.test.ts' --exclude '**/*.gc.leak.ts'",
-    "test:watch": "vitest --exclude '**/*.leak.test.ts' --exclude '**/*.gc.leak.ts'",
-    "test:coverage": "vitest run --coverage --exclude '**/*.leak.test.ts' --exclude '**/*.gc.leak.ts'",
-    "test:leaks": "npm run test:leaks:vitest && npm run test:leaks:node",
-    "test:leaks:vitest": "LEAK_TEST=true vitest run src/__tests__/*.leak.test.ts",
-    "test:leaks:node": "node --import tsx --expose-gc --test src/**/*.gc.leak.ts",
-    "test:leak": "node --import tsx --expose-gc --test"
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
   },
   "peerDependencies": {
     "effector": "^23.3.0"
@@ -17,8 +13,5 @@
   "devDependencies": {
     "@vitest/coverage-v8": "latest",
     "vitest": "latest"
-  },
-  "dependencies": {
-    "tsx": "^4.21.0"
   }
 }

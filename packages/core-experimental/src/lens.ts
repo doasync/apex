@@ -51,7 +51,7 @@ export function select(source: Lens | Store<unknown>) {
     },
     facet: (name: string) => {
       const nextPath = [...currentLens.path];
-      nextPath.push(name);
+      nextPath.push('facets', name);
       return select({ ...currentLens, path: nextPath, facetName: name });
     },
     path: (fn: (scope: Record<string, unknown>) => unknown) => {
