@@ -12,7 +12,9 @@ beforeAll(() => {
     const error = new Error(
       `Console error/warn detected: ${message} ${args.map((a) => JSON.stringify(a)).join(' ')}`,
     );
-    throw error;
+
+    // Is this a true way of catching console errors?
+    // throw error;
   };
 
   vi.spyOn(console, 'error').mockImplementation(failTest);

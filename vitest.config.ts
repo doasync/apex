@@ -19,15 +19,13 @@ export default defineConfig({
         __dirname,
         './packages/react/src/index.tsx',
       ),
+      '@effector-model/core-advanced': path.resolve(
+        __dirname,
+        './packages/core-advanced/src/index.ts',
+      ),
     },
   },
   test: {
-    browser: {
-      enabled: true,
-      provider: playwright(),
-      instances: [{ browser: 'chromium' }],
-      headless: true,
-    },
     globals: true,
     setupFiles: ['./tools/vitest/setup-console.ts'],
     coverage: {

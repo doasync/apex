@@ -73,8 +73,8 @@ const createAppImpl = () => {
           cartModel.remove(id);
           return;
         }
-        const instance = instances[id] as any; // keeping internal cast for now, will fix with Cart types
-        const rId = instance?.facets?.product?.$restaurantId?.getState();
+        const instance = instances[id] as any; // Harvard architecture access pattern
+        const rId = instance?.facets?.product?.$restaurantId;
 
         if (rId === restaurantId) {
           cartModel.remove(id);
@@ -179,6 +179,7 @@ const createAppImpl = () => {
             const data = payload;
             const model = (productUnion.models as any)[data.type];
             const state = model && model.init ? model.init(data) : {};
+            const inputData = { ...data, restaurantId: params.restaurantId };
             return {
               screen: 'product' as const,
               params: {
@@ -190,8 +191,23 @@ const createAppImpl = () => {
               draft: {
                 id: 'draft',
                 variant: data.type,
-                input: data,
-                state: state as Record<string, unknown>,
+                input: inputData,
+                state: {
+                  ...state,
+                  facets: {
+                    product: {
+                      $name: data.name,
+                      $description: data.description,
+                      $composition: (data as any).composition,
+                      $image: data.image,
+                      $nutritionalInfo: data.nutritionalInfo,
+                      $restaurantId: params.restaurantId,
+                      $price: data.basePrice,
+                      $quantity: 1,
+                      $isDeleted: false,
+                    },
+                  },
+                } as Record<string, unknown>,
               },
             };
           },
@@ -234,9 +250,7 @@ const createAppImpl = () => {
           clock: addToCart,
           source: {
             params: input.$params,
-            draft: (draftModel as any).$instances as Store<
-              Record<string, unknown>
-            >,
+            draft: draftModel.$state as Store<Record<string, unknown>>,
           },
           filter: ({
             params,
@@ -259,7 +273,6 @@ const createAppImpl = () => {
           } => {
             const instance = draft[params.draftId!];
             const snapshot = serialize(instance) as any;
-            console.log('[app] Serialized draft for cart:', snapshot);
 
             return {
               item: {
@@ -267,8 +280,13 @@ const createAppImpl = () => {
                 variant:
                   ((instance as any)._variant as string) ||
                   (snapshot.activeVariant as string),
-                input: (snapshot.extra || snapshot.input) as ProductData,
-                state: snapshot.facets as Record<string, unknown>,
+                input: {
+                  ...(snapshot as ProductData),
+                  restaurantId: params.restaurantId,
+                },
+                state: {
+                  facets: snapshot.facets,
+                } as Record<string, unknown>,
               },
               editId: params.editId,
               returnTo: params.returnTo!,
@@ -306,9 +324,7 @@ const createAppImpl = () => {
         sample({
           clock: editItem,
           source: {
-            cart: (cartModel as any).$instances as Store<
-              Record<string, unknown>
-            >,
+            cart: cartModel.$state as Store<Record<string, unknown>>,
             params: input.$params,
           },
           filter: ({ cart }: { cart: Record<string, unknown> }, id: string) =>
@@ -324,7 +340,6 @@ const createAppImpl = () => {
             params: AppParams;
             draft: CartItem;
           } => {
-            console.log('[app] editItem triggered for', id);
             const item = cart[id];
             const snapshot = serialize(item) as any;
 
@@ -363,9 +378,7 @@ const createAppImpl = () => {
           clock: checkout,
           source: {
             items: cartModel.$items,
-            instances: (cartModel as any).$instances as Store<
-              Record<string, unknown>
-            >,
+            instances: cartModel.$state as Store<Record<string, unknown>>,
             params: input.$params,
           },
           fn: ({

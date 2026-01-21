@@ -25,6 +25,7 @@ export const pizzaModel = model({
     defaultIngredients: define.store<{ id: string; name: string }[]>([]),
     defaultSize: define.store<string | undefined>(undefined),
     defaultDough: define.store<string | undefined>(undefined),
+    restaurantId: define.store(''),
   },
   variant: {
     source: (input: any) => input.type,
@@ -74,28 +75,6 @@ export const pizzaModel = model({
       },
     );
 
-    // Bind to product facet in fn
-    sample({
-      source: input.description,
-      target: facets.product.$description,
-    });
-    sample({
-      source: input.composition,
-      target: facets.product.$composition,
-    });
-    sample({
-      source: input.image,
-      target: facets.product.$image,
-    });
-    sample({
-      source: input.nutritionalInfo,
-      target: facets.product.$nutritionalInfo,
-    });
-    sample({
-      source: $calculatedPrice,
-      target: facets.product.$price,
-    });
-
     return {
       product: {
         $name: input.name,
@@ -104,12 +83,30 @@ export const pizzaModel = model({
         $image: input.image,
         $nutritionalInfo: input.nutritionalInfo,
         $price: $calculatedPrice,
+        $restaurantId: input.restaurantId,
+        $quantity: facets.product.$quantity,
+        $isDeleted: facets.product.$isDeleted,
+        // Events
+        increment: facets.product.increment,
+        decrement: facets.product.decrement,
+        restore: facets.product.restore,
+        hardDelete: facets.product.hardDelete,
       },
       size: {
         $options: input.sizes,
+        $size: facets.size.$size,
+        setSize: facets.size.setSize,
       },
       dough: {
         $options: input.doughs,
+        $dough: facets.dough.$dough,
+        setDough: facets.dough.setDough,
+      },
+      ingredients: {
+        $selectedExtras: facets.ingredients.$selectedExtras,
+        $removedDefaults: facets.ingredients.$removedDefaults,
+        toggleExtra: facets.ingredients.toggleExtra,
+        toggleDefault: facets.ingredients.toggleDefault,
       },
     };
   },

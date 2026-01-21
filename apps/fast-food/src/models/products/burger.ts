@@ -1,5 +1,5 @@
 import { model, define } from '@effector-model/core-advanced';
-import { combine, is } from 'effector';
+import { combine, sample } from 'effector';
 import { productTrait, ingredientsFacet } from '../traits';
 import { IngredientOption } from '../../types';
 
@@ -16,6 +16,7 @@ export const burgerModel = model({
     ),
     extraIngredients: define.store<IngredientOption[]>([]),
     defaultIngredients: define.store<{ id: string; name: string }[]>([]),
+    restaurantId: define.store(''),
   },
   variant: {
     source: (input: any) => input.type,
@@ -27,16 +28,14 @@ export const burgerModel = model({
     product: productTrait,
     ingredients: ingredientsFacet,
   },
-  init: () => ({}),
-  impl: (input, facets) => {
+  fn: (input, facets) => {
     const $extrasCost = combine(
       facets.ingredients.$selectedExtras,
       input.extraIngredients,
       (selected, extras) => {
-        const options = is.store(extras) ? (extras as any).getState() : extras;
-        const list = Array.isArray(options)
-          ? options
-          : Object.values(options || {});
+        const list = Array.isArray(extras)
+          ? extras
+          : Object.values(extras || {});
         return (list || []).reduce((sum: number, ing: any) => {
           if (selected[ing.id]) return sum + ing.price;
           return sum;
@@ -48,9 +47,7 @@ export const burgerModel = model({
       input.basePrice,
       $extrasCost,
       (base, extras) => {
-        const b = is.store(base) ? (base as any).getState() : base;
-        const e = is.store(extras) ? (extras as any).getState() : extras;
-        return (b || 0) + (e || 0);
+        return (base || 0) + (extras || 0);
       },
     );
 
@@ -62,6 +59,20 @@ export const burgerModel = model({
         $image: input.image,
         $nutritionalInfo: input.nutritionalInfo,
         $price: $calculatedPrice,
+        $restaurantId: input.restaurantId,
+        $quantity: facets.product.$quantity,
+        $isDeleted: facets.product.$isDeleted,
+        // Events
+        increment: facets.product.increment,
+        decrement: facets.product.decrement,
+        restore: facets.product.restore,
+        hardDelete: facets.product.hardDelete,
+      },
+      ingredients: {
+        $selectedExtras: facets.ingredients.$selectedExtras,
+        $removedDefaults: facets.ingredients.$removedDefaults,
+        toggleExtra: facets.ingredients.toggleExtra,
+        toggleDefault: facets.ingredients.toggleDefault,
       },
     };
   },
