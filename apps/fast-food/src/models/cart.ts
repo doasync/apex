@@ -1,6 +1,6 @@
 import { createEvent, sample, createEffect } from 'effector';
 import { createFactory } from '@withease/factories';
-import { keyval, union, serialize } from '@effector-model/core-advanced';
+import { keyval, union } from '@effector-model/core-advanced';
 import { ProductData } from '../types';
 import { pizzaModel } from './products/pizza';
 import { drinkModel } from './products/drink';
@@ -85,26 +85,32 @@ const createCartModelImpl = () => {
 
   const cartApi = cartModel.getItem(createEvent<{ id: string }>());
 
-  const $totalPrice = cartModel.$state.map((state) => {
-    return Object.values(state).reduce((sum: number, item: any) => {
-      const price = (item as any)?.facets?.product?.$price || 0;
-      const quantity = item?.facets?.product?.$quantity || 0;
-      const isDeleted = item?.facets?.product?.$isDeleted || false;
+  const $totalPrice = sample({
+    source: cartModel.$state,
+    fn: (state): number => {
+      return Object.values(state).reduce((sum: number, item: any) => {
+        const price = item?.facets?.product?.$price || 0;
+        const quantity = item?.facets?.product?.$quantity || 0;
+        const isDeleted = item?.facets?.product?.$isDeleted || false;
 
-      if (isDeleted) return sum;
-      return sum + price * quantity;
-    }, 0);
+        if (isDeleted) return sum;
+        return sum + price * quantity;
+      }, 0);
+    },
   });
 
-  const $receiptTotalPrice = receiptModel.$state.map((state) => {
-    return Object.values(state).reduce((sum: number, item: any) => {
-      const price = (item as any)?.facets?.product?.$price || 0;
-      const quantity = item?.facets?.product?.$quantity || 0;
-      const isDeleted = item?.facets?.product?.$isDeleted || false;
+  const $receiptTotalPrice = sample({
+    source: receiptModel.$state,
+    fn: (state): number => {
+      return Object.values(state).reduce((sum: number, item: any) => {
+        const price = item?.facets?.product?.$price || 0;
+        const quantity = item?.facets?.product?.$quantity || 0;
+        const isDeleted = item?.facets?.product?.$isDeleted || false;
 
-      if (isDeleted) return sum;
-      return sum + price * quantity;
-    }, 0);
+        if (isDeleted) return sum;
+        return sum + price * quantity;
+      }, 0);
+    },
   });
 
   const copyCartToReceipt = createEvent<{
@@ -123,17 +129,15 @@ const createCartModelImpl = () => {
   sample({
     clock: copyCartToReceipt,
     source: {
-      instances: (cartModel as any).$instances as Store<
-        Record<string, unknown>
-      >,
+      state: cartModel.$state,
       variants: cartModel.$activeVariants,
     },
     fn: (
       {
-        instances,
+        state,
         variants,
       }: {
-        instances: Record<string, unknown>;
+        state: Record<string, unknown>;
         variants: Record<string, string | null>;
       },
       payload,
@@ -141,40 +145,24 @@ const createCartModelImpl = () => {
       const restaurantId =
         typeof payload === 'object' ? payload?.restaurantId : undefined;
 
-      return Object.entries(instances)
-        .filter(([, instance]) => {
+      return Object.entries(state)
+        .filter(([, itemState]) => {
           if (!restaurantId) return true;
-          const inst = instance as ProductInstance;
-          const product = inst.facets.product as unknown as CommonProductFacet;
-          const rId = product.$restaurantId.getState();
+          const rId = itemState?.facets?.product?.$restaurantId;
           return rId === restaurantId;
         })
-        .map(([id, instance]) => {
-          const inst = instance as ProductInstance;
-          const snapshot = serialize(inst) as {
-            activeVariant: string;
-            extra: unknown;
-            input: unknown;
-            facets: Record<string, unknown>;
-          };
-          const variant =
-            variants[id] ||
-            (inst as unknown as { _variant: string })._variant ||
-            snapshot.activeVariant;
-          // In Harvard Architecture, inputs are flattened to root.
-          // snapshot contains the inputs directly.
-          const input = snapshot as unknown as ProductData;
+        .map(([id, itemState]) => {
+          const variant = variants[id] || itemState?.activeVariant;
+          const isDeleted = itemState?.facets?.product?.$isDeleted || false;
 
           return {
             id,
             variant,
-            input,
-            state: snapshot.facets,
-            isDeleted:
-              (snapshot.facets as ProductState).product?.$isDeleted || false,
+            input: itemState,
+            state: itemState?.facets,
           };
         })
-        .filter((item) => !item.isDeleted)
+        .filter((item) => !item.state?.product?.$isDeleted)
         .map(({ id, variant, input, state }) => ({
           id,
           variant,
@@ -185,76 +173,61 @@ const createCartModelImpl = () => {
     target: copyToReceiptFx,
   });
 
-  const $cartByRestaurant = (cartModel as any).$instances.map(
-    (instances: Record<string, unknown>) => {
-      console.log(
-        '[CartModel] Recalculating $cartByRestaurant from $instances',
-      );
+  const $cartByRestaurant = sample({
+    source: cartModel.$state,
+    fn: (
+      state,
+    ): Record<string, { items: any[]; total: number; count: number }> => {
       const grouped: Record<
         string,
         { items: any[]; total: number; count: number }
       > = {};
 
-      Object.entries(instances).forEach(([id, instance]) => {
-        const inst = instance as ProductInstance;
-        const product = inst.facets.product as CommonProductFacet;
+      for (const [id, itemState] of Object.entries(state)) {
+        if (!itemState) continue;
 
-        // Now product.$price, product.$quantity are actual Stores!
-        const isDeleted = product.$isDeleted.getState();
+        const productState = (itemState as any)?.facets?.product;
+        if (!productState) continue;
 
-        if (isDeleted) {
-          console.log(`[CartModel] Item ${id} is deleted, skipping`);
-          return;
+        // Access primitives directly from $state structure (no .getState() needed)
+        const isDeleted = productState?.$isDeleted || false;
+        if (isDeleted) continue;
+
+        const restaurantId = productState?.$restaurantId;
+        if (!restaurantId) continue;
+
+        if (!grouped[restaurantId]) {
+          grouped[restaurantId] = { items: [], total: 0, count: 0 };
         }
 
-        const rId = product.$restaurantId.getState();
+        const price = productState?.$price || 0;
+        const quantity = productState?.$quantity || 0;
+        const name = productState?.$name;
 
-        if (!rId) {
-          console.log(`[CartModel] Item ${id} has no restaurantId, skipping`);
-          return;
-        }
-
-        if (!grouped[rId]) grouped[rId] = { items: [], total: 0, count: 0 };
-
-        const price = product.$price.getState();
-        const quantity = product.$quantity.getState();
-        const itemTotal = price * quantity;
-
-        const name = product.$name.getState();
-        const activeVariant = inst.activeVariant.getState();
-
-        console.log(
-          `[CartModel] Item ${id} for restaurant ${rId}: price=${price}, quantity=${quantity}, isDeleted=${isDeleted}, total=${itemTotal}`,
-        );
-
-        grouped[rId].items.push({
-          id,
-          instance: inst,
-          name,
-          activeVariant,
-        });
-        grouped[rId].total += itemTotal;
-        grouped[rId].count += quantity;
-      });
+        grouped[restaurantId].items.push({ id, name, price, quantity });
+        grouped[restaurantId].total += price * quantity;
+        grouped[restaurantId].count += quantity;
+      }
 
       return grouped;
     },
-  );
+  });
 
-  const $globalCartStats = $cartByRestaurant.map(
-    (grouped: Record<string, { total: number; count: number }>) => {
+  const $globalCartStats = sample({
+    source: $cartByRestaurant,
+    fn: (grouped) => {
       const total = Object.values(grouped).reduce(
-        (acc: number, g) => acc + g.total,
+        (acc: number, g: any) => acc + g.total,
         0,
       );
       const count = Object.values(grouped).reduce(
-        (acc: number, g) => acc + g.count,
+        (acc: number, g: any) => acc + g.count,
         0,
       );
       const cartsCount = Object.keys(grouped).length;
       return { total, count, cartsCount };
     },
-  );
+  });
 
   return {
     cartModel,
