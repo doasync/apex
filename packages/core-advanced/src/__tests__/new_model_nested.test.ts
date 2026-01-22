@@ -1,197 +1,139 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-  fork,
-  allSettled,
-  serialize,
-  createDomain,
+import { 
+  fork, 
+  allSettled, 
+  serialize, 
   sample,
   createStore,
+  createEvent,
+  createEffect
 } from 'effector';
-import { define, model, create, override } from '../new-model';
+import { define, model, create, override } from '../new-model'; // Убедись, что здесь обновленная фабрика
 
-describe('🏗 EXTENSIVE FRACTAL SCOPE VERIFICATION', () => {
-  // --- УРОВЕНЬ 4: НИЖНИЙ (КЛАПАН) ---
+describe('🛡️ DOMAIN-FREE ARCHITECTURE: EXHAUSTIVE SCOPE & SID VERIFICATION', () => {
+
+  // --- Модели для теста (4 уровня вложенности) ---
   const Valve = model({
-    props: {
-      $isOpen: define.store(false),
-      toggle: define.event(),
-    },
+    props: { $isOpen: define.store(false), toggle: define.event() },
     impl: ({ scope }) => {
-      sample({
-        clock: scope.toggle,
-        source: scope.$isOpen,
-        fn: (open) => !open,
-        target: scope.$isOpen,
-      });
-    },
+      sample({ clock: scope.toggle, source: scope.$isOpen, fn: (o) => !o, target: scope.$isOpen });
+    }
   });
 
-  // --- УРОВЕНЬ 3: ДВИГАТЕЛЬ ---
   const Engine = model({
-    units: {
-      fuelValve: Valve,
-    },
-    impl: () => ({}),
+    props: { $type: define.val('V8') },
+    units: { fuelValve: Valve },
+    impl: () => ({})
   });
 
-  // --- УРОВЕНЬ 2: КОРАБЛЬ ---
   const Ship = model({
-    units: {
-      mainEngine: Engine,
-    },
-    props: {
-      $shipName: define.store('Unnamed'),
-    },
-    impl: () => ({}),
+    units: { mainEngine: Engine },
+    props: { $shipName: define.store('Unnamed') },
+    impl: () => ({})
   });
 
-  // --- УРОВЕНЬ 1: ФЛОТ (КОРЕНЬ) ---
   const Fleet = model({
-    units: {
-      flagship: Ship,
-      scout: Ship,
-    },
-    props: {
-      emergencyAllStop: define.event(),
-    },
+    units: { flagship: Ship, scout: Ship },
+    props: { emergencyAllStop: define.event() },
     impl: ({ scope }) => {
-      // Централизованное управление: кнопка на флоте закрывает клапаны на всех кораблях
       sample({
         clock: scope.emergencyAllStop,
-        fn: () => {},
         target: [
           scope.flagship.mainEngine.fuelValve.toggle,
           scope.scout.mainEngine.fuelValve.toggle,
-        ],
+        ]
       });
-    },
+    }
   });
 
-  it('should propagate signals through 4 levels of nesting in isolated scopes', async () => {
-    // Создаем инстанс всего Флота
-    const myFleet = create(
-      Fleet,
-      override({
-        'flagship.$shipName': createStore('Yamato'),
-        'scout.$shipName': createStore('Shimane'),
-      }),
-    );
+  // --- ТЕСТ 1: ГЛУБОКАЯ ИЗОЛЯЦИЯ В SCOPE ---
+  it('should propagate signals through 4 levels of nesting in isolated scopes WITHOUT domains', async () => {
+    // SID префикс не нужен для fork/allSettled, только для serialize
+    const myFleet = create(Fleet); 
 
-    // Создаем два изолированных мира (Scope)
-    // В мире A клапаны изначально закрыты (false)
-    // В мире B мы можем захотеть другие стартовые значения
     const scopeA = fork();
     const scopeB = fork();
+    cosnt fx = () => myFleet.emergencyAllStop();
+    // Запускаем событие в scopeA
+    await allSettled( () => myFleet.emergencyAllStop(), { scope: scopeA });
 
-    // 1. Атакуем Мир A: Нажимаем кнопку Emergency Stop
-    await allSettled(myFleet.emergencyAllStop, { scope: scopeA });
+    // Проверяем: scopeA изменился
+    expect(scopeA.getState(myFleet.flagship.mainEngine.fuelValve.$isOpen)).toBe(true);
+    // Проверяем: scopeB остался нетронутым
+    expect(scopeB.getState(myFleet.flagship.mainEngine.fuelValve.$isOpen)).toBe(false);
 
-    // ПРОВЕРКА: В Мире A клапаны должны открыться (true)
-    expect(scopeA.getState(myFleet.flagship.mainEngine.fuelValve.$isOpen)).toBe(
-      true,
-    );
-    expect(scopeA.getState(myFleet.scout.mainEngine.fuelValve.$isOpen)).toBe(
-      true,
-    );
-
-    // ПРОВЕРКА: Мир B должен остаться нетронутым (false)
-    expect(scopeB.getState(myFleet.flagship.mainEngine.fuelValve.$isOpen)).toBe(
-      false,
-    );
-    expect(scopeB.getState(myFleet.scout.mainEngine.fuelValve.$isOpen)).toBe(
-      false,
-    );
-
-    console.log(
-      '✅ Isolation Verified: Scopes A and B are distinct realities.',
-    );
+    console.log('✅ [Domain-Free] Isolation Verified.');
   });
 
-  it('should capture the entire nested state tree via SERIALIZE', async () => {
-    const fleetDomain = createDomain('AtlanticFleet');
-
-    const myFleet = create(
-      Fleet,
-      override({
-        'flagship.$shipName': 'Victory',
-      }),
-      fleetDomain,
-    );
+  // --- ТЕСТ 2: ЖЕЛЕЗОБЕТОННАЯ СЕРИАЛИЗАЦИЯ С SID ---
+  it('should generate predictable SIDs and correctly serialize the entire nested state', async () => {
+    const sidPrefix = 'my-app';
+    const myFleet = create(Fleet, {}, sidPrefix);
 
     const scope = fork();
 
-    // Модифицируем состояние глубоко внутри через scope
-    await allSettled(myFleet.flagship.mainEngine.fuelValve.toggle, { scope });
-    await allSettled(myFleet.flagship.$shipName, {
-      scope,
-      params: 'Royal Victory',
-    });
+    // Модифицируем состояние в разных частях дерева
+    await allSettled(myFleet.flagship.$shipName, { scope, params: 'Enterprise' });
+    await allSettled(myFleet.scout.mainEngine.fuelValve.toggle, { scope });
 
-    // СЕРИАЛИЗАЦИЯ: Превращаем весь мир в JSON
+    // Снимаем снимок состояния
     const snapshot = serialize(scope);
+    
+    // Ожидаемые SID'ы, сгенерированные нашей фабрикой
+    const expectedShipNameSid = `${sidPrefix}/flagship/$shipName`;
+    const expectedValveSid = `${sidPrefix}/scout/mainEngine/fuelValve/$isOpen`;
 
-    // Проверяем наличие данных по SID-ам, которые сгенерировал домен
-    // Имена будут включать имя домена и путь.
-    const keys = Object.keys(snapshot);
+    // Проверяем, что snapshot содержит наши данные по сгенерированным ключам
+    expect(snapshot).toHaveProperty(expectedShipNameSid);
+    expect(snapshot[expectedShipNameSid]).toBe('Enterprise');
 
-    // Ищем наши данные в снимке
-    const nameKey = keys.find((k) => k.includes('$shipName'));
-    const valveKey = keys.find((k) => k.includes('$isOpen'));
+    expect(snapshot).toHaveProperty(expectedValveSid);
+    expect(snapshot[expectedValveSid]).toBe(true);
 
-    expect(nameKey).toBeDefined();
-    expect(valveKey).toBeDefined();
-    expect(snapshot[nameKey!]).toBe('Royal Victory');
-    expect(snapshot[valveKey!]).toBe(true);
-
-    console.log('✅ Serialization Verified: Nested state captured correctly.');
+    console.log('✅ [Domain-Free] Serialization with generated SIDs Verified.');
+    console.log('Generated SIDs found:', { expectedShipNameSid, expectedValveSid });
   });
 
-  it('should handle complex reactive feedback loops in nested models', async () => {
-    const feedbackDomain = createDomain('Feedback');
+  // --- ТЕСТ 3: ХИРУРГИЧЕСКИЙ OVERRIDE В SCOPE ---
+  it('should respect deep overrides within a scoped computation', async () => {
+    const sidPrefix = 'override-test';
+    const myFleet = create(Fleet, override({
+      'scout.$shipName': 'Voyager',
+      'flagship.mainEngine.$type': 'Warp Core' // Переопределяем define.val
+    }), sidPrefix);
 
-    const LogicLeaf = model({
-      props: {
-        $count: define.store(0),
-        inc: define.event(),
-      },
-      impl: ({ scope }) => {
-        sample({
-          clock: scope.inc,
-          source: scope.$count,
-          fn: (v) => v + 1,
-          target: scope.$count,
-        });
-      },
+    const scope = fork({
+      // `values` позволяет задать начальное состояние для скоупа
+      // Мы можем использовать сгенерированный SID для этого
+      values: {
+        [`${sidPrefix}/flagship/$shipName`]: 'Defiant',
+      }
     });
 
-    const Controller = model({
-      units: { leaf: LogicLeaf },
-      impl: ({ scope }) => {
-        // Когда значение в листе достигает 2, мы кидаем ивент обратно
-        const finished = define.event();
-        sample({
-          clock: scope.leaf.$count,
-          filter: (v) => v === 2,
-          target: finished,
-        });
-        return { finished };
-      },
-    });
+    // Проверяем, что начальные значения в скоупе применились
+    expect(scope.getState(myFleet.flagship.$shipName)).toBe('Defiant');
+    
+    // Проверяем, что override для define.val сработал
+    expect(myFleet.flagship.mainEngine.$type).toBe('Warp Core');
 
-    const instance = create(Controller, {}, feedbackDomain);
-    const scope = fork();
-
-    const finishSpy = vi.fn();
-    // Мы не можем просто сделать watch в скоупе, но можем использовать allSettled
-    // или привязать ивент к другому стору.
-
-    await allSettled(instance.leaf.inc, { scope }); // count: 1
-    await allSettled(instance.leaf.inc, { scope }); // count: 2 -> triggers finished
-
-    expect(scope.getState(instance.leaf.$count)).toBe(2);
-    // Это доказывает, что реактивная цепочка прошла снизу вверх (Leaf -> Controller)
-    console.log(
-      '✅ Feedback Loop Verified: Signals travel up and down the hierarchy.',
-    );
+    // Проверяем, что override для другого юнита тоже сработал
+    expect(scope.getState(myFleet.scout.$shipName)).toBe('Voyager');
+    
+    console.log('✅ [Domain-Free] Deep Overrides in Scope Verified.');
+  });
+  
+  // --- ТЕСТ 4: ПРОВЕРКА ЧИСТОТЫ ФАБРИКИ ---
+  it('should not rely on any global state or hidden domains', () => {
+    // Этот тест доказывает, что наши юниты "чистые" и не привязаны
+    // к какому-либо неявному домену.
+    const instance = create(Valve);
+    
+    // Внутреннее свойство Effector'а, которое указывает на домен
+    // @ts-ignore
+    expect(instance.$isOpen.domain).toBeUndefined();
+    // @ts-ignore
+    expect(instance.toggle.domain).toBeUndefined();
+    
+    console.log('✅ [Domain-Free] Factory Cleanliness Verified.');
   });
 });

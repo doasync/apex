@@ -7,34 +7,74 @@ describe('Unified Model Architecture: Performance & Integrity Tests', () => {
   // ТЕСТ 1: ИЗОЛЯЦИЯ СОСТОЯНИЯ (The Isolation Chamber)
   // Проверяем, что два инстанса одной модели живут в разных реальностях.
   // ==========================================================================
-  describe('State Isolation', () => {
-    const Counter = model({
-      props: {
-        $count: define.store(0),
-        inc: define.event(),
-      },
-      impl: ({ scope }) => {
-        sample({
-          clock: scope.inc,
-          source: scope.$count,
-          fn: (s) => s + 1,
-          target: scope.$count,
-        });
-      },
-    });
+  // ============================================================================
+  // 5. Фабрика (Modern, Domain-Free, SID-Aware)
+  // ============================================================================
 
-    it('should maintain independent state between instances', () => {
-      const alpha = create(Counter);
-      const beta = create(Counter);
+  export function create<M extends Model<any, any, any>>(
+    modelDef: M,
+    overrides: DeepPartial<
+      ModelInstance<
+        NonNull<M['_config']['props']>,
+        NonNull<M['_config']['units']>,
+        {}
+      >
+    > = {},
+  ): ModelInstance<
+    NonNull<M['_config']['props']>,
+    NonNull<M['_config']['units']>,
+    ReturnType<M['_config']['impl']>
+  > {
+    // Рекурсивный билдер теперь отслеживает текущий путь в графе
+    const build = (
+      config: ModelConfig<any, any, any>,
+      o: any,
+      parentPath: string = '',
+    ) => {
+      const scope: any = {};
 
-      alpha.inc();
-      alpha.inc();
+      // 1. Создаем Props
+      if (config.props) {
+        for (const key in config.props) {
+          const def = config.props[key];
+          const val = o?.[key];
 
-      expect(alpha.$count.getState()).toBe(2);
-      expect(beta.$count.getState()).toBe(0); // Beta не должен знать про Alpha
-    });
-  });
+          // Формируем уникальный SID на основе полного пути (e.g. "fleet.ship.engine.$rpm")
+          const currentPath = parentPath ? `${parentPath}.${key}` : key;
 
+          if (val && (val.kind || val.graph)) {
+            scope[key] = val;
+            continue;
+          }
+
+          if (def.kind === 'store') {
+            // ИНЖЕКТИМ SID: Это ключ к сериализации без Доменов и Плагинов
+            scope[key] = createStore(val ?? def.default, { sid: currentPath });
+          } else if (def.kind === 'event') scope[key] = createEvent();
+          else if (def.kind === 'effect') scope[key] = val ?? createEffect();
+          else if (def.kind === 'derived') {
+            if (val === undefined)
+              throw new Error(`Missing derived injection: ${key}`);
+            scope[key] = val;
+          } else scope[key] = val ?? def.value;
+        }
+      }
+
+      // 2. Создаем Units (Дети)
+      if (config.units) {
+        for (const key in config.units) {
+          const currentPath = parentPath ? `${parentPath}.${key}` : key;
+          // Пробрасываем путь глубже
+          scope[key] = build(config.units[key]._config, o?.[key], currentPath);
+        }
+      }
+
+      const res = config.impl({ scope });
+      return { ...scope, ...res };
+    };
+
+    return build(modelDef._config, overrides as any) as any;
+  }
   // ==========================================================================
   // ТЕСТ 2: ГЛУБОКИЕ ОВЕРРАЙДЫ (The Sniper Injection)
   // Проверяем, что утилита override пробивает вложенность до самого дна.

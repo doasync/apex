@@ -212,6 +212,8 @@ export function override<T>(flat: PathOverrides<T>): DeepPartial<T> {
 // ============================================================================
 // 5. Фабрика
 // ============================================================================
+// Внеси это изменение в функцию create своего движка.
+// Вместо domain мы принимаем sidPrefix.
 export function create<M extends Model<any, any, any>>(
   modelDef: M,
   overrides: DeepPartial<
@@ -221,26 +223,39 @@ export function create<M extends Model<any, any, any>>(
       {}
     >
   > = {},
+  sidPrefix?: string, // Вместо domain
 ): ModelInstance<
   NonNull<M['_config']['props']>,
   NonNull<M['_config']['units']>,
   ReturnType<M['_config']['impl']>
 > {
-  const build = (config: ModelConfig<any, any, any>, o: any) => {
+  const build = (
+    config: ModelConfig<any, any, any>,
+    o: any,
+    path: string[],
+  ) => {
     const scope: any = {};
 
-    // 1. Собираем Props
     if (config.props) {
       for (const key in config.props) {
+        const currentPath = [...path, key];
+        const sid = sidPrefix
+          ? `${sidPrefix}/${currentPath.join('/')}`
+          : undefined;
+
         const def = config.props[key];
         const val = o?.[key];
+
         if (val && (val.kind || val.graph)) {
           scope[key] = val;
           continue;
         }
-        if (def.kind === 'store') scope[key] = createStore(val ?? def.default);
-        else if (def.kind === 'event') scope[key] = createEvent();
-        else if (def.kind === 'effect') scope[key] = val ?? createEffect();
+
+        if (def.kind === 'store')
+          scope[key] = createStore(val ?? def.default, { sid });
+        else if (def.kind === 'event') scope[key] = createEvent({ sid });
+        else if (def.kind === 'effect')
+          scope[key] = val ?? createEffect({ sid });
         else if (def.kind === 'derived') {
           if (val === undefined)
             throw new Error(`Missing derived injection: ${key}`);
@@ -249,38 +264,18 @@ export function create<M extends Model<any, any, any>>(
       }
     }
 
-    // 2. Рекурсивно собираем Units
     if (config.units) {
       for (const key in config.units) {
-        // Проверка коллизий: Unit не должен затирать Prop
-        if (key in scope) {
-          throw new Error(
-            `[Factory] Collision: Unit '${key}' overwrites a Prop.`,
-          );
-        }
-        scope[key] = build(config.units[key]._config, o?.[key]);
+        // Рекурсивно передаем путь вниз для генерации SID
+        scope[key] = build(config.units[key]._config, o?.[key], [...path, key]);
       }
     }
 
-    // 3. Запускаем реализацию (impl)
     const res = config.impl({ scope });
-
-    // === КРИТИЧЕСКОЕ ИСПРАВЛЕНИЕ: ПРОВЕРКА КОЛЛИЗИЙ РЕЗУЛЬТАТА ===
-    if (res && typeof res === 'object') {
-      for (const key in res) {
-        // Если ключ из возврата impl уже есть в scope (как prop или unit) - ВЗРЫВАЕМСЯ
-        if (Object.prototype.hasOwnProperty.call(scope, key)) {
-          throw new Error(
-            `[Factory] Collision: Result key '${key}' overwrites Scope.`,
-          );
-        }
-      }
-    }
-
     return { ...scope, ...res };
   };
 
-  return build(modelDef._config, overrides as any) as any;
+  return build(modelDef._config, overrides as any, []) as any;
 }
 
 // ============================================================================
