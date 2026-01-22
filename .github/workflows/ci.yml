@@ -17,6 +17,19 @@ jobs:
       - run: pnpm lint:format
       - run: pnpm test
       - run: pnpm test:types
+
+      # NEW: Run Golden Master Tests
+      - name: Run Golden Master Tests
+        run: pnpm test golden-master
+        if: success() # Only run if previous tests pass
+
+      # NEW: Upload Diff on Failure
+      - name: Upload Descriptor Diff
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: descriptor-diff
+          path: .golden-master-diffs/
       - run: pnpm lint
       - run: pnpm build
       - run: pnpm size
