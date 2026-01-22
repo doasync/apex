@@ -814,13 +814,17 @@ const Step2Model = model({
 
 ### 9.3 Deprecation of `init`
 
-The `init` callback can remain for backward compatibility but can be deprecated in favor of `onMount`:
+The `init` callback is removed in favor of `onMount`:
 
 ```typescript
 /**
- * @deprecated Use hooks.onMount instead
+ * Replacement pattern: Use hooks.onMount instead of init
  */
-init?: (data: unknown) => unknown;
+hooks: {
+  onMount: ({ scope }) => {
+    // Initialization logic here
+  };
+}
 ```
 
 ---

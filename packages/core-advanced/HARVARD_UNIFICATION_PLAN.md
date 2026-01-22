@@ -2,22 +2,22 @@
 
 ## Executive Summary
 
-The goal of this plan is to unify the **developer experience** of the experimental `new-model.ts` API with the **performance and stability** of the `core-advanced` "Harvard Architecture" implementation.
+The goal of this plan is to **replace** the old `input`/`facets` API with the new `props`/`units`/`impl` API (`new-model.ts`) while maintaining the **performance and stability** of the `core-advanced` "Harvard Architecture" implementation.
 
-- **Frontend**: `new-model.ts` API (`props`, `units`, `impl` based composition).
+- **New API**: `props`, `units`, `impl` based composition (replacing `input`/`facets`/`fn`).
 - **Backend**: Harvard Architecture (AOT compilation, Flat Memory Array, O(1) Accessors).
 
-This unification solves the "Recursive vs. Flat" inconsistency by treating the `new-model` structure as a compilation target for the Harvard engine.
+This directive mandates a full replacement of the legacy API to simplify the codebase and avoid dual-mode maintenance. The `new-model` structure becomes the exclusive way to define models, serving as the source for Harvard engine compilation.
 
 ## 1. Architectural Alignment
 
-| Feature        | New Model API (Target DX) | Harvard Engine (Current Impl) | Unified Approach                                          |
-| :------------- | :------------------------ | :---------------------------- | :-------------------------------------------------------- |
-| **Structure**  | `props`, `units`, `impl`  | `input`, `extra`, `facets`    | Map `props` -> `schema`, `units` -> `facets`.             |
-| **Memory**     | Recursive Scope Objects   | Flat `unknown[]` Array        | Use Flat Array, but expose nested Accessor API (Refs?).   |
-| **Definition** | `define.store/event/val`  | `StoreDef`, `EventDef`        | Merge definitions into `define.ts`.                       |
-| **Variants**   | N/A (Implicit)            | Explicit `VariantDescriptor`  | Replace explicit variants with just using another models. |
-| **Injection**  | `overrides` object        | Partial Support               | Implement Path-to-Offset mapping for injections.          |
+| Feature        | New Model API (Target DX) | Harvard Engine (Internal)    | New API Target                                            |
+| :------------- | :------------------------ | :--------------------------- | :-------------------------------------------------------- |
+| **Structure**  | `props`, `units`, `impl`  | Flat Descriptor              | Map `props` -> `schema`, `units` -> `facets`.             |
+| **Memory**     | Recursive Scope Objects   | Flat `unknown[]` Array       | Use Flat Array, but expose nested Accessor API (Refs).    |
+| **Definition** | `define.store/event/val`  | Internal Descriptors         | Standardize on `define.ts` as the sole definition source. |
+| **Variants**   | N/A (Implicit)            | Explicit `VariantDescriptor` | Replace explicit variants with composition of models.     |
+| **Injection**  | `overrides` object        | Path mapping                 | Use Path-to-Offset mapping for injections.                |
 
 ## 2. Implementation Phases
 
@@ -29,11 +29,11 @@ We need a single source of truth for "what a model is made of".
     - Add `val<T>(value: T)`: Constant configuration values.
     - Add `derived<T>()`: For stores that _must_ be injected (no default).
     - Add `effect<P, D, F>()`: For side-effect interfaces.
-    - Ensure existing `store` and `event` definitions are compatible with the new API style.
+    - These become the primitive building blocks for the new API.
 
-### Phase 2: Refactor Compiler (`model.ts`)
+### Phase 2: Rewrite Compiler (`model.ts`)
 
-The `model()` function currently expects `input`/`facets`. It must be updated to accept the `new-model` configuration style.
+The `model()` function's configuration analysis is being fully rewritten to support only the new API. Legacy `input`/`facets` support will be removed.
 
 1.  **Update `ModelConfig` Interface**:
     ```typescript
@@ -43,10 +43,11 @@ The `model()` function currently expects `input`/`facets`. It must be updated to
       impl?: (scope: Scope<Props, Units>) => Result;
     }
     ```
-2.  **Update `analyzeModel`**:
-    - Treat `props` as the source for `schema` (Stores, Events, Refs).
-    - Treat `units` as the source for `facets` (Recursively analyze).
-    - Calculate `totalSize` and offsets based on this traversal.
+2.  **Rewrite `analyzeModel`**:
+    - Exclusively analyze `props` as the source for `schema` (Stores, Events, Refs).
+    - Exclusively analyze `units` as the source for `facets` (Recursively analyze).
+    - Discard logic for accepting old `input`/`facets` styles.
+    - Calculate `totalSize` and offsets based on this new traversal.
 3.  **Generate Accessor**:
     - Ensure the generated Accessor mimics the nested structure of `units`.
     - E.g., `instance.unitA.subUnitB.$store` should resolve to the correct offset.
@@ -84,12 +85,14 @@ Bring the powerful Variant/Polymorphism engine from Harvard into the new API.
 2.  **Concatenation Strategy**:
     - Ensure all variant possibilities are pre-allocated in memory (as per Harvard spec) to allow zero-allocation switching.
 
-## 3. Migration Strategy
+## 3. Migration Strategy: Atomic Replacement
 
-1.  **Create "Next" Module**: Work in `packages/core-advanced/src/next/` (or similar) to avoid breaking existing `model.ts` consumers immediately.
-2.  **Port Tests**: Move the robust test suite from `new-model.ts` and its tests starting from "new_model\*" (the "Pilot" example) to the new implementation.
-3.  **Verify Performance**: Run the `comprehensive_benchmark.test.ts` against the new implementation to ensure no regression.
-4.  **Replace**: Once verified, swap the contents of `model.ts`/`instance.ts` with the new implementation.
+We are moving away from a gradual merge to an **Atomic Replacement** strategy. The goal is to verify the new implementation's behavioral parity using Golden Master tests before doing a hard cutover.
+
+1.  **Golden Master Verification**: Use the `packages/core-advanced/src/__tests__/golden-master/` suite to capture the output descriptors of existing models.
+2.  **Parallel Development**: Implement the new API in `model.ts` while keeping the old one temporarily for comparison in tests, but targeting a single release where the old is removed.
+3.  **Verification**: The new `model()` function must generate identical (or functionally superior) Harvard descriptors for the same logic, verified by Golden Master snapshots.
+4.  **Hard Cutover**: Replace the contents of `model.ts`/`instance.ts` and remove all legacy `input`/`facets` code.
 
 ---
 
@@ -267,10 +270,10 @@ export const cartModel = model({
 
 ### 4.5 Migration Steps for keyval
 
-1. **Update keyval types** to support new-model's `define` definitions
-2. **Create union compatibility layer** that works with both `model()` and `new-model()`
-3. **Preserve LensProxy** pattern for O(1) access
-4. **Maintain backward compatibility** with existing Harvard implementations
+1. **Update keyval types** to support new-model's `define` definitions exclusively.
+2. **Remove union compatibility layer**—focus only on the new model structure.
+3. **Preserve LensProxy** pattern for O(1) access.
+4. **Focus on new-model compatible implementation** without legacy baggage.
 
 ---
 
@@ -472,10 +475,10 @@ function rehydrateInstance(instance: any, data: unknown): void {
 
 ### 5.6 Migration Steps for serialize
 
-1. **Enhance serialize()** to detect and handle both Harvard and new-model instances
-2. **Add restore()** function for consistent deserialization
-3. **Update keyval** to use new restore for item rehydration
-4. **Add snapshot/restore tests** for both architectures
+1. **Enhance serialize()** to handle the new Harvard-backed new-model instances.
+2. **Add restore()** function for consistent deserialization.
+3. **Update keyval** to use new restore for item rehydration.
+4. **Add snapshot/restore tests** for the new architecture.
 
 ---
 
@@ -979,73 +982,72 @@ export const createApp = () => create(appModel);
 
 ### Phase 1: Foundation (Week 1-2)
 
-- [ ] Update `define.ts` to support `derived` and `effect` types
+- [x] Update `define.ts` to support `derived` and `effect` types
 - [ ] Implement `trait()` as alias for `facet()`
 - [ ] Create type-safe `override()` utility with path support
 
-### Phase 2: Model Refactoring (Week 3-4)
+### Phase 2: Model Replacement (Week 3-4)
 
-- [ ] Extend `model()` to accept `props`, `units`, `impl` signature
-- [ ] Update `analyzeModel()` to handle new config structure
+- [ ] Rewrite `model()` to exclusively accept `props`, `units`, `impl` signature
+- [ ] Full rewrite of `analyzeModel()` for the new config structure
 - [ ] Modify `create()` to build from new config format
-- [ ] Maintain backward compatibility with existing `input`/`facets`
+- [ ] **Removal of Legacy API** (`input`/`facets`)
 
-### Phase 3: Keyval Integration (Week 5-6)
+### Phase 3: Keyval Migration (Week 5-6)
 
-- [ ] Create unified `union()` type for polymorphic models
-- [ ] Port `keyval()` to work with new-model definitions
+- [ ] Create `union()` type for the new model API
+- [ ] Port `keyval()` to work exclusively with new-model definitions
 - [ ] Add LensProxy pattern preservation
-- [ ] Write migration tests for cart model
+- [ ] Write migration tests for cart model using Golden Master
 
-### Phase 4: Serialize Enhancement (Week 6-7)
+### Phase 4: Serialize Update (Week 6-7)
 
-- [ ] Implement dual-mode `serialize()` for both architectures
+- [ ] Implement `serialize()` for the new architecture
 - [ ] Add `restore()` function for deserialization
 - [ ] Update `keyval` to use new restore pattern
 - [ ] Add snapshot/restore e2e tests
 
 ### Phase 5: Variant Support (Week 8-9)
 
-- [ ] Design variant API compatible with new-model
+- [ ] Design variant API compatible with new-model (via composition)
 - [ ] Implement reactive multiplexing for variants
 - [ ] Migrate AppModel screen routing to variant pattern
 - [ ] Add transition event support (enter/leave)
 
-### Phase 6: Migration & Validation (Week 10-12)
+### Phase 6: Full Migration & Validation (Week 10-12)
 
 - [ ] Migrate all product models (Pizza, Drink, Coffee, etc.)
 - [ ] Migrate AppModel routing logic
 - [ ] Migrate CartModel with keyval
-- [ ] Run full e2e test suite on fast-food app
+- [ ] Run full e2e test suite with Golden Master verification
 - [ ] Performance benchmarking vs. current implementation
 
 ### Phase 7: Cleanup & Release (Week 13-14)
 
-- [ ] Deprecate old API (`input`/`facets`)
-- [ ] Update documentation
-- [ ] Create migration guide
+- [ ] Final removal of any legacy code remnants
+- [ ] Update documentation and examples
 - [ ] Release major version
 
 ---
 
 ## 8. Risk Assessment
 
-| Risk                        | Impact | Mitigation                                                        |
-| --------------------------- | ------ | ----------------------------------------------------------------- |
-| **Type Safety Regression**  | High   | Maintain strict typing with compile-time checks for keyval unions |
-| **Performance Degradation** | Medium | Benchmark each phase against current implementation               |
-| **Breaking Changes**        | High   | Use gradual migration with compatibility layer                    |
-| **Keyval Complexity**       | Medium | Keep O(1) access pattern, simplify API surface                    |
-| **Serialize Inconsistency** | Medium | Write comprehensive tests for both architectures                  |
-| **Variant Timing**          | High   | Phase 5 explicitly addresses variant pattern                      |
+| Risk                        | Impact | Mitigation                                                           |
+| --------------------------- | ------ | -------------------------------------------------------------------- |
+| **Type Safety Regression**  | High   | Maintain strict typing with compile-time checks for keyval unions    |
+| **Performance Degradation** | Medium | Benchmark each phase against current implementation                  |
+| **Breaking Changes**        | High   | Hard cutover mitigated by comprehensive Golden Master tests          |
+| **Keyval Complexity**       | Medium | Keep O(1) access pattern, simplify API surface                       |
+| **Serialize Inconsistency** | Medium | Write comprehensive tests for the new architecture                   |
+| **Variant Timing**          | High   | Phase 5 explicitly addresses variant pattern through new composition |
 
 ---
 
 ## 9. Success Criteria
 
-1. **API Unification**: Single `model()` function supports both `props/units` and `input/facets` patterns
-2. **Keyval Compatibility**: Polymorphic collections work seamlessly across both APIs
-3. **Serialize Consistency**: Snapshot/restore produces identical results for both architectures
+1. **API Replacement**: Single `model()` function exclusively uses `props/units/impl` pattern and generates optimized Harvard descriptors
+2. **Keyval Compatibility**: Polymorphic collections work seamlessly with the new API
+3. **Serialize Consistency**: Snapshot/restore works reliably for the new architecture
 4. **Performance**: No more than 5% memory or CPU overhead vs. current Harvard implementation
 5. **Test Coverage**: 100% of fast-food app e2e tests pass with migrated models
 6. **Developer Experience**: Clear migration path with type-safe errors for incorrect usage
