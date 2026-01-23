@@ -9,7 +9,7 @@ import {
   fork,
   serialize,
 } from 'effector';
-import { define, model, create, override } from '../new-model';
+import { define, model, create, override } from '../index';
 
 describe('🚀 ULTIMATE ENGINE FORTRESS: STRESS & INTEGRITY SUITE', () => {
   // ==========================================================================
@@ -176,17 +176,15 @@ describe('🚀 ULTIMATE ENGINE FORTRESS: STRESS & INTEGRITY SUITE', () => {
     it('should throw on Prop vs Unit collision in factory', () => {
       const dup = model({ impl: () => ({}) });
       // @ts-expect-error - TS должен ловить это, но мы проверяем рантайм
-      const CollidingModel = model({
-        props: { duplicate: define.val(1) },
-        units: {
-          duplicate: dup,
-        },
-        impl: () => ({}),
-      });
-
-      expect(() => create(CollidingModel)).toThrow(
-        /Collision: Unit 'duplicate' overwrites a Prop/,
-      );
+      expect(() =>
+        model({
+          props: { duplicate: define.val(1) },
+          units: {
+            duplicate: dup,
+          },
+          impl: () => ({}),
+        }),
+      ).toThrow(/Collision: Unit 'duplicate' overwrites a Prop/);
     });
 
     it('should throw on Result vs Scope collision', () => {

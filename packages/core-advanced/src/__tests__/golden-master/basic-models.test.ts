@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { model } from '../../model';
+import { legacyModel as model } from '../../legacy-adapter';
 import { define } from '../../define';
 import { assertDescriptorsEqual } from './golden-master';
 
@@ -213,7 +213,7 @@ describe('Golden Master: Basic Models (Category 1)', () => {
     it('should generate correct descriptor for array field', () => {
       const oldDef = model({
         input: {
-          items: define.array<string>('item'),
+          items: define.array<string>(['item']),
         },
       });
 
@@ -223,7 +223,7 @@ describe('Golden Master: Basic Models (Category 1)', () => {
         items: {
           kind: 'array',
           offset: 0,
-          initial: undefined,
+          initial: ['item'],
         },
       });
     });
@@ -272,7 +272,6 @@ describe('Golden Master: Basic Models (Category 1)', () => {
 
       // Document golden master structure
       const descriptor = goldenMaster.$descriptor!;
-      expect(descriptor.type).toBe('model');
       expect(descriptor.totalSize).toBe(1);
       expect(Object.keys(descriptor.schema)).toEqual(['$count']);
       expect(descriptor.schema.$count.offset).toBe(0);

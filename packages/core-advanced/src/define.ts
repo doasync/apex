@@ -1,49 +1,43 @@
-export type StoreDef<T> = {
-  type: 'store';
-  initial?: T;
-  __type?: T;
-};
+// ============================================================================
+// 1. Definition Types (Strict API)
+// ============================================================================
 
-export type EventDef<T> = {
-  type: 'event';
-  __type?: T;
+export type DefStore<T> = { kind: 'store'; default: T };
+export type DefEvent<T> = { kind: 'event'; _payload?: T };
+export type DefVal<T> = { kind: 'val'; value: T };
+export type DefDerived<T> = { kind: 'derived'; _type?: T };
+export type DefEffect<P, D, F = Error> = {
+  kind: 'effect';
+  _p?: P;
+  _d?: D;
+  _f?: F;
 };
+export type DefArray<T> = { kind: 'array'; default: T[] };
 
-export type ArrayDef<T> = {
-  type: 'array';
-  item: unknown;
-  __type?: T[];
-};
+export type Definition =
+  | DefStore<unknown>
+  | DefEvent<unknown>
+  | DefVal<unknown>
+  | DefDerived<unknown>
+  | DefEffect<unknown, unknown, unknown>
+  | DefArray<unknown>;
 
-export type RefDef = {
-  type: 'ref';
-  kind: 'self' | 'tag';
-  name?: string;
-};
 export const define = {
-  store: <T>(initial?: T): StoreDef<T> => ({
-    type: 'store',
-    initial,
+  store: <T>(val: T): DefStore<T> => ({ kind: 'store', default: val }),
+  event: <T = void>(): DefEvent<T> => ({ kind: 'event' }),
+  val: <T>(val: T): DefVal<T> => ({ kind: 'val', value: val }),
+  derived: <T>(): DefDerived<T> => ({
+    kind: 'derived',
+    _type: undefined as any as T,
   }),
-  event: <T>(): EventDef<T> => ({
-    type: 'event',
+  effect: <P = any, D = any, F = Error>(): DefEffect<P, D, F> => ({
+    kind: 'effect',
+    _p: undefined,
+    _d: undefined,
+    _f: undefined,
   }),
-  array: <T>(item: unknown): ArrayDef<T> => ({
-    type: 'array',
-    item,
+  array: <T>(initial: T[] = []): DefArray<T> => ({
+    kind: 'array',
+    default: initial,
   }),
 };
-
-export const ref = {
-  self: { type: 'ref', kind: 'self' } as const,
-  tag: (name: string): RefDef => ({ type: 'ref', kind: 'tag', name }),
-};
-
-export function isRef(value: unknown): value is RefDef {
-  return (
-    !!value &&
-    typeof value === 'object' &&
-    'type' in value &&
-    (value as { type: unknown }).type === 'ref'
-  );
-}

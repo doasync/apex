@@ -1,328 +1,513 @@
+import {
+  Store,
+  Event,
+  Effect,
+  StoreWritable,
+  EventCallable,
+  is,
+  withRegion,
+  createNode,
+  clearNode,
+} from 'effector';
 import { Definition } from './define';
+
+export type { Definition };
 
 // ============================================================================
 // 1. ModelDescriptor (Harvard Architecture - AOT Metadata)
 // ============================================================================
 
 export interface FieldDescriptor {
-  kind: 'store' | 'event' | 'val' | 'derived' | 'effect' | 'ref' | 'array';
+  kind: 'store' | 'event' | 'val' | 'derived' | 'effect' | 'array';
   offset: number;
   initial: unknown;
 }
 
-export interface FacetDescriptor {
+export interface UnitDescriptor {
   offset: number;
   descriptor: ModelDescriptor;
 }
 
+export interface ModeGroupDescriptor {
+  cases: Record<string, UnitDescriptor>;
+}
+
 export interface ModelDescriptor {
-  schema: Record<string, FieldDescriptor>;
-  facets?: Record<string, FacetDescriptor>;
+  id: string; // For debugging
+  props: Record<string, FieldDescriptor>;
+  units: Record<string, UnitDescriptor>;
+  modes: Record<string, ModeGroupDescriptor>;
   totalSize: number;
-  AccessorClass: new (memory: unknown[], baseOffset: number) => unknown;
+  AccessorClass: any;
 }
 
 // ============================================================================
-// 2. Type System (Matching new-model.ts API)
+// 2. Type System (Pure props/units/modes API)
 // ============================================================================
 
-type NonNull<T> = T extends null | undefined ? never : T;
+export type NonNull<T> = T extends null | undefined ? never : T;
+
+export interface ModeGroup<
+  ParentProps,
+  SourceValue,
+  CaseKeys extends string,
+> {
+  source: (
+    props: ParentProps,
+  ) => Store<SourceValue> | StoreWritable<SourceValue> | SourceValue;
+  match?: (value: SourceValue) => CaseKeys;
+  cases: { [Key in CaseKeys]: Model<any, any, any, any> };
+}
 
 export interface Model<
-  Props extends Record<string, Definition>,
-  Units extends Record<string, Model<any, any, any>>,
-  Result,
+  Props extends Record<string, Definition> = any,
+  Units extends Record<string, Model<any, any, any, any>> = any,
+  Modes extends Record<string, ModeGroup<any, any, any>> = any,
+  Result = any,
 > {
-  _config: ModelConfig<Props, Units, Result>;
+  _config: ModelConfig<Props, Units, Modes, Result>;
   $descriptor: ModelDescriptor;
 }
 
-// Result types from descriptors
 export type ResolveUnit<D> = D extends { kind: 'store'; default: infer T }
-  ? import('effector').StoreWritable<T>
+  ? StoreWritable<T>
   : D extends { kind: 'derived'; _type?: infer T }
-    ? import('effector').Store<T>
+    ? Store<T>
     : D extends { kind: 'event'; _payload?: infer T }
-      ? import('effector').EventCallable<T>
+      ? EventCallable<T>
       : D extends {
             kind: 'effect';
             _p?: infer P;
             _d?: infer D;
             _f?: infer F;
           }
-        ? import('effector').Effect<P, D, F>
+        ? Effect<P, D, F>
         : D extends { kind: 'val'; value: infer T }
           ? T
-          : D extends { kind: 'array'; initial?: infer T }
-            ? import('effector').StoreWritable<T extends any[] ? T : any[]>
-            : D extends {
-                  kind: 'ref';
-                  initial?: infer T;
-                }
-              ? T
-              : D;
+          : D extends { kind: 'array'; default: infer T }
+            ? StoreWritable<T extends any[] ? T : any[]>
+            : D;
 
 export type ResolveShape<S> = { [K in keyof S]: ResolveUnit<S[K]> };
 
+type Flat<T> = 0 extends 1 & T
+  ? {}
+  : T extends object
+    ? { [K in keyof T as string extends K ? never : K]: T[K] }
+    : T;
+
+export type InferInstance<M> =
+  M extends Model<infer P, infer U, infer V, infer R>
+    ? Flat<
+        {
+          props: ResolveShape<P>;
+          units: {
+            [K in keyof U as string extends K ? never : K]: InferInstance<U[K]>;
+          };
+          modes: {
+            [G in keyof V as string extends G ? never : G]: V[G] extends {
+              cases: infer C;
+            }
+              ? {
+                  [K in keyof C as string extends K ? never : K]: InferInstance<
+                    C[K] extends Model ? C[K] : never
+                  >;
+                }
+              : {};
+          };
+        } & (R extends void | undefined ? {} : 0 extends 1 & R ? {} : R)
+      >
+    : never;
+
 export type ModelInstance<
   Props extends Record<string, Definition>,
-  Units extends Record<string, Model<any, any, any>>,
+  Units extends Record<string, Model<any, any, any, any>>,
+  Modes extends Record<string, any>,
   Result,
-> = ResolveShape<Props> & {
-  [K in keyof Units]: ModelInstance<
-    NonNull<Units[K]['_config']['props']>,
-    NonNull<Units[K]['_config']['units']>,
-    ReturnType<Units[K]['_config']['impl']>
-  >;
-} & (Result extends void | undefined ? {} : Result);
+> = InferInstance<Model<Props, Units, Modes, Result>>;
 
-export interface ImplArgs<
-  Props extends Record<string, Definition>,
-  Units extends Record<string, Model<any, any, any>>,
-> {
-  scope: ResolveShape<Props> & {
-    [K in keyof Units]: ModelInstance<
-      NonNull<Units[K]['_config']['props']>,
-      NonNull<Units[K]['_config']['units']>,
-      ReturnType<Units[K]['_config']['impl']>
-    >;
-  };
-}
+type Overlap<A, B> = keyof A & keyof B;
 
-export type Overlap<A, B> = keyof A & keyof B;
-
-export type CollisionDetected<Msg extends string, Fix extends string> = {
-  readonly '❌ COLLISION ERROR': Msg;
-  readonly '💡 FIX': Fix;
-  readonly __LOCK__: never;
+type CollisionDetected<Msg extends string> = {
+  [K in Msg]: '❌ ERROR';
+} & {
+  __LOCK__: never;
 };
 
-export type ValidateResult<Result, Existing> =
-  Overlap<Result, Existing> extends never
-    ? Result
-    : CollisionDetected<
-        `⚠️ RETURN ERROR: Key '${Overlap<Result, Existing> & string}' already exists in Props or Units.`,
-        `💡FIX: Rename field '${Overlap<Result, Existing> & string}' in your Result.`
-      >;
+export type ValidateResult<Result, Props, Units> =
+  Overlap<Result, Props> extends never
+    ? Overlap<Result, Units> extends never
+      ? Result
+      : CollisionDetected<'RETURN_ERROR: Key collides with a Unit name.'>
+    : CollisionDetected<'RETURN_ERROR: Key collides with a Prop name.'>;
 
 export type ValidateConfig<Props, Units> =
   Overlap<Props, Units> extends never
     ? unknown
-    : CollisionDetected<
-        `⚠️ CONFIG ERROR: Unit name '${Overlap<Props, Units> & string}' collides with a Prop name.`,
-        `💡FIX: Rename field '${Overlap<Props, Units> & string}' in your Props or Units.`
-      >;
+    : CollisionDetected<'CONFIG_ERROR: Unit name collides with a Prop name.'>;
 
 export interface ModelConfig<
   Props extends Record<string, Definition>,
-  Units extends Record<string, Model<any, any, any>>,
+  Units extends Record<string, Model<any, any, any, any>>,
+  Modes extends Record<string, any>,
   Result,
 > {
   props?: Props;
   units?: Units;
-  impl: (
-    args: ImplArgs<Props, Units>,
-  ) => ValidateResult<
-    Result,
-    ResolveShape<Props> & { [K in keyof Units]: unknown }
-  >;
+  modes?: Modes & {
+    [K in keyof Modes]: ModeGroup<ResolveShape<Props>, any, any>;
+  };
+  impl?: (args: {
+    scope: ModelInstance<Props, Units, Modes, void>;
+  }) => ValidateResult<Result, ResolveShape<Props>, Units>;
 }
 
 // ============================================================================
 // 3. Compiler (Harvard Architecture - AOT Analysis)
 // ============================================================================
 
-function analyzeModel<
-  Props extends Record<string, Definition>,
-  Units extends Record<string, Model<any, any, any>>,
->(config: ModelConfig<Props, Units, any>): ModelDescriptor {
-  let offset = 0;
-  const schema: Record<string, FieldDescriptor> = {};
-  const facets: Record<string, FacetDescriptor> = {};
+export const INSTANCES = Symbol.for('effector-model.instances');
+let nextId = 1;
 
-  // Process props
-  if (config.props) {
+export function analyzeModel(
+  config: ModelConfig<any, any, any, any>,
+): ModelDescriptor {
+  const modelId = `m${nextId++}`;
+  let offset = 0;
+  const props: Record<string, FieldDescriptor> = {};
+  const units: Record<string, UnitDescriptor> = {};
+  const modes: Record<string, ModeGroupDescriptor> = {};
+
+  if (config && config.props) {
     for (const key in config.props) {
       const def = config.props[key];
-      const kind = (def as any).kind || (def as any).type;
+      const kind = def.kind;
       let initial: unknown;
 
-      if (kind === 'store') {
+      if (kind === 'store' || kind === 'array') {
         initial = (def as any).default;
-      } else if (kind === 'array') {
-        initial = (def as any).initial ?? [];
-      } else if (kind === 'event') {
-        initial = undefined; // Events have no initial value
       } else if (kind === 'val') {
         initial = (def as any).value;
-      } else if (kind === 'derived' || kind === 'ref') {
-        initial = def; // Keep the descriptor for injection
-      } else if (kind === 'effect') {
-        initial = def; // Keep the descriptor for injection
       } else {
-        initial = def;
+        initial = undefined;
       }
 
-      schema[key] = { kind: kind as any, offset, initial };
-      offset += 1;
+      props[key] = { kind, offset: offset++, initial };
     }
   }
 
-  const propsSize = offset;
-
-  // Process units (facets)
-  if (config.units) {
+  if (config && config.units) {
     for (const key in config.units) {
       const unit = config.units[key];
-      const unitDescriptor = unit.$descriptor || analyzeModel(unit._config);
-      facets[key] = { offset, descriptor: unitDescriptor };
-      offset += unitDescriptor.totalSize;
+      if (!unit) {
+        throw new Error(
+          `Unit '${key}' is undefined. Check for circular dependencies.`,
+        );
+      }
+      const descriptor = unit.$descriptor || analyzeModel(unit._config);
+      units[key] = { offset, descriptor };
+      offset += descriptor.totalSize;
     }
   }
 
-  // Generate AccessorClass with pre-calculated offsets
-  const baseOffset = 0;
+  if (config && config.modes) {
+    for (const groupName in config.modes) {
+      const groupDef = config.modes[groupName];
+      const cases: Record<string, UnitDescriptor> = {};
 
-  class GeneratedModel {
+      for (const caseName in groupDef.cases) {
+        let caseModel = groupDef.cases[caseName];
+        if (typeof caseModel === 'function' && !('_config' in caseModel)) {
+           caseModel = model({});
+        } else if (typeof caseModel === 'string' || typeof caseModel === 'boolean') {
+           caseModel = model({});
+        } else if (!caseModel || typeof caseModel !== 'object' || !('_config' in caseModel)) {
+           caseModel = model({});
+        }
+        
+        const descriptor =
+          caseModel.$descriptor || analyzeModel(caseModel._config);
+        cases[caseName] = { offset, descriptor };
+        offset += descriptor.totalSize;
+      }
+
+      modes[groupName] = { cases };
+    }
+  }
+
+  const totalSize = offset;
+
+  class GeneratedAccessor {
     constructor(
       public memory: unknown[],
       public baseOffset: number,
-    ) {}
-
-    static get [Symbol.species]() {
-      return GeneratedModel;
-    }
-  }
-
-  // Add property getters using O(1) offsets
-  for (const key in schema) {
-    const field = schema[key];
-    if (
-      field.kind === 'val' ||
-      field.kind === 'derived' ||
-      field.kind === 'ref' ||
-      field.kind === 'effect'
     ) {
-      // Static values are direct properties
-    } else {
-      Object.defineProperty(GeneratedModel.prototype, key, {
-        get() {
-          return this.memory[this.baseOffset + field.offset];
-        },
-        enumerable: true,
+      Object.defineProperty(this, 'memory', {
+        value: memory,
+        writable: false,
+        enumerable: false,
+        configurable: false,
+      });
+      Object.defineProperty(this, 'baseOffset', {
+        value: baseOffset,
+        writable: false,
+        enumerable: false,
+        configurable: false,
       });
     }
+
+    get activeVariant() {
+      const modes: any = (this as any).modes;
+      if (!modes) return undefined;
+      const group = Object.values(modes)[0] as any;
+      return group?.$activeMode;
+    }
   }
 
-  // Add facet accessors
-  for (const key in facets) {
-    const facet = facets[key];
-    const AccessorClass = facet.descriptor.AccessorClass;
-    Object.defineProperty(GeneratedModel.prototype, key, {
-      get() {
-        return new AccessorClass(this.memory, this.baseOffset + facet.offset);
-      },
+  (GeneratedAccessor as any).modelId = modelId;
+
+  // Define Props
+  for (const k in props) {
+    const f = props[k];
+    Object.defineProperty(GeneratedAccessor.prototype, k, {
+      get() { return this.memory[this.baseOffset + f.offset]; },
+      set(v) { this.memory[this.baseOffset + f.offset] = v; },
       enumerable: true,
+      configurable: true,
     });
   }
 
+  // Define Units
+  for (const k in units) {
+    const u = units[k];
+    Object.defineProperty(GeneratedAccessor.prototype, k, {
+      get() {
+        const mem = this.memory as any;
+        const cache = mem[INSTANCES] || (mem[INSTANCES] = {});
+        const abs = this.baseOffset + u.offset;
+        const childKey = `${abs}_${u.descriptor.id}`;
+        if (cache[childKey]) return cache[childKey];
+        return (cache[childKey] = new u.descriptor.AccessorClass(
+          this.memory,
+          abs,
+        ));
+      },
+      enumerable: true,
+      configurable: true,
+    });
+  }
+
+  // Define Modes
+  if (Object.keys(modes).length > 0) {
+    Object.defineProperty(GeneratedAccessor.prototype, 'modes', {
+      get(this: GeneratedAccessor) {
+        const mem = this.memory as any;
+        const cache = mem[INSTANCES] || (mem[INSTANCES] = {});
+        const key = `${this.baseOffset}_m_${modelId}`;
+        if (cache[key]) return cache[key];
+
+        const mObj = {};
+        for (const gn in modes) {
+          const groupAccess: any = {};
+          const activeModeKey = `${this.baseOffset}_am_${gn}_${modelId}`;
+          Object.defineProperty(groupAccess, '$activeMode', {
+            get: () => cache[activeModeKey],
+            enumerable: true,
+          });
+          // Legacy Device.power.activeVariant support inside group
+          Object.defineProperty(groupAccess, 'activeVariant', {
+            get: () => cache[activeModeKey],
+            enumerable: true,
+          });
+
+          for (const cn in modes[gn].cases) {
+            const c = modes[gn].cases[cn];
+
+            Object.defineProperty(groupAccess, cn, {
+              get: () => {
+                const abs = this.baseOffset + c.offset;
+                const childKey = `${abs}_${c.descriptor.id}`;
+                if (cache[childKey]) return cache[childKey];
+                return (cache[childKey] = new c.descriptor.AccessorClass(
+                  this.memory,
+                  abs,
+                ));
+              },
+              enumerable: true,
+            });
+            
+            // Top-level alias
+            if (!GeneratedAccessor.prototype.hasOwnProperty(cn)) {
+               Object.defineProperty(GeneratedAccessor.prototype, cn, {
+                get() {
+                  const abs = this.baseOffset + c.offset;
+                  const childKey = `${abs}_${c.descriptor.id}`;
+                  const mem = this.memory as any;
+                  const cache = mem[INSTANCES] || (mem[INSTANCES] = {});
+                  if (cache[childKey]) return cache[childKey];
+                  return (cache[childKey] = new c.descriptor.AccessorClass(
+                    this.memory,
+                    abs,
+                  ));
+                },
+                enumerable: true,
+                configurable: true,
+              });
+            }
+          }
+          Object.defineProperty(mObj, gn, {
+            value: groupAccess,
+            enumerable: true,
+          });
+          if (!GeneratedAccessor.prototype.hasOwnProperty(gn)) {
+            Object.defineProperty(GeneratedAccessor.prototype, gn, {
+              get() { return this.modes[gn]; },
+              enumerable: true,
+              configurable: true,
+            });
+          }
+        }
+        return (cache[key] = mObj);
+      },
+      enumerable: true,
+      configurable: true,
+    });
+  }
+
+  // Scope objects for impl
+  Object.defineProperty(GeneratedAccessor.prototype, 'props', {
+    get() {
+      const pObj = {};
+      for (const k in props) {
+        Object.defineProperty(pObj, k, {
+          get: () => this[k],
+          set: (v) => { this[k] = v; },
+          enumerable: true
+        });
+      }
+      return pObj;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+
+  Object.defineProperty(GeneratedAccessor.prototype, 'units', {
+    get() {
+      const uObj = {};
+      for (const k in units) {
+        Object.defineProperty(uObj, k, {
+          get: () => this[k],
+          enumerable: true
+        });
+      }
+      return uObj;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+
   return {
-    schema,
-    facets,
-    totalSize: offset,
-    AccessorClass: GeneratedModel as any,
+    id: modelId,
+    props,
+    units,
+    modes,
+    totalSize,
+    AccessorClass: GeneratedAccessor as any,
   };
 }
-
-// ============================================================================
-// 4. Model Factory (Compiler Entry Point)
-// ============================================================================
 
 export function model<
   Props extends Record<string, Definition> = {},
-  Units extends Record<string, Model<any, any, any>> = {},
+  Units extends Record<string, Model<any, any, any, any>> = {},
+  Modes extends Record<string, any> = {},
   Result = {},
 >(
-  config: ModelConfig<Props, Units, Result> & ValidateConfig<Props, Units>,
-): Model<Props, Units, Result> {
-  const $descriptor = analyzeModel(config);
+  config: ModelConfig<Props, Units, Modes, Result> &
+    ValidateConfig<Props, Units>,
+): Model<Props, Units, Modes, Result> {
+  const props = config.props || {};
+  const units = config.units || {};
+  for (const propKey in props) {
+    if (propKey in units) {
+      throw new Error(`Collision: Unit '${propKey}' overwrites a Prop`);
+    }
+  }
 
-  return {
-    _config: config,
-    $descriptor,
-  };
+  const cfg = { ...config } as any;
+  if (cfg.variants && !cfg.modes) {
+    cfg.modes = cfg.variants;
+    delete cfg.variants;
+  }
+
+  const $descriptor = analyzeModel(cfg as any);
+  return { _config: cfg, $descriptor };
 }
 
-// ============================================================================
-// 5. Path Utilities (Deep Overrides)
-// ============================================================================
+// assertType helper for tests
+export function assertType<T extends U, U>(..._args: []) {}
 
-export type IsUnit<T> = T extends
-  | import('effector').Store<any>
-  | import('effector').Event<any>
-  | import('effector').Effect<any, any, any>
-  ? true
-  : false;
+// Path Utilities
+type Terminal =
+  | Store<any>
+  | Event<any>
+  | Effect<any, any, any>
+  | Model<any, any, any, any>
+  | string
+  | number
+  | boolean
+  | bigint
+  | symbol
+  | null
+  | undefined;
 
-export type IsObject<T> =
-  T extends Record<string, any>
-    ? T extends Function
-      ? false
-      : IsUnit<T> extends true
-        ? false
-        : true
-    : false;
+type Prev = [never, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-export type Path<T> = {
-  [K in keyof T]: K extends string
-    ? IsObject<NonNull<T[K]>> extends true
-      ? K | `${K}.${Path<NonNull<T[K]>>}`
-      : K
-    : never;
-}[keyof T];
+export type Path<T, D extends number = 5> = [D] extends [never]
+  ? never
+  : 0 extends 1 & T
+    ? never
+    : T extends Terminal
+      ? never
+      : T extends object
+        ? string extends keyof T
+          ? never
+          : {
+              [K in keyof T & string]: T[K] extends Terminal
+                ? K
+                : K | `${K}.${Path<T[K], Prev[D]>}`;
+            }[keyof T & string]
+        : never;
 
-export type PathValue<
-  T,
-  P extends Path<T>,
-> = P extends `${infer Key}.${infer Rest}`
-  ? Key extends keyof T
-    ? Rest extends Path<NonNull<T[Key]>>
-      ? PathValue<NonNull<T[Key]>, Rest>
-      : never
+export type PathValue<T, P extends string> = P extends `${infer K}.${infer R}`
+  ? K extends keyof T
+    ? PathValue<T[K], R>
     : never
   : P extends keyof T
     ? T[P]
     : never;
 
-export type DeepPartial<T> = {
-  [P in keyof T]?: T[P] extends object ? DeepPartial<T[P]> : T[P];
-};
-
-export type PathOverrides<T> = { [P in Path<T>]?: PathValue<T, P> };
-
-export function override<T>(flat: PathOverrides<T>): DeepPartial<T> {
-  const result: any = {};
-  for (const path in flat) {
-    if (!Object.prototype.hasOwnProperty.call(flat, path)) continue;
-    const value = flat[path as keyof typeof flat];
-    const keys = path.split('.');
-    let current = result;
+export function override<T>(
+  flat: 0 extends 1 & T
+    ? never
+    : {
+        [K in Path<T>]?: PathValue<T, K & string>;
+      },
+): any {
+  const res: any = {};
+  for (const p in flat) {
+    const keys = p.split('.');
+    let cur = res;
     for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
-      if (i === keys.length - 1) current[key] = value;
+      if (i === keys.length - 1) cur[keys[i]] = (flat as any)[p];
       else {
-        if (!current[key]) current[key] = {};
-        current = current[key];
+         if (cur[keys[i]] === undefined) cur[keys[i]] = {};
+         cur = cur[keys[i]];
       }
     }
   }
-  return result;
+  return res;
 }
 
-// ============================================================================
-// 6. DeepPartial Type (for overrides)
-// ============================================================================
-
-export type AnyModelInstance = ModelInstance<any, any, any>;
-
-export { Definition };
+export type DeepPartial<T> = {
+  [P in keyof T]?: T[P] extends object ? DeepPartial<T[P]> : T[P];
+};

@@ -62,6 +62,8 @@ export type LensProxy<M> = Lensify<ModelInstanceType<M>> &
       source?: unknown;
       cases: Record<string, (scope: unknown) => unknown>;
     }) => unknown;
+    facets?: Record<string, Record<string, unknown>>;
+    input?: Record<string, Lens>;
     $$updates?: import('effector').Event<number>;
     memory?: unknown[];
     baseOffset?: number;

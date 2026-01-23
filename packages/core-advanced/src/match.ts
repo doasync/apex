@@ -1,151 +1,93 @@
-import { sample, createEvent, is, Store, Event } from 'effector';
-import { createItemProxy, LensProxy, Union } from './keyval';
-import { Model } from './model';
+import {
+  createStore,
+  sample,
+  is,
+  Store,
+  EventCallable,
+  Scope,
+  allSettled,
+  fork,
+} from 'effector';
+import { Model, model, ModelInstance } from './model';
+import { define } from './define';
 
-export type MatchConfig = {
-  source: unknown;
-  cases: Record<
-    string,
-    (scope: LensProxy<unknown>, trigger: Event<unknown>) => void
-  >;
+// ============================================================================
+// 1. match() Operator (Lifecycle Management)
+// ============================================================================
+
+export type MatchCases<T, S> = {
+  [K in T & string]?: (scope: S) => void | (() => void);
 };
 
-interface InternalSource {
-  _sourceEvent: Event<unknown>;
-  _instances: Store<Record<string, unknown>>;
-  _activeVariants: Store<Record<string, string | null>>;
-  _state: Store<Record<string, unknown>>;
-  _modelDef: // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    | Model<Record<string, unknown>, Record<string, unknown>, any>
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    | Union<any>;
+export function match<T, S>(config: {
+  source: Store<T>;
+  cases: MatchCases<T, S>;
+  scope: S;
+}): void {
+  let currentCleanup: void | (() => void) = undefined;
+
+  sample({
+    clock: config.source,
+    fn: (value) => value,
+  }).watch((value) => {
+    // 1. Cleanup previous case
+    if (currentCleanup) {
+      currentCleanup();
+      currentCleanup = undefined;
+    }
+
+    // 2. Run new case
+    const handler = config.cases[String(value) as keyof typeof config.cases];
+    if (handler) {
+      currentCleanup = handler(config.scope);
+    }
+  });
 }
 
-function isInternalSource(source: unknown): source is InternalSource {
-  return (
-    !!source &&
-    typeof source === 'object' &&
-    '_sourceEvent' in source &&
-    '_instances' in source &&
-    '_activeVariants' in source &&
-    '_state' in source &&
-    '_modelDef' in source
-  );
-}
+// ============================================================================
+// 2. union() Model (Polymorphism)
+// ============================================================================
 
-function isInstance(source: unknown): source is {
-  activeVariant: Store<string | null>;
-  getVariant: (name: string) => unknown;
-  variant: Record<string, { enter: Event<unknown> }>;
-} {
-  return (
-    !!source &&
-    typeof source === 'object' &&
-    'activeVariant' in source &&
-    'getVariant' in source &&
-    typeof (source as any).getVariant === 'function'
-  );
-}
+export function union<
+  Source extends Store<string | null>,
+  Cases extends Record<string, Model<any, any, any>>,
+>(config: {
+  source: Source;
+  cases: Cases;
+  defaultCase?: keyof Cases & string;
+}): Model<any, any, any> {
+  const defaultCase = config.defaultCase || (Object.keys(config.cases)[0] as string);
 
-export function match(config: MatchConfig) {
-  const source = config.source;
-
-  // Case 1: Control Flow (Event-based proxy for lists)
-  if (isInternalSource(source)) {
-    const { _sourceEvent, _instances, _activeVariants, _state, _modelDef } =
-      source;
-
-    for (const [variantName, handler] of Object.entries(config.cases)) {
-      const variantTrigger = createEvent<unknown>();
-
+  return model({
+    props: {
+      $case: define.store(defaultCase),
+    },
+    units: config.cases,
+    impl: ({ scope }) => {
+      // Internal logic to sync $case with source
       sample({
-        clock: _sourceEvent,
-        source: {
-          instances: _instances,
-          activeVariants: _activeVariants,
-        },
-        filter: (
-          {
-            instances,
-            activeVariants,
-          }: {
-            instances: Record<string, unknown>;
-            activeVariants: Record<string, string | null>;
-          },
-          payload: unknown,
-        ) => {
-          let id = payload;
-          if (
-            typeof payload === 'object' &&
-            payload !== null &&
-            'id' in payload
-          ) {
-            id = (payload as { id: unknown }).id;
-          }
-          const instance = instances[id as string];
-          if (!instance) return false;
-
-          const activeVariant = activeVariants[id as string];
-          const currentVariant =
-            activeVariant !== undefined
-              ? activeVariant
-              : (instance as { _variant: string })._variant;
-
-          return currentVariant === variantName;
-        },
-        fn: (
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          { instances }: { instances: Record<string, unknown> },
-          payload: unknown,
-        ) => {
-          let id = payload;
-          if (
-            typeof payload === 'object' &&
-            payload !== null &&
-            'id' in payload
-          ) {
-            id = (payload as { id: unknown }).id;
-          }
-          return id;
-        },
-        target: variantTrigger,
+        clock: config.source,
+        filter: (v): v is string => !!v && v in config.cases,
+        target: (scope as any).$case,
       });
 
-      const proxy = createItemProxy(
-        _instances,
-        _state,
-        variantTrigger,
-        _modelDef,
-        _activeVariants,
-      );
-      handler(proxy as LensProxy<unknown>, variantTrigger);
-    }
-  }
-  // Case 2: Instance (Harvard Architecture)
-  else if (isInstance(source)) {
-    // We can directly provide accessors because memory is fixed
-    for (const [variantName, handler] of Object.entries(config.cases)) {
-      const variantAccessor = source.getVariant(variantName);
-      const triggers = source.variant[variantName];
+      // Implement lifecycle for each case using match
+      match({
+        source: (scope as any).$case,
+        cases: Object.keys(config.cases).reduce((acc, key) => {
+          acc[key] = (s: any) => {
+             // Here we could trigger a 'mount' event on the sub-model if we wanted
+             // For now, we just acknowledge the active case
+          };
+          return acc;
+        }, {} as any),
+        scope,
+      });
 
-      if (variantAccessor) {
-        // We pass the Accessor (scope) and the Enter event (trigger)
-        // This allows the user to define logic that reacts to this variant
-        handler(
-          variantAccessor as LensProxy<unknown>,
-          (triggers?.enter as Event<unknown>) || createEvent(),
-        );
-      }
-    }
-  }
-  // Case 3: Reactive Matching (Store or Lens)
-  else if (
-    is.store(source) ||
-    (source &&
-      typeof source === 'object' &&
-      '__type' in source &&
-      (source as { __type: unknown }).__type === 'lens')
-  ) {
-    // Handled via lenses mostly
-  }
+      return {
+        // The union instance itself can expose a common API or just the tag
+        get activeCase() { return (scope as any).$case.getState(); }
+      };
+    },
+  });
 }

@@ -9,7 +9,7 @@ import {
   serialize,
   createDomain, // Добавим домен для чистоты эксперимента
 } from 'effector';
-import { define, model, create, override } from '../new-model';
+import { define, model, create, override } from '../lab/new-model';
 
 describe('⚡️ EFFECTOR SCOPE BATTLEGROUND: FORK, SETTLE, SERIALIZE', () => {
   // Модель сложного счетчика с эффектом

@@ -9,8 +9,7 @@ import {
   createEffect,
   scopeBind,
 } from 'effector';
-import { model } from '../../model';
-import { define } from '../../define';
+import { model, define } from '../../model';
 import { facet } from '../../facet';
 import { create } from '../../instance';
 

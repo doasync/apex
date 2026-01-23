@@ -1,533 +1,240 @@
 import {
   createStore,
   createEvent,
-  combine,
+  createEffect,
+  is,
   sample,
   Store,
-  Event,
-  is,
-  clearNode,
-  StoreWritable,
-  EventCallable,
-  createNode,
   withRegion,
+  createNode,
+  clearNode,
 } from 'effector';
-import {
-  Model,
-  InferConfigInput,
-  InferInput,
-  InferFacets,
-  ModelDescriptor,
-  VariantDescriptor,
-} from './model';
-import { StoreDef, ArrayDef, isRef } from './define';
+import { Model, ModelInstance, InferInstance, INSTANCES } from './model';
 
-function wrapStoreWithUpdates<T>(
-  store: WritableStore<T>,
-  offset: number,
-  updatesEvent: EventCallable<number>,
-): WritableStore<T> {
-  // Sample store changes and emit offset
-  sample({
-    clock: store,
-    filter: () => true,
-    fn: () => offset,
-    target: updatesEvent,
-  });
-  return store;
-}
+// ============================================================================
+// 1. Factory - create() (Harvard Architecture - Flat Memory Layout)
+// ============================================================================
 
-type WritableStore<T> = StoreWritable<T> & { rehydrate: EventCallable<T> };
+/**
+ * Creates an instance of a model with Harvard Architecture optimizations.
+ */
+export function create<M extends Model<any, any, any, any>>(
+  modelDef: M,
+  overrides: any = {},
+): InferInstance<M> {
+  const desc = modelDef.$descriptor;
+  const mem = new Array(desc.totalSize);
+  const instances: Record<string, any> = {};
+  (mem as any)[INSTANCES] = instances;
+  const inst = new desc.AccessorClass(mem, 0);
 
-function createWritableStore<T>(
-  initial: T,
-  config?: { skipVoid?: boolean },
-): WritableStore<T> {
-  const $store = createStore(initial, config);
-  const rehydrate = createEvent<T>();
-  $store.on(rehydrate, (_, payload) => payload);
-  ($store as unknown as { rehydrate: EventCallable<T> }).rehydrate = rehydrate;
-  return $store as WritableStore<T>;
-}
+  const walk = (m: Model<any, any, any, any>, offset: number, o: any) => {
+    const d = m.$descriptor;
+    if (!d || !d.id) return; // Skip if no descriptor (dummy models)
 
-export function create<
-  Input extends Record<string, unknown>,
-  Facets extends Record<string, unknown>,
-  Variants extends {
-    source: unknown;
-    cases: Record<string, (val: any) => boolean>;
-  },
-  FnResult = Record<string, unknown>,
->(
-  modelDef: Model<Input, Facets, Variants, FnResult>,
-  config: {
-    input?: InferConfigInput<Input>;
-    state?: Record<string, unknown>;
-  } = {},
-): Model<Input, Facets, Variants, FnResult>['_InstanceType'] {
-  const { config: modelConfig, $descriptor } = modelDef;
-
-  if (!$descriptor) {
-    throw new Error(
-      'Model descriptor not found. Ensure the model is created with the latest version of "model" function.',
-    );
-  }
-
-  const instanceNode = createNode();
-
-  return withRegion(instanceNode, () => {
-    // 1. Memory Allocation (Fixed Size)
-    const memory = new Array($descriptor.totalSize);
-
-    // Create updates event for fine-grained subscriptions
-    const $$updates = createEvent<number>();
-
-    // 2. Initialize Slots (Hydration - Linear Pass)
-    initializeState($descriptor, memory, 0, config, $$updates);
-
-    // 3. Create Accessor Instance (Proxy to memory)
-    const instance = new $descriptor.AccessorClass(memory, 0) as any;
-
-    // 4. Variant Logic Setup (Active Tag)
-    let $activeVariant: Store<string | null> = createStore<string | null>(
-      null,
-      {
-        skipVoid: false,
-      },
-    );
-    const variantEvents: Record<
-      string,
-      { enter: Event<void>; leave: Event<void> }
-    > = {};
-
-    // 4.1 Variant Source Logic
-    if (modelConfig.variant && $descriptor.variants) {
-      const { source, cases } = modelConfig.variant;
-      const sourceFn = source as (input: unknown) => unknown;
-
-      // We pass 'instance' as the input to sourceFn.
-      const sourceValue = sourceFn(instance);
-
-      let $source: Store<unknown>;
-      if (is.store(sourceValue)) {
-        $source = sourceValue as Store<unknown>;
-      } else {
-        $source = createStore(sourceValue, { skipVoid: false });
-      }
-
-      $activeVariant = $source.map((val: unknown) => {
-        for (const [name, check] of Object.entries(cases)) {
-          if ((check as (v: unknown) => boolean)(val)) return name;
-        }
-        return null;
-      });
-
-      // Place the active variant tag in memory
-      memory[$descriptor.variants.tagOffset] = $activeVariant;
-
-      const $prevVariant = createStore<string | null>(null, {
-        skipVoid: false,
-      });
-
-      const variantTransition = sample({
-        clock: $activeVariant,
-        source: $prevVariant,
-        fn: (prev, current) => ({ prev, current }),
-      });
-
-      sample({
-        clock: variantTransition,
-        fn: ({ current }) => current,
-        target: $prevVariant,
-      });
-
-      for (const caseName of Object.keys(cases)) {
-        const enter = createEvent<void>();
-        const leave = createEvent<void>();
-        variantEvents[caseName] = { enter, leave };
-
-        sample({
-          clock: variantTransition,
-          filter: ({ current }) => current === caseName,
-          target: enter,
-        });
-
-        sample({
-          clock: variantTransition,
-          filter: ({ prev, current }) =>
-            prev === caseName && current !== caseName,
-          target: leave,
-        });
-      }
+    const cacheKey = `${offset}_${d.id}`;
+    let currentInst = instances[cacheKey];
+    if (!currentInst) {
+      currentInst = new d.AccessorClass(mem, offset);
+      instances[cacheKey] = currentInst;
     }
 
-    // 5. Run Implementations (Behavior)
-    // 5.1 Main Logic (fn)
-    let fnResult: Record<string, unknown> = {};
-    if (modelConfig.fn) {
-      fnResult =
-        (modelConfig.fn(
-          instance as unknown as InferInput<Input>,
-          instance as unknown as InferFacets<Facets>,
-        ) as Record<string, unknown>) || {};
-    }
+    // 1. Hydrate Props
+    for (const k in d.props) {
+      const f = d.props[k];
+      const val = o?.props?.[k] ?? o?.[k];
 
-    // 5.2 Variant Logic (impl)
-    const variantImpls: Record<string, Record<string, unknown>> = {};
-    if (modelConfig.impl) {
-      if (typeof modelConfig.impl === 'function') {
-        const implResult = (modelConfig.impl as any)(
-          instance as unknown as InferInput<Input>,
-          instance as unknown as InferFacets<Facets>,
-        ) as Record<string, unknown>;
-        fnResult = { ...fnResult, ...implResult };
-      } else {
-        for (const [variantName, implFn] of Object.entries(modelConfig.impl)) {
-          variantImpls[variantName] = (implFn as any)(
-            instance as unknown as InferInput<Input>,
-            instance as unknown as InferFacets<Facets>,
-          );
-        }
-      }
-    }
-    // Bind fnResult to instance before linking memory, so refs can resolve against it
-    const reserved = new Set([
-      'facets',
-      'destroy',
-      'variant',
-      'activeVariant',
-      'input',
-      'getVariant',
-      '__impls',
-      '__fn',
-      '$$updates',
-    ]);
-    for (const [key, value] of Object.entries(fnResult)) {
-      if (!reserved.has(key) && !(key in instance)) {
-        Object.defineProperty(instance, key, {
-          value,
+      if (f.kind === 'store' || f.kind === 'array') {
+        const initial =
+          val !== undefined
+            ? is.unit(val)
+              ? val
+              : createStore(val, { name: k })
+            : createStore(f.initial, { name: k });
+        mem[offset + f.offset] = initial;
+        Object.defineProperty(currentInst, k, {
+          value: initial,
           enumerable: true,
-          writable: true,
+          configurable: true
+        });
+      } else if (f.kind === 'event') {
+        const ev = val || createEvent(k);
+        mem[offset + f.offset] = ev;
+        Object.defineProperty(currentInst, k, {
+          value: ev,
+          enumerable: true,
+          configurable: true
+        });
+      } else if (f.kind === 'effect') {
+        const fx = val || createEffect(k);
+        mem[offset + f.offset] = fx;
+        Object.defineProperty(currentInst, k, {
+          value: fx,
+          enumerable: true,
+          configurable: true
+        });
+      } else {
+        const v = val !== undefined ? val : f.initial;
+        mem[offset + f.offset] = v;
+        Object.defineProperty(currentInst, k, {
+          value: v,
+          enumerable: true,
+          configurable: true
         });
       }
     }
 
-    // 6. Bind Logic to Memory (The "Linker")
-    bindLogicToMemory(
-      $descriptor,
-      memory,
-      0,
-      fnResult,
-      variantImpls,
-      instance,
-      $activeVariant,
-      instance, // Pass instance as rootInstance
-    );
-
-    // 7. Finalize Instance Object (Compat props)
-    const destroy = () => {
-      const fnRes = fnResult as unknown as { destroy?: () => void };
-      if (typeof fnRes.destroy === 'function') {
-        fnRes.destroy();
+    // 2. Hydrate Units
+    if (m._config.units) {
+      for (const k in d.units) {
+        walk(m._config.units[k], offset + d.units[k].offset, o?.units?.[k]);
       }
+    }
 
-      // Cleanup memory items
-      for (const val of memory) {
-        if (
-          val &&
-          typeof val === 'object' &&
-          typeof (val as any).destroy === 'function'
-        ) {
-          (val as any).destroy();
-        } else if (is.store(val)) {
-          const state = (val as Store<unknown>).getState();
-          if (Array.isArray(state)) {
-            for (const item of state) {
-              if (
-                item &&
-                typeof item === 'object' &&
-                typeof (item as any).destroy === 'function'
-              ) {
-                (item as any).destroy();
-              }
-            }
-          } else if (
-            state &&
-            typeof state === 'object' &&
-            typeof (state as any).destroy === 'function'
-          ) {
-            (state as any).destroy();
+    // 3. Hydrate Modes
+    if (m._config.modes) {
+      for (const gn in d.modes) {
+        const group = d.modes[gn];
+        const groupDef = m._config.modes[gn];
+
+        const $activeMode = createStore<string | null>(null, {
+          name: `${d.id}_${gn}_active`,
+        });
+
+        const activeModeKey = `${offset}_am_${gn}_${d.id}`;
+        instances[activeModeKey] = $activeMode;
+
+        // Legacy Device.power.activeVariant support
+        if (!currentInst.hasOwnProperty('activeVariant')) {
+          Object.defineProperty(currentInst, 'activeVariant', {
+             get: () => $activeMode,
+             configurable: true
+          });
+        }
+
+        const source = groupDef.source(currentInst.props);
+        const $source = is.unit(source) ? (source as Store<any>) : createStore(source);
+
+        sample({
+          clock: $source,
+          fn: (val) => {
+            if (groupDef.match) return groupDef.match(val);
+            if (typeof val === 'string' && val in groupDef.cases) return val;
+            if (typeof val === 'boolean' && String(val) in groupDef.cases)
+              return String(val);
+            return null;
+          },
+          target: $activeMode,
+        });
+
+        // Initialize active mode
+        const initialVal = $source.getState();
+        const initialMode = groupDef.match
+          ? groupDef.match(initialVal)
+          : initialVal in groupDef.cases
+            ? initialVal
+            : typeof initialVal === 'boolean' && String(initialVal) in groupDef.cases
+              ? String(initialVal)
+              : null;
+        
+        if (initialMode) {
+          ($activeMode as any).setState?.(initialMode);
+        }
+
+        for (const cn in group.cases) {
+          const caseModel = m._config.modes[gn].cases[cn];
+          const caseOffset = group.cases[cn].offset;
+          
+          const region = createNode();
+
+          sample({
+            clock: $activeMode as any,
+            target: createEvent(), // Placeholder to satisfy signature
+            filter: (mode: any) => mode === cn,
+          });
+          // Actually we need to run logic. Effector sample doesn't have fn-only signature without target.
+          // But we can use watch.
+          $activeMode.watch((mode) => {
+             if (mode === cn) {
+                withRegion(region, () => {
+                   walk(caseModel, offset + caseOffset, o?.modes?.[gn]?.[cn]);
+                });
+             } else {
+                clearNode(region);
+             }
+          });
+
+          // Initial walk
+          if ($activeMode.getState() === cn) {
+            withRegion(region, () => {
+              walk(caseModel, offset + caseOffset, o?.modes?.[gn]?.[cn]);
+            });
+          } else {
+             // Still walk to initialize memory, but logic will be cleared by region if needed?
+             // Actually Harvard Architecture says memory is static.
+             walk(caseModel, offset + caseOffset, o?.modes?.[gn]?.[cn]);
           }
         }
       }
-
-      clearNode(instanceNode);
-    };
-
-    const facetsMap: Record<string, unknown> = {};
-    if ($descriptor.facets) {
-      for (const key of Object.keys($descriptor.facets)) {
-        Object.defineProperty(facetsMap, key, {
-          get: () => instance[key],
-          enumerable: true,
-        });
-      }
     }
 
-    const getVariant = (name: string) => {
-      if (!$descriptor.variants || !$descriptor.variants.cases[name]) {
-        return null;
-      }
-      const variantInfo = $descriptor.variants.cases[name];
-      const Accessor = variantInfo.descriptor.AccessorClass;
-      return new Accessor(memory, variantInfo.offset);
-    };
+    // 4. Run Impl
+    const impl = m._config.impl as any;
+    if (impl) {
+       if (typeof impl === 'function') {
+         const result: any = impl({ scope: currentInst });
+         if (result && typeof result === 'object' && !('__LOCK__' in result)) {
+           for (const k in result) {
+             const val = result[k];
+             if (currentInst.hasOwnProperty(k)) {
+                currentInst[k] = val;
+             } else {
+                Object.defineProperty(currentInst, k, {
+                  value: val,
+                  enumerable: true,
+                  configurable: true,
+                  writable: true
+                });
+             }
+           }
+         }
+       } else if (typeof impl === 'object') {
+         for (const gn in impl) {
+           const groupImpl = impl[gn];
+           const activeModeKey = `${offset}_am_${gn}_${d.id}`;
+           const $activeMode = instances[activeModeKey];
 
-    Object.defineProperties(instance, {
-      facets: { value: facetsMap, enumerable: true },
-      destroy: { value: destroy, enumerable: false },
-      variant: { value: variantEvents, enumerable: false },
-      activeVariant: { value: $activeVariant, enumerable: true },
-      input: { value: instance, enumerable: false },
-      getVariant: { value: getVariant, enumerable: false },
-      __impls: { value: variantImpls, enumerable: false },
-      __fn: { value: fnResult, enumerable: false },
-      $$updates: { value: $$updates, enumerable: true },
-    });
+           for (const cn in groupImpl) {
+             const caseImpl = groupImpl[cn];
+             const region = createNode();
 
-    return instance;
-  });
-}
-
-// --- Helpers ---
-function initializeState(
-  descriptor: ModelDescriptor,
-  memory: unknown[],
-  baseOffset: number,
-  config: { input?: any; state?: any },
-  updates?: EventCallable<number>,
-) {
-  for (const [key, field] of Object.entries(descriptor.schema)) {
-    const offset = baseOffset + field.offset;
-    const val = config.input?.[key];
-
-    if (field.kind === 'store') {
-      const initial = val !== undefined ? val : field.initial;
-      if (is.store(initial)) {
-        memory[offset] = initial;
-      } else {
-        memory[offset] = createWritableStore(initial, { skipVoid: false });
-        if (updates) {
-          memory[offset] = wrapStoreWithUpdates(
-            memory[offset] as WritableStore<unknown>,
-            offset,
-            updates,
-          );
-        }
-      }
-    } else if (field.kind === 'event') {
-      memory[offset] = createEvent();
-    } else if (field.kind === 'array') {
-      const initial = val !== undefined ? val : field.initial;
-      memory[offset] = createWritableStore(
-        Array.isArray(initial) ? initial : [],
-        { skipVoid: false },
-      );
-      if (updates) {
-        memory[offset] = wrapStoreWithUpdates(
-          memory[offset] as WritableStore<unknown>,
-          offset,
-          updates,
-        );
-      }
-    } else if (field.kind === 'ref') {
-      memory[offset] = val !== undefined ? val : field.initial;
+             $activeMode.watch((mode: any) => {
+               if (mode === cn) {
+                 const caseInst = currentInst.modes[gn][cn];
+                 withRegion(region, () => {
+                   const result: any = caseImpl({ scope: caseInst });
+                   if (result && typeof result === 'object') {
+                     for (const k in result) {
+                       const val = result[k];
+                       Object.defineProperty(caseInst, k, {
+                         value: val,
+                         enumerable: true,
+                         configurable: true,
+                         writable: true
+                       });
+                     }
+                   }
+                 });
+               } else {
+                 clearNode(region);
+               }
+             });
+           }
+         }
+       }
     }
-  }
+  };
 
-  if (descriptor.facets) {
-    for (const [key, facetDesc] of Object.entries(descriptor.facets)) {
-      initializeState(
-        facetDesc.descriptor,
-        memory,
-        baseOffset + facetDesc.offset,
-        { input: config.state?.[key] },
-        updates,
-      );
-    }
-  }
-
-  if (descriptor.variants) {
-    memory[baseOffset + descriptor.variants.tagOffset] = createStore(null);
-    for (const [caseName, caseInfo] of Object.entries(
-      descriptor.variants.cases,
-    )) {
-      initializeState(
-        caseInfo.descriptor,
-        memory,
-        baseOffset + caseInfo.offset,
-        {},
-        updates,
-      );
-    }
-  }
-}
-
-function bindLogicToMemory(
-  descriptor: ModelDescriptor,
-  memory: unknown[],
-  baseOffset: number,
-  fnResult: Record<string, unknown>,
-  variantImpls: Record<string, Record<string, unknown>>,
-  instance: any,
-  $activeVariant: Store<string | null>,
-  rootInstance: any = instance,
-) {
-  // 1. Schema Fields
-  for (const [key, field] of Object.entries(descriptor.schema)) {
-    const offset = baseOffset + field.offset;
-
-    // Resolve ref tags
-    if (field.kind === 'ref') {
-      const val = memory[offset];
-      if (isRef(val) && val.kind === 'tag' && val.name) {
-        // Look up in root instance
-        if (rootInstance[val.name]) {
-          memory[offset] = rootInstance[val.name];
-        }
-      }
-    }
-
-    let baseOverride = fnResult[key];
-    if (fnResult.impl && (fnResult.impl as any)[key]) {
-      baseOverride = (fnResult.impl as any)[key];
-    }
-
-    if (baseOverride !== undefined) {
-      baseOverride = normalizeValue(baseOverride);
-      memory[offset] = baseOverride;
-    }
-
-    // Collect variant overrides for multiplexing
-    const variantsForField: Record<string, unknown> = {};
-    for (const [vName, vImpl] of Object.entries(variantImpls)) {
-      const val = normalizeValue(((vImpl?.impl as any) || vImpl || {})[key]);
-      if (val !== undefined) {
-        variantsForField[vName] = val;
-      }
-    }
-
-    // Reactive Multiplexing (Stores)
-    if (
-      Object.keys(variantsForField).length > 0 &&
-      (field.kind === 'store' || field.kind === 'array')
-    ) {
-      const names = Object.keys(variantsForField).filter((n) =>
-        is.store(variantsForField[n]),
-      );
-      if (names.length > 0) {
-        const baseStore = memory[offset] as Store<unknown>;
-
-        memory[offset] = combine(
-          [
-            $activeVariant,
-            baseStore,
-            ...names.map((n) => variantsForField[n] as Store<unknown>),
-          ],
-          ([active, baseVal, ...vals]) => {
-            const idx = names.indexOf(active as string);
-            if (idx !== -1) return vals[idx];
-            return baseVal;
-          },
-          { skipVoid: false },
-        );
-
-        if ((baseStore as any).rehydrate) {
-          const rehydrate = createEvent();
-          (memory[offset] as any).rehydrate = rehydrate;
-          sample({ clock: rehydrate, target: (baseStore as any).rehydrate });
-        }
-      }
-    }
-
-    // Reactive Multiplexing (Events)
-    if (Object.keys(variantsForField).length > 0 && field.kind === 'event') {
-      const names = Object.keys(variantsForField).filter((n) =>
-        is.event(variantsForField[n]),
-      );
-      if (names.length > 0) {
-        const rootEvent = memory[offset] as Event<unknown>;
-        for (const name of names) {
-          sample({
-            clock: rootEvent,
-            filter: $activeVariant.map((v) => v === name),
-            target: variantsForField[name] as EventCallable<unknown>,
-          });
-        }
-      }
-    }
-  }
-
-  // 2. Facets
-  if (descriptor.facets) {
-    for (const [key, facetDesc] of Object.entries(descriptor.facets)) {
-      const facetFnResult = (fnResult[key] || {}) as Record<string, unknown>;
-      const facetVariantImpls: Record<string, Record<string, unknown>> = {};
-      for (const [vName, vImpl] of Object.entries(variantImpls)) {
-        if (vImpl && (vImpl as any)[key]) {
-          facetVariantImpls[vName] = (vImpl as any)[key];
-        }
-      }
-
-      bindLogicToMemory(
-        facetDesc.descriptor,
-        memory,
-        baseOffset + facetDesc.offset,
-        ((facetFnResult as any).impl || facetFnResult || {}) as Record<
-          string,
-          unknown
-        >,
-        facetVariantImpls,
-        instance[key],
-        $activeVariant,
-        rootInstance,
-      );
-    }
-  }
-
-  // 3. Variants
-  if (descriptor.variants) {
-    for (const [caseName, caseInfo] of Object.entries(
-      descriptor.variants.cases,
-    )) {
-      const caseImpl = variantImpls[caseName] || {};
-      bindLogicToMemory(
-        caseInfo.descriptor,
-        memory,
-        baseOffset + caseInfo.offset,
-        caseImpl as Record<string, unknown>,
-        {},
-        {},
-        $activeVariant,
-        rootInstance,
-      );
-    }
-  }
-}
-
-function normalizeValue(val: any) {
-  if (
-    val &&
-    typeof val === 'object' &&
-    'type' in val &&
-    (val.type === 'store' || val.type === 'array')
-  ) {
-    const initial =
-      val.initial === undefined && val.type === 'array' ? [] : val.initial;
-    return createWritableStore(initial, { skipVoid: false });
-  }
-  if (val && typeof val === 'object' && 'type' in val && val.type === 'event') {
-    return createEvent();
-  }
-  return val;
+  walk(modelDef, 0, overrides);
+  return inst as any;
 }

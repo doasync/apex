@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { model } from '../../model';
+import { legacyModel as model } from '../../legacy-adapter';
 import { facet } from '../../facet';
 import { define } from '../../define';
 import { assertDescriptorsEqual } from './golden-master';
