@@ -1,338 +1,328 @@
-import { Store, StoreWritable, EventCallable } from 'effector';
-import { Facet, InferFacetCtx, FacetShape } from './facet';
-import { StoreDef, ArrayDef, EventDef } from './define';
+import { Definition } from './define';
 
-export type InferInput<I> = {
-  [K in keyof I]: I[K] extends StoreDef<infer T>
-    ? StoreWritable<T>
-    : I[K] extends ArrayDef<infer T>
-      ? StoreWritable<T[]>
-      : StoreWritable<unknown>;
-};
-
-export type InferConfigInput<I> = {
-  [K in keyof I]?: I[K] extends StoreDef<infer T>
-    ? T | Store<T>
-    : I[K] extends ArrayDef<infer T>
-      ? T[] | Store<T[]>
-      : unknown;
-};
-
-export type InferFacets<F> = {
-  [K in keyof F]: F[K] extends Facet<infer S> ? InferFacetCtx<S> : never;
-};
-
-export type InferImplementation<S extends FacetShape> = {
-  [K in keyof S]?: S[K] extends StoreDef<infer T>
-    ? StoreWritable<T> | StoreDef<T>
-    : S[K] extends ArrayDef<infer T>
-      ? StoreWritable<T[]> | ArrayDef<T>
-      : S[K] extends EventDef<infer T>
-        ? EventCallable<T> | EventDef<T>
-        : S[K] extends Facet<infer FS>
-          ? InferImplementation<FS>
-          : unknown;
-};
-
-import { Event } from 'effector';
-
-export type Offset = number;
+// ============================================================================
+// 1. ModelDescriptor (Harvard Architecture - AOT Metadata)
+// ============================================================================
 
 export interface FieldDescriptor {
-  kind: 'store' | 'event' | 'ref' | 'array';
-  offset: Offset;
-  initial?: unknown;
+  kind: 'store' | 'event' | 'val' | 'derived' | 'effect' | 'ref' | 'array';
+  offset: number;
+  initial: unknown;
 }
 
 export interface FacetDescriptor {
-  offset: Offset;
+  offset: number;
   descriptor: ModelDescriptor;
 }
 
-export interface VariantDescriptor {
-  tagOffset: Offset;
-  cases: Record<string, { offset: Offset; descriptor: ModelDescriptor }>;
+export interface ModelDescriptor {
+  schema: Record<string, FieldDescriptor>;
+  facets?: Record<string, FacetDescriptor>;
+  totalSize: number;
+  AccessorClass: new (memory: unknown[], baseOffset: number) => unknown;
 }
 
-export interface ModelDescriptor {
-  type: 'model';
-  totalSize: number;
-  schema: Record<string, FieldDescriptor>;
-  facets: Record<string, FacetDescriptor>;
-  variants?: VariantDescriptor;
-  AccessorClass: new (memory: unknown[], baseOffset?: number) => unknown;
-}
+// ============================================================================
+// 2. Type System (Matching new-model.ts API)
+// ============================================================================
+
+type NonNull<T> = T extends null | undefined ? never : T;
 
 export interface Model<
-  Input,
-  Facets,
-  Variants,
-  FnResult = Record<string, unknown>,
+  Props extends Record<string, Definition>,
+  Units extends Record<string, Model<any, any, any>>,
+  Result,
 > {
-  $descriptor?: ModelDescriptor;
-  config: {
-    input?: Input;
-    extra?: Input;
-    facets?: Facets;
-    traits?: unknown[];
-    variant?: Variants;
-    impl?:
-      | Record<
-          string,
-          (
-            input: InferInput<Input>,
-            facets: InferFacets<Facets>,
-          ) => Record<string, unknown>
-        >
-      | ((
-          input: InferInput<Input>,
-          facets: InferFacets<Facets>,
-        ) => Record<string, unknown>);
-    fn?: (input: InferInput<Input>, facets: InferFacets<Facets>) => FnResult;
-    init?: (data: unknown) => unknown;
-  };
-  init: (data: unknown) => unknown;
-  _InstanceType: {
-    input: InferInput<Input>;
-    facets: InferFacets<Facets>;
-    activeVariant: Store<string | null>;
-    variant: Variants extends { cases: Record<string, unknown> }
-      ? {
-          [K in keyof Variants['cases']]: {
-            enter: Event<void>;
-            leave: Event<void>;
-          };
-        }
-      : Record<string, never>;
-    /**
-     * Event emitted when any memory slot in this model changes
-     * Payload is the offset of the changed slot
-     */
-    $$updates: Event<number>;
-    destroy: () => void;
-  } & FnResult;
+  _config: ModelConfig<Props, Units, Result>;
+  $descriptor: ModelDescriptor;
 }
 
-export function model<
-  Input extends Record<string, unknown>,
-  Facets extends Record<string, unknown>,
-  Variants extends {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    source: any;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    cases: Record<string, any>;
-  },
-  FnResult extends Record<string, unknown> = Record<string, unknown>,
->(config: {
-  input?: Input;
-  extra?: Input;
-  facets?: Facets;
-  traits?: unknown[];
-  variant?: Variants;
-  impl?:
-    | Record<
-        string,
-        (
-          input: InferInput<Input>,
-          facets: InferFacets<Facets>,
-        ) => void | Record<string, unknown>
-      >
-    | ((
-        input: InferInput<Input>,
-        facets: InferFacets<Facets>,
-      ) => void | Record<string, unknown>);
-  fn?: (
-    input: InferInput<Input>,
-    facets: InferFacets<Facets>,
-  ) => FnResult | void;
-  init?: (data: unknown) => unknown;
-}): Model<Input, Facets, Variants, FnResult> {
-  const descriptor = analyzeModel(config);
-  return {
-    config,
-    init: config.init || (() => ({})),
-    $descriptor: descriptor,
-  } as unknown as Model<Input, Facets, Variants, FnResult>;
-}
+// Result types from descriptors
+export type ResolveUnit<D> = D extends { kind: 'store'; default: infer T }
+  ? import('effector').StoreWritable<T>
+  : D extends { kind: 'derived'; _type?: infer T }
+    ? import('effector').Store<T>
+    : D extends { kind: 'event'; _payload?: infer T }
+      ? import('effector').EventCallable<T>
+      : D extends {
+            kind: 'effect';
+            _p?: infer P;
+            _d?: infer D;
+            _f?: infer F;
+          }
+        ? import('effector').Effect<P, D, F>
+        : D extends { kind: 'val'; value: infer T }
+          ? T
+          : D extends { kind: 'array'; initial?: infer T }
+            ? import('effector').StoreWritable<T extends any[] ? T : any[]>
+            : D extends {
+                  kind: 'ref';
+                  initial?: infer T;
+                }
+              ? T
+              : D;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function implement<S extends Record<string, any>>(
-  facet: Facet<S>,
-  implementation: InferImplementation<S>,
-) {
-  return {
-    type: 'implementation',
-    facet,
-    impl: implementation,
+export type ResolveShape<S> = { [K in keyof S]: ResolveUnit<S[K]> };
+
+export type ModelInstance<
+  Props extends Record<string, Definition>,
+  Units extends Record<string, Model<any, any, any>>,
+  Result,
+> = ResolveShape<Props> & {
+  [K in keyof Units]: ModelInstance<
+    NonNull<Units[K]['_config']['props']>,
+    NonNull<Units[K]['_config']['units']>,
+    ReturnType<Units[K]['_config']['impl']>
+  >;
+} & (Result extends void | undefined ? {} : Result);
+
+export interface ImplArgs<
+  Props extends Record<string, Definition>,
+  Units extends Record<string, Model<any, any, any>>,
+> {
+  scope: ResolveShape<Props> & {
+    [K in keyof Units]: ModelInstance<
+      NonNull<Units[K]['_config']['props']>,
+      NonNull<Units[K]['_config']['units']>,
+      ReturnType<Units[K]['_config']['impl']>
+    >;
   };
 }
 
-function analyzeModel(config: {
-  input?: Record<string, any>;
-  extra?: Record<string, any>;
-  facets?: Record<string, any>;
-  variant?: { cases: Record<string, any> };
-}): ModelDescriptor {
-  let currentOffset = 0;
+export type Overlap<A, B> = keyof A & keyof B;
+
+export type CollisionDetected<Msg extends string, Fix extends string> = {
+  readonly '❌ COLLISION ERROR': Msg;
+  readonly '💡 FIX': Fix;
+  readonly __LOCK__: never;
+};
+
+export type ValidateResult<Result, Existing> =
+  Overlap<Result, Existing> extends never
+    ? Result
+    : CollisionDetected<
+        `⚠️ RETURN ERROR: Key '${Overlap<Result, Existing> & string}' already exists in Props or Units.`,
+        `💡FIX: Rename field '${Overlap<Result, Existing> & string}' in your Result.`
+      >;
+
+export type ValidateConfig<Props, Units> =
+  Overlap<Props, Units> extends never
+    ? unknown
+    : CollisionDetected<
+        `⚠️ CONFIG ERROR: Unit name '${Overlap<Props, Units> & string}' collides with a Prop name.`,
+        `💡FIX: Rename field '${Overlap<Props, Units> & string}' in your Props or Units.`
+      >;
+
+export interface ModelConfig<
+  Props extends Record<string, Definition>,
+  Units extends Record<string, Model<any, any, any>>,
+  Result,
+> {
+  props?: Props;
+  units?: Units;
+  impl: (
+    args: ImplArgs<Props, Units>,
+  ) => ValidateResult<
+    Result,
+    ResolveShape<Props> & { [K in keyof Units]: unknown }
+  >;
+}
+
+// ============================================================================
+// 3. Compiler (Harvard Architecture - AOT Analysis)
+// ============================================================================
+
+function analyzeModel<
+  Props extends Record<string, Definition>,
+  Units extends Record<string, Model<any, any, any>>,
+>(config: ModelConfig<Props, Units, any>): ModelDescriptor {
+  let offset = 0;
   const schema: Record<string, FieldDescriptor> = {};
   const facets: Record<string, FacetDescriptor> = {};
 
-  // 1. Analyze Inputs/Extras
-  const fields = { ...config.input, ...config.extra };
-  for (const [key, def] of Object.entries(fields)) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const fieldDef = def as any;
-    let kind: 'store' | 'event' | 'ref' | 'array' = 'store';
-    let initial = fieldDef;
+  // Process props
+  if (config.props) {
+    for (const key in config.props) {
+      const def = config.props[key];
+      const kind = (def as any).kind || (def as any).type;
+      let initial: unknown;
 
-    if (
-      fieldDef &&
-      typeof fieldDef === 'object' &&
-      'type' in fieldDef &&
-      ['store', 'event', 'array', 'ref'].includes(fieldDef.type)
-    ) {
-      kind = fieldDef.type;
-      if (kind === 'ref') {
-        initial = fieldDef;
+      if (kind === 'store') {
+        initial = (def as any).default;
+      } else if (kind === 'array') {
+        initial = (def as any).initial ?? [];
+      } else if (kind === 'event') {
+        initial = undefined; // Events have no initial value
+      } else if (kind === 'val') {
+        initial = (def as any).value;
+      } else if (kind === 'derived' || kind === 'ref') {
+        initial = def; // Keep the descriptor for injection
+      } else if (kind === 'effect') {
+        initial = def; // Keep the descriptor for injection
       } else {
-        initial = fieldDef.initial;
-      }
-    } else if (
-      fieldDef &&
-      typeof fieldDef === 'object' &&
-      fieldDef.$descriptor &&
-      fieldDef.$descriptor.type === 'model'
-    ) {
-      kind = 'ref';
-    }
-
-    schema[key] = {
-      kind,
-      offset: currentOffset++,
-      initial,
-    };
-  }
-
-  // 2. Analyze Facets
-  if (config.facets) {
-    for (const [key, facetDef] of Object.entries(config.facets)) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const fDef = facetDef as any;
-      let descriptor: ModelDescriptor;
-
-      if (fDef.$descriptor) {
-        descriptor = fDef.$descriptor;
-      } else if (fDef.shape) {
-        // Recursively analyze shape
-        descriptor = analyzeModel({ input: fDef.shape });
-      } else {
-        // Fallback for raw object shapes
-        descriptor = analyzeModel({ input: fDef });
+        initial = def;
       }
 
-      facets[key] = {
-        offset: currentOffset,
-        descriptor,
-      };
-      currentOffset += descriptor.totalSize;
+      schema[key] = { kind: kind as any, offset, initial };
+      offset += 1;
     }
   }
 
-  // 3. Analyze Variants
-  let variantsDescriptor: VariantDescriptor | undefined;
-  if (config.variant) {
-    const tagOffset = currentOffset++;
-    const cases: Record<
-      string,
-      { offset: Offset; descriptor: ModelDescriptor }
-    > = {};
+  const propsSize = offset;
 
-    // Analyze each variant case
-    for (const [caseName, caseShape] of Object.entries(config.variant.cases)) {
-      // Analyze the shape of the variant
-      // Case shape can be a raw object or a Model definition
-      let caseDesc: ModelDescriptor;
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const shape = caseShape as any;
-      if (shape.$descriptor) {
-        caseDesc = shape.$descriptor;
-      } else {
-        // Assume it's a raw input shape for now
-        caseDesc = analyzeModel({ input: shape });
-      }
-
-      cases[caseName] = {
-        offset: currentOffset,
-        descriptor: caseDesc,
-      };
-
-      // Concatenation Strategy: Advance offset by the size of this variant
-      currentOffset += caseDesc.totalSize;
+  // Process units (facets)
+  if (config.units) {
+    for (const key in config.units) {
+      const unit = config.units[key];
+      const unitDescriptor = unit.$descriptor || analyzeModel(unit._config);
+      facets[key] = { offset, descriptor: unitDescriptor };
+      offset += unitDescriptor.totalSize;
     }
-
-    variantsDescriptor = { tagOffset, cases };
   }
 
-  // 4. Generate Accessor Class
-  const AccessorClass = generateAccessorClass({
-    type: 'model',
-    totalSize: currentOffset,
-    schema,
-    facets,
-    variants: variantsDescriptor,
-  });
+  // Generate AccessorClass with pre-calculated offsets
+  const baseOffset = 0;
 
-  return {
-    type: 'model',
-    totalSize: currentOffset,
-    schema,
-    facets,
-    variants: variantsDescriptor,
-    AccessorClass,
-  };
-}
-
-function generateAccessorClass(desc: Omit<ModelDescriptor, 'AccessorClass'>) {
   class GeneratedModel {
-    memory: unknown[];
-    baseOffset: number;
-    _facets: Record<string, unknown> = {};
+    constructor(
+      public memory: unknown[],
+      public baseOffset: number,
+    ) {}
 
-    constructor(memory: unknown[], baseOffset = 0) {
-      this.memory = memory;
-      this.baseOffset = baseOffset;
+    static get [Symbol.species]() {
+      return GeneratedModel;
     }
   }
 
-  // Define Getters for Fields
-  for (const [key, field] of Object.entries(desc.schema)) {
+  // Add property getters using O(1) offsets
+  for (const key in schema) {
+    const field = schema[key];
+    if (
+      field.kind === 'val' ||
+      field.kind === 'derived' ||
+      field.kind === 'ref' ||
+      field.kind === 'effect'
+    ) {
+      // Static values are direct properties
+    } else {
+      Object.defineProperty(GeneratedModel.prototype, key, {
+        get() {
+          return this.memory[this.baseOffset + field.offset];
+        },
+        enumerable: true,
+      });
+    }
+  }
+
+  // Add facet accessors
+  for (const key in facets) {
+    const facet = facets[key];
+    const AccessorClass = facet.descriptor.AccessorClass;
     Object.defineProperty(GeneratedModel.prototype, key, {
       get() {
-        return this.memory[this.baseOffset + field.offset];
+        return new AccessorClass(this.memory, this.baseOffset + facet.offset);
       },
       enumerable: true,
     });
   }
 
-  // Define Getters for Facets
-  for (const [key, facet] of Object.entries(desc.facets)) {
-    Object.defineProperty(GeneratedModel.prototype, key, {
-      get() {
-        if (!this._facets[key]) {
-          this._facets[key] = new facet.descriptor.AccessorClass(
-            this.memory,
-            this.baseOffset + facet.offset,
-          );
-        }
-        return this._facets[key];
-      },
-      enumerable: false,
-    });
-  }
-
-  return GeneratedModel as unknown as new (
-    memory: unknown[],
-    baseOffset?: number,
-  ) => unknown;
+  return {
+    schema,
+    facets,
+    totalSize: offset,
+    AccessorClass: GeneratedModel as any,
+  };
 }
+
+// ============================================================================
+// 4. Model Factory (Compiler Entry Point)
+// ============================================================================
+
+export function model<
+  Props extends Record<string, Definition> = {},
+  Units extends Record<string, Model<any, any, any>> = {},
+  Result = {},
+>(
+  config: ModelConfig<Props, Units, Result> & ValidateConfig<Props, Units>,
+): Model<Props, Units, Result> {
+  const $descriptor = analyzeModel(config);
+
+  return {
+    _config: config,
+    $descriptor,
+  };
+}
+
+// ============================================================================
+// 5. Path Utilities (Deep Overrides)
+// ============================================================================
+
+export type IsUnit<T> = T extends
+  | import('effector').Store<any>
+  | import('effector').Event<any>
+  | import('effector').Effect<any, any, any>
+  ? true
+  : false;
+
+export type IsObject<T> =
+  T extends Record<string, any>
+    ? T extends Function
+      ? false
+      : IsUnit<T> extends true
+        ? false
+        : true
+    : false;
+
+export type Path<T> = {
+  [K in keyof T]: K extends string
+    ? IsObject<NonNull<T[K]>> extends true
+      ? K | `${K}.${Path<NonNull<T[K]>>}`
+      : K
+    : never;
+}[keyof T];
+
+export type PathValue<
+  T,
+  P extends Path<T>,
+> = P extends `${infer Key}.${infer Rest}`
+  ? Key extends keyof T
+    ? Rest extends Path<NonNull<T[Key]>>
+      ? PathValue<NonNull<T[Key]>, Rest>
+      : never
+    : never
+  : P extends keyof T
+    ? T[P]
+    : never;
+
+export type DeepPartial<T> = {
+  [P in keyof T]?: T[P] extends object ? DeepPartial<T[P]> : T[P];
+};
+
+export type PathOverrides<T> = { [P in Path<T>]?: PathValue<T, P> };
+
+export function override<T>(flat: PathOverrides<T>): DeepPartial<T> {
+  const result: any = {};
+  for (const path in flat) {
+    if (!Object.prototype.hasOwnProperty.call(flat, path)) continue;
+    const value = flat[path as keyof typeof flat];
+    const keys = path.split('.');
+    let current = result;
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      if (i === keys.length - 1) current[key] = value;
+      else {
+        if (!current[key]) current[key] = {};
+        current = current[key];
+      }
+    }
+  }
+  return result;
+}
+
+// ============================================================================
+// 6. DeepPartial Type (for overrides)
+// ============================================================================
+
+export type AnyModelInstance = ModelInstance<any, any, any>;
+
+export { Definition };
