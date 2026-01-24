@@ -121,18 +121,22 @@ type CheckCollision3<A, B, C> =
     ? Overlap<A, C> extends never
       ? Overlap<B, C> extends never
         ? unknown
-        : CollisionDetected<`CONFIG_ERROR: Feature name collides with a Mode Group name.`>
-      : CollisionDetected<`CONFIG_ERROR: Prop name collides with a Mode Group name.`>
-    : CollisionDetected<`CONFIG_ERROR: Prop name collides with a Feature name.`>;
+        : CollisionDetected<`⛔ CONFIG ERROR: Feature name '${Overlap<B, C> &
+            string}' collides with a Mode Group name.`>
+      : CollisionDetected<`⛔ CONFIG ERROR: Prop name '${Overlap<A, C> &
+          string}' collides with a Mode Group name.`>
+    : CollisionDetected<`⛔ CONFIG ERROR: Prop name '${Overlap<A, B> &
+        string}' collides with a Feature name.`>;
 
 type CollisionDetected<Msg extends string> = {
-  [K in Msg]: '❌ ERROR';
+  [K in Msg]: 'NAME COLLISION DETECTED';
 } & { __LOCK__: never };
 
 export type ValidateResult<Result, Scope> =
   Overlap<Result, Scope> extends never
     ? Result
-    : CollisionDetected<`RETURN_ERROR: Result key collides with Scope (Prop/Feature/Mode).`>;
+    : CollisionDetected<`⛔ RETURN ERROR: Result key '${Overlap<Result, Scope> &
+        string}' collides with Scope (Prop/Feature/Mode).`>;
 
 export type ValidateConfig<Props, Features, Modes> = CheckCollision3<
   Props,
