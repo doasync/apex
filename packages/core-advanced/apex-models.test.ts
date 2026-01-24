@@ -8,7 +8,15 @@ import {
   fork,
   allSettled,
 } from 'effector';
-import { model, define, create, override, redefine } from './apex-models';
+import {
+  model,
+  define,
+  create,
+  override,
+  redefine,
+  unsafeZombieAccess,
+  RAW_UNIT,
+} from './apex-models';
 
 describe('Apex Models Master Suite', () => {
   // =================================================================
@@ -122,7 +130,7 @@ describe('Apex Models Master Suite', () => {
       const $external = createStore(500);
       const M = model({ props: { $s: define.store(0) } });
       const inst = create(M, override<any, any>({ $s: $external }));
-      expect(inst.$s).toBe($external);
+      expect((inst.$s as any)[RAW_UNIT] || inst.$s).toBe($external);
     });
 
     it('should inject context into impl', () => {
@@ -185,10 +193,17 @@ describe('Apex Models Master Suite', () => {
       expect(scope.getState(inst.group.A.$count)).toBe(1);
 
       await allSettled(setMode, { scope, params: 'B' });
-      expect(scope.getState(inst.group.A.$count)).toBe(0); // Reset
+      unsafeZombieAccess(() => {
+        expect(scope.getState(inst.group.A.$count)).toBe(0); // Reset
+      });
 
-      await allSettled(inst.group.A.tick, { scope });
-      expect(scope.getState(inst.group.A.$count)).toBe(0); // Logic dead
+      unsafeZombieAccess(async () => {
+        await allSettled(inst.group.A.tick, { scope });
+      });
+
+      unsafeZombieAccess(() => {
+        expect(scope.getState(inst.group.A.$count)).toBe(0); // Logic dead
+      });
     });
   });
 
@@ -273,14 +288,152 @@ describe('Apex Models Master Suite', () => {
       sample({ clock: setFlying, target: inst.$flying });
 
       const setAlt = createEvent<number>();
-      sample({ clock: setAlt, target: inst.op.true.$alt });
+      unsafeZombieAccess(() => {
+        sample({ clock: setAlt, target: inst.op.true.$alt });
+      });
 
       await allSettled(setFlying, { scope, params: true });
       await allSettled(setAlt, { scope, params: 10000 });
       expect(loggerSpy).toHaveBeenCalledWith('Alt: 10000');
 
       await allSettled(setFlying, { scope, params: false });
-      expect(scope.getState(inst.op.true.$alt)).toBe(0);
+      unsafeZombieAccess(() => {
+        expect(scope.getState(inst.op.true.$alt)).toBe(0);
+      });
+    });
+  });
+
+  // =================================================================
+  // 10. ZOMBIE PROTECTION
+  // =================================================================
+  describe('10. Zombie Protection', () => {
+    it('should throw on imperative access to dead regions', async () => {
+      const M = model({
+        props: { $flying: define.store(true) },
+        modes: {
+          op: {
+            source: (s: any) => s.$flying,
+            cases: {
+              true: model({ props: { $alt: define.store(100) } } as any),
+              false: model({} as any),
+            },
+          },
+        },
+      } as any);
+
+      const inst: any = create(M);
+      const scope = fork();
+
+      // 1. Access active
+      expect(scope.getState(inst.op.true.$alt)).toBe(100);
+
+      // 2. Deactivate
+      await allSettled(inst.$flying, { scope, params: false });
+
+      // 3. Imperative access should throw
+      // Accessor check catches it first
+      expect(() => inst.op.true.$alt).toThrow('⛔ ZOMBIE ACCESS');
+
+      // If we retained a reference while it was active (or via unsafe access)
+      let retainedProxy: any;
+      unsafeZombieAccess(() => {
+        retainedProxy = inst.op.true.$alt;
+      });
+      expect(() => scope.getState(retainedProxy)).toThrow(
+        '⛔ ZOMBIE STATE DETECTED',
+      );
+    });
+
+    it('should prevent logic execution but allow graph propagation (with internal clearing)', async () => {
+      const internalSpy = vi.fn();
+      const externalSpy = vi.fn();
+
+      const M = model({
+        props: { $active: define.store(true) },
+        modes: {
+          m: {
+            source: (s: any) => s.$active,
+            cases: {
+              true: model({
+                props: { ev: define.event<void>() },
+                impl: (scope: any) => {
+                  sample({
+                    clock: scope.ev,
+                    target: createEffect(internalSpy),
+                  } as any);
+                },
+              } as any),
+              false: model({} as any),
+            },
+          },
+        },
+      } as any);
+
+      const inst: any = create(M);
+      const scope = fork();
+      const globalTrigger = createEvent();
+
+      // Static wiring to zombie-to-be
+      let zombieEvent: any;
+      unsafeZombieAccess(() => {
+        zombieEvent = inst.m.true.ev;
+        sample({ clock: globalTrigger, target: zombieEvent });
+      });
+
+      // Watcher outside (static)
+      zombieEvent.watch(externalSpy);
+
+      // 1. Trigger while active
+      await allSettled(globalTrigger, { scope });
+      expect(internalSpy).toHaveBeenCalledTimes(1);
+      expect(externalSpy).toHaveBeenCalledTimes(1);
+
+      // 2. Deactivate
+      await allSettled(inst.$active, { scope, params: false });
+
+      // 3. Trigger while zombie
+      // Propagation happens (no throw), but internal logic is dead.
+      await allSettled(globalTrigger, { scope });
+
+      // Internal spy NOT called again
+      expect(internalSpy).toHaveBeenCalledTimes(1);
+      // External spy IS called (because it is attached to the raw unit which still exists)
+      expect(externalSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('should handle "ghost" modes that have never been entered', async () => {
+      const M = model({
+        props: { $status: define.store('') }, // Matches no case
+        modes: {
+          m: {
+            source: (s: any) => s.$status,
+            cases: {
+              online: model({ props: { $val: define.store(1) } } as any),
+              offline: model({ props: { $val: define.store(0) } } as any),
+            },
+          },
+        },
+      } as any);
+
+      const inst: any = create(M);
+      const scope = fork();
+
+      // Accessing 'online' mode which is a ghost
+      expect(() => inst.m.online.$val).toThrow('⛔ ZOMBIE ACCESS');
+      expect(() => inst.m.offline.$val).toThrow('⛔ ZOMBIE ACCESS');
+
+      let ghostProxy: any;
+      unsafeZombieAccess(() => {
+        ghostProxy = inst.m.online.$val;
+      });
+      expect(() => scope.getState(ghostProxy)).toThrow(
+        '⛔ ZOMBIE STATE DETECTED',
+      );
+
+      // Now enter it
+      await allSettled(inst.$status, { scope, params: 'online' });
+      expect(scope.getState(inst.m.online.$val)).toBe(1); // Works now
+      expect(() => inst.m.offline.$val).toThrow('⛔ ZOMBIE ACCESS'); // Still ghost
     });
   });
 });

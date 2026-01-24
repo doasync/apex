@@ -244,6 +244,77 @@ export interface ModelDescriptor {
 }
 
 const INSTANCES = Symbol.for('effector-model.instances');
+const CONTROLLERS = Symbol.for('apex.controllers');
+export const RAW_UNIT = Symbol.for('apex.rawUnit');
+
+let CONSTRUCTION_DEPTH = 0;
+let ALLOW_ZOMBIE_ACCESS = false;
+
+export function unsafeZombieAccess<T>(fn: () => T): T {
+  console.warn(
+    '[Apex] ⚠️ Using unsafeZombieAccess: Interacting with deactivated units. Associated logic is inactive.',
+  );
+  const prev = ALLOW_ZOMBIE_ACCESS;
+  ALLOW_ZOMBIE_ACCESS = true;
+  try {
+    return fn();
+  } finally {
+    ALLOW_ZOMBIE_ACCESS = prev;
+  }
+}
+
+interface LifecycleCtrl {
+  isActive: boolean;
+  name: string;
+  activate: () => void;
+  deactivate: () => void;
+}
+
+function createLifecycleCtrl(name: string, initial: boolean): LifecycleCtrl {
+  return {
+    isActive: initial,
+    name,
+    activate() {
+      this.isActive = true;
+    },
+    deactivate() {
+      this.isActive = false;
+    },
+  };
+}
+
+function safeUnit<T extends object>(unit: T, ctrl: LifecycleCtrl): T {
+  return new Proxy(unit, {
+    get(target, prop, receiver) {
+      if (prop === RAW_UNIT) return target;
+      // Allow system properties to bypass zombie check (required for runtime graph maintenance)
+      if (
+        typeof prop === 'symbol' ||
+        prop === 'kind' ||
+        prop === 'graph' ||
+        prop === 'shortName' ||
+        prop === 'sid' ||
+        prop === 'defaultState'
+      ) {
+        return Reflect.get(target, prop, receiver);
+      }
+      if (CONSTRUCTION_DEPTH === 0 && !ALLOW_ZOMBIE_ACCESS && !ctrl.isActive) {
+        throw new Error(
+          `⛔ ZOMBIE STATE DETECTED: Attempted to access '${String(prop)}' on a unit from inactive region '${ctrl.name}'.`,
+        );
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+    apply(target, thisArg, args) {
+      if (!ALLOW_ZOMBIE_ACCESS && !ctrl.isActive) {
+        throw new Error(
+          `⛔ ZOMBIE LOGIC DETECTED: Attempted to call a unit from inactive region '${ctrl.name}'.`,
+        );
+      }
+      return Reflect.apply(target as Function, thisArg, args);
+    },
+  });
+}
 
 export function analyzeModel(
   config: ModelConfig<any, any, any, any, any>,
@@ -286,16 +357,36 @@ export function analyzeModel(
   }
 
   class GeneratedAccessor {
+    public ctrl: LifecycleCtrl;
     constructor(
       public memory: unknown[],
       public baseOffset: number,
-    ) {}
+    ) {
+      const controllers = (memory as any)[CONTROLLERS];
+      this.ctrl = controllers
+        ? controllers.get(baseOffset)
+        : {
+            isActive: true,
+            name: 'Legacy/Raw',
+            activate: () => {},
+            deactivate: () => {},
+          };
+    }
   }
 
   for (const k in props) {
     const f = props[k];
     Object.defineProperty(GeneratedAccessor.prototype, k, {
       get(this: GeneratedAccessor) {
+        if (
+          CONSTRUCTION_DEPTH === 0 &&
+          !ALLOW_ZOMBIE_ACCESS &&
+          !this.ctrl.isActive
+        ) {
+          throw new Error(
+            `⛔ ZOMBIE ACCESS: Attempted to read prop '${k}' from inactive region '${this.ctrl.name}'.`,
+          );
+        }
         const val = this.memory[this.baseOffset + f.offset];
         if (val === undefined && (f.kind === 'store' || f.kind === 'array')) {
           console.warn(
@@ -308,6 +399,15 @@ export function analyzeModel(
         f.kind === 'val'
           ? undefined
           : function (this: GeneratedAccessor, v: any) {
+              if (
+                CONSTRUCTION_DEPTH === 0 &&
+                !ALLOW_ZOMBIE_ACCESS &&
+                !this.ctrl.isActive
+              ) {
+                throw new Error(
+                  `⛔ ZOMBIE WRITE: Attempted to write prop '${k}' to inactive region '${this.ctrl.name}'.`,
+                );
+              }
               this.memory[this.baseOffset + f.offset] = v;
             },
       enumerable: true,
@@ -319,6 +419,15 @@ export function analyzeModel(
     const u = features[k];
     Object.defineProperty(GeneratedAccessor.prototype, k, {
       get(this: GeneratedAccessor) {
+        if (
+          CONSTRUCTION_DEPTH === 0 &&
+          !ALLOW_ZOMBIE_ACCESS &&
+          !this.ctrl.isActive
+        ) {
+          throw new Error(
+            `⛔ ZOMBIE ACCESS: Attempted to access feature '${k}' from inactive region '${this.ctrl.name}'.`,
+          );
+        }
         const mem = this.memory as any;
         const cache = mem[INSTANCES] || (mem[INSTANCES] = {});
         const abs = this.baseOffset + u.offset;
@@ -334,11 +443,29 @@ export function analyzeModel(
   for (const gn in modes) {
     Object.defineProperty(GeneratedAccessor.prototype, gn, {
       get(this: GeneratedAccessor) {
+        if (
+          CONSTRUCTION_DEPTH === 0 &&
+          !ALLOW_ZOMBIE_ACCESS &&
+          !this.ctrl.isActive
+        ) {
+          throw new Error(
+            `⛔ ZOMBIE ACCESS: Attempted to access mode group '${gn}' from inactive region '${this.ctrl.name}'.`,
+          );
+        }
         const gObj = {};
         for (const cn in modes[gn].cases) {
           const c = modes[gn].cases[cn];
           Object.defineProperty(gObj, cn, {
             get: () => {
+              if (
+                CONSTRUCTION_DEPTH === 0 &&
+                !ALLOW_ZOMBIE_ACCESS &&
+                !this.ctrl.isActive
+              ) {
+                throw new Error(
+                  `⛔ ZOMBIE ACCESS: Attempted to access mode case '${gn}.${cn}' from inactive region '${this.ctrl.name}'.`,
+                );
+              }
               const mem = this.memory as any;
               const cache = mem[INSTANCES] || (mem[INSTANCES] = {});
               const abs = this.baseOffset + c.offset;
@@ -470,7 +597,7 @@ function resetMemoryState(
     if (f.kind === 'store' || f.kind === 'array') {
       const store = memory[baseOffset + f.offset];
       if (is.store(store)) {
-        (store as any).reinit();
+        (store as any).setState(f.initial);
       }
     }
   }
@@ -496,8 +623,9 @@ function attachReset(
     const f = desc.props[k];
     if (f.kind === 'store' || f.kind === 'array') {
       const store = memory[baseOffset + f.offset];
-      if (is.store(store)) {
-        (store as StoreWritable<any>).reset(trigger);
+      const rawStore = (store as any)[RAW_UNIT] || store;
+      if (is.store(rawStore)) {
+        (rawStore as StoreWritable<any>).reset(trigger);
       }
     }
   }
@@ -545,11 +673,18 @@ export function create<M extends Model>(
   const desc = modelDef.$descriptor;
   const mem = new Array(desc.totalSize);
   (mem as any)[INSTANCES] = {};
+  (mem as any)[CONTROLLERS] = new Map<number, LifecycleCtrl>();
+  const rootCtrl = createLifecycleCtrl('root', true);
+  (mem as any)[CONTROLLERS].set(0, rootCtrl);
+
   const inst = new desc.AccessorClass(mem, 0);
 
   // --- Phase 1: Allocation & Hydration ---
-  const walkAlloc = (m: Model, offset: number, o: any) => {
+  const walkAlloc = (m: Model, offset: number, o: any, ctrl: LifecycleCtrl) => {
     const d = m.$descriptor;
+
+    // Register controller for this region start (crucial for Accessor lookup)
+    (mem as any)[CONTROLLERS].set(offset, ctrl);
 
     for (const k in d.props) {
       const f = d.props[k];
@@ -562,10 +697,22 @@ export function create<M extends Model>(
               ? val
               : createStore(val)
             : createStore(f.initial);
+        // Wrap stores in SafeUnit
+        if (is.store(initial)) {
+          initial = safeUnit(initial, ctrl);
+        }
       } else if (f.kind === 'event') {
         initial = val || createEvent();
+        // Wrap events in SafeUnit
+        if (is.event(initial)) {
+          initial = safeUnit(initial, ctrl);
+        }
       } else if (f.kind === 'effect') {
         initial = val || createEffect();
+        // Wrap effects in SafeUnit
+        if (is.effect(initial)) {
+          initial = safeUnit(initial, ctrl);
+        }
       } else {
         initial = val !== undefined ? val : f.initial;
       }
@@ -574,17 +721,27 @@ export function create<M extends Model>(
 
     if (m._config.features) {
       for (const k in d.features) {
-        walkAlloc(m._config.features[k], offset + d.features[k].offset, o?.[k]);
+        walkAlloc(
+          m._config.features[k],
+          offset + d.features[k].offset,
+          o?.[k],
+          ctrl, // Features share parent lifecycle
+        );
       }
     }
 
     if (m._config.modes) {
       for (const gn in d.modes) {
         for (const cn in d.modes[gn].cases) {
+          // Modes have their own lifecycle
+          const caseOffset = offset + d.modes[gn].cases[cn].offset;
+          const caseCtrl = createLifecycleCtrl(`${gn}.${cn}`, false); // Initially inactive
+
           walkAlloc(
             m._config.modes[gn].cases[cn],
-            offset + d.modes[gn].cases[cn].offset,
+            caseOffset,
             o?.[gn]?.[cn],
+            caseCtrl,
           );
         }
       }
@@ -659,9 +816,17 @@ export function create<M extends Model>(
             if (currentCaseName === nextCase) return;
 
             if (currentRegion) {
-              if (currentCaseName && caseResetEvents[currentCaseName]) {
-                caseResetEvents[currentCaseName]();
+              if (currentCaseName) {
+                if (caseResetEvents[currentCaseName]) {
+                  caseResetEvents[currentCaseName]();
+                }
+                // DEACTIVATE OLD REGION
+                const oldDesc = d.modes[gn].cases[currentCaseName];
+                const oldOffset = offset + oldDesc.offset;
+                const oldCtrl = (mem as any)[CONTROLLERS].get(oldOffset);
+                if (oldCtrl) oldCtrl.deactivate();
               }
+
               clearNode(currentRegion);
               currentRegion = null;
             }
@@ -673,6 +838,10 @@ export function create<M extends Model>(
               const nextDesc = d.modes[gn].cases[nextCase];
               const caseInstance = instance[gn][nextCase];
               const caseOffset = offset + nextDesc.offset;
+
+              // ACTIVATE NEW REGION
+              const newCtrl = (mem as any)[CONTROLLERS].get(caseOffset);
+              if (newCtrl) newCtrl.activate();
 
               if (caseResetEvents[nextCase]) caseResetEvents[nextCase]();
 
@@ -697,8 +866,13 @@ export function create<M extends Model>(
     }
   };
 
-  walkAlloc(modelDef, 0, props);
-  walkLogic(modelDef, inst, 0, true, context);
+  try {
+    CONSTRUCTION_DEPTH++;
+    walkAlloc(modelDef, 0, props, rootCtrl);
+    walkLogic(modelDef, inst, 0, true, context);
+  } finally {
+    CONSTRUCTION_DEPTH--;
+  }
 
   return inst as any;
 }
@@ -1028,6 +1202,7 @@ const BoeingPilot = model({
   modes: {
     operation: {
       source: (scope) => scope.$isFlying,
+      match: (isFlying) => (isFlying ? 'flight' : 'ground'),
       cases: { flight: FlightMode, ground: GroundMode },
     },
   },
