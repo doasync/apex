@@ -584,27 +584,27 @@ export function create<M extends Model>(
         const groupDef = m._config.modes[gn];
         const $source = groupDef.source(instance);
 
-        let currentRegion: Node | null = null;
-        let currentCase: string | null = null;
-
         if (is.store($source)) {
-          ($source as Store<any>).subscribe((val) => {
-            let nextCase: string | null = null;
-            if (groupDef.match) {
-              nextCase = groupDef.match(val);
-            } else {
-              if (typeof val === 'string' && val in groupDef.cases)
-                nextCase = val;
-            }
+          let currentRegion: Node | null = null;
+          let currentCaseName: string | null = null;
+          const modeCases = groupDef.cases;
 
-            if (currentCase === nextCase) return;
+          const getCaseName = (val: any) => {
+            if (groupDef.match) return groupDef.match(val);
+            if (typeof val === 'string' && val in groupDef.cases) return val;
+            return null;
+          };
+
+          const doSwitch = (val: any) => {
+            const nextCase = getCaseName(val);
+            if (currentCaseName === nextCase) return;
 
             if (currentRegion) {
               clearNode(currentRegion);
               currentRegion = null;
 
-              if (currentCase && d.modes[gn].cases[currentCase]) {
-                const prevDesc = d.modes[gn].cases[currentCase];
+              if (currentCaseName && d.modes[gn].cases[currentCaseName]) {
+                const prevDesc = d.modes[gn].cases[currentCaseName];
                 resetMemoryState(
                   prevDesc.descriptor,
                   mem,
@@ -613,32 +613,32 @@ export function create<M extends Model>(
               }
             }
 
-            currentCase = nextCase;
+            currentCaseName = nextCase;
 
-            if (nextCase && groupDef.cases[nextCase]) {
-              const nextModel = groupDef.cases[nextCase];
+            if (nextCase && modeCases[nextCase]) {
+              const nextModel = modeCases[nextCase];
               const nextDesc = d.modes[gn].cases[nextCase];
               const caseInstance = instance[gn][nextCase];
+              const caseOffset = offset + nextDesc.offset;
 
-              resetMemoryState(
-                nextDesc.descriptor,
-                mem,
-                offset + nextDesc.offset,
-              );
+              resetMemoryState(nextDesc.descriptor, mem, caseOffset);
 
-              const region = createNode();
-              currentRegion = region;
-              withRegion(region, () => {
-                walkLogic(
-                  nextModel,
-                  caseInstance,
-                  offset + nextDesc.offset,
-                  false,
-                  ctx,
-                );
+              currentRegion = createNode();
+              withRegion(currentRegion, () => {
+                walkLogic(nextModel, caseInstance, caseOffset, false, ctx);
               });
             }
+          };
+
+          const switchFx = createEffect(doSwitch);
+
+          sample({
+            source: $source,
+            target: switchFx,
           });
+
+          // Sync initial state
+          doSwitch(($source as any).getState());
         }
       }
     }
