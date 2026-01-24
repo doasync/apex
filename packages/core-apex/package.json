@@ -1,0 +1,8 @@
+{
+  "name": "@effector/model-apex",
+  "version": "0.0.1",
+  "type": "module",
+  "peerDependencies": {
+    "effector": "^23.3.0"
+  }
+}

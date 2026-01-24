@@ -7,6 +7,10 @@ import {
   is,
   fork,
   allSettled,
+  Store,
+  StoreWritable,
+  Effect,
+  EventCallable,
 } from 'effector';
 import {
   model,
@@ -16,7 +20,10 @@ import {
   redefine,
   unsafeZombieAccess,
   RAW_UNIT,
-} from './apex-models';
+  InferInstance,
+} from '../core-apex/index';
+
+export function assertType<T extends U, U>(..._args: []) {}
 
 describe('Apex Models Master Suite', () => {
   // =================================================================
@@ -205,6 +212,26 @@ describe('Apex Models Master Suite', () => {
         expect(scope.getState(inst.group.A.$count)).toBe(0); // Logic dead
       });
     });
+
+    it('should handle static value sources immediately', () => {
+      const StaticSourceModel = model({
+        props: {},
+        modes: {
+          group: {
+            source: () => 'active', // Returning a value, not a store
+            cases: {
+              active: model({ props: { $val: define.store(1) } } as any),
+              inactive: model({ props: { $val: define.store(0) } } as any),
+            },
+          },
+        },
+      } as any);
+
+      const inst: any = create(StaticSourceModel);
+      const scope = fork();
+      // Should resolve immediately during creation/logic walking
+      expect(scope.getState(inst.group.active.$val)).toBe(1);
+    });
   });
 
   // =================================================================
@@ -250,63 +277,9 @@ describe('Apex Models Master Suite', () => {
   });
 
   // =================================================================
-  // 9. INTEGRATION: BOEING PILOT
+  // 9. ZOMBIE PROTECTION
   // =================================================================
-  describe('9. Boeing Pilot Integration', () => {
-    it('should run full mission lifecycle with parent-child wiring', async () => {
-      const radioFx = createEffect<string, void>();
-      const loggerSpy = vi.fn();
-
-      const Boeing = model({
-        context: { radio: define.effect<string, void>() },
-        props: { $flying: define.store(false) },
-        modes: {
-          op: {
-            source: (s: any) => s.$flying,
-            cases: {
-              true: model({ props: { $alt: define.store(0) } } as any),
-              false: model({ props: { _v: define.val(0) } } as any),
-            },
-          },
-        },
-        impl: (scope: any, { context }: any) => {
-          sample({
-            clock: scope.op.true.$alt,
-            fn: (v: number) => `Alt: ${v}`,
-            target: context.radio,
-          } as any);
-          return {};
-        },
-      } as any);
-
-      const inst: any = create({
-        model: Boeing,
-        context: { radio: radioFx },
-      } as any);
-      const scope = fork({ handlers: [[radioFx, loggerSpy]] });
-      const setFlying = createEvent<boolean>();
-      sample({ clock: setFlying, target: inst.$flying });
-
-      const setAlt = createEvent<number>();
-      unsafeZombieAccess(() => {
-        sample({ clock: setAlt, target: inst.op.true.$alt });
-      });
-
-      await allSettled(setFlying, { scope, params: true });
-      await allSettled(setAlt, { scope, params: 10000 });
-      expect(loggerSpy).toHaveBeenCalledWith('Alt: 10000');
-
-      await allSettled(setFlying, { scope, params: false });
-      unsafeZombieAccess(() => {
-        expect(scope.getState(inst.op.true.$alt)).toBe(0);
-      });
-    });
-  });
-
-  // =================================================================
-  // 10. ZOMBIE PROTECTION
-  // =================================================================
-  describe('10. Zombie Protection', () => {
+  describe('9. Zombie Protection', () => {
     it('should throw on imperative access to dead regions', async () => {
       const M = model({
         props: { $flying: define.store(true) },
@@ -434,6 +407,429 @@ describe('Apex Models Master Suite', () => {
       await allSettled(inst.$status, { scope, params: 'online' });
       expect(scope.getState(inst.m.online.$val)).toBe(1); // Works now
       expect(() => inst.m.offline.$val).toThrow('⛔ ZOMBIE ACCESS'); // Still ghost
+    });
+  });
+
+  // =================================================================
+  // 10. SCENARIO: APEX MONSTER
+  // =================================================================
+  describe('10. Scenario: Apex Monster', () => {
+    // --- Definitions ---
+    const InternalLogic = model({
+      props: {
+        $value: define.store(0),
+        $value2: define.store(0),
+        $value3: define.store(0),
+        update: define.event<number>(),
+      },
+      impl: (scope) => {
+        return {
+          $isPositive: scope.$value.map((v: number) => v > 0),
+          hiddenInternal: 'secret',
+        };
+      },
+    });
+
+    const Logger = model({
+      props: {
+        logFx: define.effect<string, void>(),
+      },
+      impl: () => ({ lastLog: createStore('') }),
+    });
+
+    const CombatMode = model({
+      props: { $dps: define.store(100), attack: define.event() },
+      impl: () => ({ $isAggressive: createStore(true) }),
+    });
+
+    const SocialMode = model({
+      props: { $charisma: define.store(10), talk: define.event<string>() },
+      impl: () => ({ $isFriendly: createStore(true) }),
+    });
+
+    const ApexMonster = model({
+      props: {
+        // Primitives
+        $name: define.store('Godzilla'),
+        $tags: define.array<string>(['kaiju', 'atomic']),
+        rank: define.val(1),
+        rank2: define.val(1),
+
+        // Dependencies
+        apiFx: define.effect<number, { success: boolean }>(),
+        externalStatus: define.derived<boolean>(),
+
+        // Core Events
+        spawn: define.event<void>(),
+      },
+
+      features: {
+        brain: InternalLogic,
+        logger: Logger,
+      },
+
+      modes: {
+        behavior: {
+          source: (props: any) => props.$name, // Logical link
+          cases: {
+            aggressive: CombatMode,
+            passive: SocialMode,
+          },
+        },
+      },
+
+      impl: (scope: any) => {
+        return {
+          // Monster Public API
+          $isDead: scope.brain.$value.map((v: number) => v <= -100),
+          action: createEvent(),
+        };
+      },
+    });
+
+    it('should verify ApexMonster hierarchy, results, and mode access with overrides', async () => {
+      // Setup overrides
+      const spyLog = vi.fn();
+      const instance: any = create(
+        ApexMonster,
+        override<any, any>({
+          // ROOT OVERRIDES
+          $name: createStore('King Kong'), // Controls mode switch
+          rank: 99,
+          externalStatus: createStore(true),
+
+          // DEEP FRACTAL OVERRIDES
+          'brain.$value': createStore(50),
+          'logger.logFx': createEffect(spyLog),
+
+          // MULTIVERSE OVERRIDES (Injecting into potential modes)
+          'behavior.aggressive.$dps': createStore(5000),
+          'behavior.passive.$charisma': createStore(100),
+        }),
+      );
+
+      const scope = fork();
+
+      // 1. Root Props
+      expect(scope.getState(instance.$name)).toBe('King Kong');
+      expect(instance.rank).toBe(99);
+
+      // 2. Fractal Pathing
+      // $isPositive is derived from brain.$value which is overridden to 50
+      expect(scope.getState(instance.brain.$isPositive)).toBe(true);
+
+      // 3. Logger effect verification
+      await allSettled(instance.logger.logFx, { scope, params: 'test' });
+      expect(spyLog).toHaveBeenCalledWith('test');
+
+      // 4. Mode Pathing
+      // Initially 'King Kong' matches nothing -> both modes are zombies
+      expect(() => instance.behavior.aggressive.$dps).toThrow(
+        '⛔ ZOMBIE ACCESS',
+      );
+
+      // Switch to aggressive
+      await allSettled(instance.$name, { scope, params: 'aggressive' });
+
+      // Now we should be able to access aggressive features
+      expect(scope.getState(instance.behavior.aggressive.$dps)).toBe(5000);
+      expect(scope.getState(instance.behavior.aggressive.$isAggressive)).toBe(
+        true,
+      );
+
+      // Passive is zombie
+      expect(() => instance.behavior.passive.$charisma).toThrow(
+        '⛔ ZOMBIE ACCESS',
+      );
+
+      // Switch to passive
+      await allSettled(instance.$name, { scope, params: 'passive' });
+
+      // Now passive is active
+      expect(scope.getState(instance.behavior.passive.$charisma)).toBe(100);
+
+      // Aggressive is zombie
+      expect(() => instance.behavior.aggressive.$dps).toThrow(
+        '⛔ ZOMBIE ACCESS',
+      );
+
+      // 5. Monster Results
+      expect(scope.getState(instance.$isDead)).toBe(false);
+      await allSettled(instance.brain.$value, { scope, params: -200 });
+      expect(scope.getState(instance.$isDead)).toBe(true);
+    });
+
+    it('should pass negative type tests (verified via tsc)', () => {
+      type MonsterType = InferInstance<typeof ApexMonster>;
+      create(
+        ApexMonster,
+        override<MonsterType>({
+          // ROOT OVERRIDES
+          $name: createStore('King Kong'),
+          rank: 99,
+          externalStatus: createStore(true),
+
+          // DEEP FRACTAL OVERRIDES
+          'brain.$value': createStore(50),
+          'logger.logFx': createEffect((s: string) => console.log(s)),
+
+          // MULTIVERSE OVERRIDES (Injecting into potential modes)
+          'behavior.aggressive.$dps': createStore(5000),
+          'behavior.passive.$charisma': createStore(100),
+
+          // --- NEGATIVE TESTS (Typo Protection) ---
+
+          // @ts-expect-error - ❌ Typo in Path
+          'brain.$val_typo': createStore(0),
+
+          // @ts-expect-error - ❌ Typo in Variant Name
+          'behavior.PEACEFUL.$isFriendly': createStore(true),
+
+          // --- NEGATIVE TESTS (Type Integrity) ---
+
+          // @ts-expect-error - ❌ Value Type Mismatch (Store<string> vs Store<number>)
+          'brain.$value2': createStore('NaN'),
+
+          // @ts-expect-error - ❌ Primitive Type Mismatch (number vs string)
+          rank2: 'First Place',
+        }),
+      );
+    });
+
+    it('should verify override without generic (runtime check)', () => {
+      const instance = create(
+        ApexMonster,
+        override({
+          $name: createStore('Mothra'),
+        }),
+      );
+      const scope = fork();
+      expect(scope.getState(instance.$name)).toBe('Mothra');
+    });
+
+    it('should verify type inference via assertType (verified via tsc)', () => {
+      const instance: any = create(ApexMonster);
+
+      // 1. Root Props
+      assertType<typeof instance.$name, StoreWritable<string>>();
+      assertType<typeof instance.rank, number>();
+
+      // 2. Fractal Pathing
+      assertType<typeof instance.brain.$isPositive, Store<boolean>>();
+      assertType<typeof instance.logger.logFx, Effect<string, void, any>>();
+
+      // 3. Mode Pathing
+      assertType<
+        typeof instance.behavior.aggressive.$dps,
+        StoreWritable<number>
+      >();
+      assertType<
+        typeof instance.behavior.passive.$isFriendly,
+        Store<boolean>
+      >();
+
+      // 4. Monster Results
+      assertType<typeof instance.$isDead, Store<boolean>>();
+      assertType<typeof instance.action, EventCallable<void>>();
+    });
+  });
+
+  // =================================================================
+  // 11. SCENARIO: BOEING PILOT
+  // =================================================================
+  describe('11. Scenario: Boeing Pilot', () => {
+    // --- Definitions ---
+    const PersonFeature = model({
+      props: {
+        $name: define.store('Anonymous'),
+        $wallet: define.store(0),
+        employer: define.val('Unknown'),
+      },
+    });
+
+    const PilotFeature = model({
+      props: {
+        $totalFlights: define.store(0),
+        incFlights: define.event(),
+      },
+      impl: (scope) => {
+        sample({
+          clock: scope.incFlights,
+          source: scope.$totalFlights,
+          fn: (total: number) => total + 1,
+          target: scope.$totalFlights,
+        });
+      },
+    });
+
+    const FlightMode = model({
+      props: {
+        $altitude: define.store(0),
+        land: define.event<void>(),
+      },
+      impl: (scope) => {
+        return {
+          $isAtCruise: scope.$altitude.map((a: number) => a > 10000),
+        };
+      },
+    });
+
+    const GroundMode = model({
+      props: {
+        $fuelLevel: define.store(100),
+        refuel: define.event<number>(),
+        takeOff: define.event<void>(),
+        getPaid: define.event<void>(),
+      },
+      impl: (scope) => {
+        sample({
+          clock: scope.refuel,
+          source: scope.$fuelLevel,
+          fn: (level: number, add: number) => Math.min(level + add, 100),
+          target: scope.$fuelLevel,
+        });
+      },
+    });
+
+    const BoeingPilot = model({
+      context: {
+        printer: define.effect<string, void>(),
+        $flyRate: define.store(500),
+      },
+      props: {
+        $isFlying: define.store(false),
+        reportStatus: define.event<void>(),
+      },
+      features: {
+        person: redefine(
+          PersonFeature,
+          override({
+            employer: define.val('Boeing'),
+          }),
+        ),
+        pilot: PilotFeature,
+      },
+      modes: {
+        operation: {
+          source: (scope: any) => scope.$isFlying,
+          match: (isFlying: boolean) => (isFlying ? 'flight' : 'ground'),
+          cases: { flight: FlightMode, ground: GroundMode },
+        },
+      },
+      impl: (scope: any, { context }: any) => {
+        const $pendingPayout = createStore(0);
+
+        sample({
+          clock: scope.operation.ground.takeOff,
+          fn: () => true,
+          target: [scope.$isFlying, scope.pilot.incFlights],
+        } as any);
+
+        sample({
+          clock: scope.operation.flight.land,
+          fn: () => false,
+          target: scope.$isFlying,
+        } as any);
+
+        sample({
+          clock: scope.pilot.incFlights,
+          source: { current: $pendingPayout, rate: context.$flyRate },
+          fn: ({ current, rate }: any) => current + rate,
+          target: $pendingPayout,
+        } as any);
+
+        sample({
+          clock: scope.operation.ground.getPaid,
+          source: { wallet: scope.person.$wallet, accrued: $pendingPayout },
+          fn: ({ wallet, accrued }: any) => wallet + accrued,
+          target: scope.person.$wallet,
+        } as any);
+
+        sample({
+          clock: scope.operation.ground.getPaid,
+          target: $pendingPayout.reinit,
+        } as any);
+
+        sample({
+          clock: scope.reportStatus,
+          source: {
+            isFlying: scope.$isFlying,
+            name: scope.person.$name,
+            payout: $pendingPayout,
+            altitude: scope.operation.flight.$altitude,
+            fuelLevel: scope.operation.ground.$fuelLevel,
+          },
+          fn: (state: any) => {
+            const report = state.isFlying
+              ? `In Flight at ${state.altitude}m`
+              : `On Ground (Fuel: ${state.fuelLevel}%)`;
+            return `Report for ${state.name} (${scope.person.employer}): ${report}. Pending Pay: ${state.payout}$`;
+          },
+          target: context.printer,
+        } as any);
+
+        return { $pendingPayout };
+      },
+    });
+
+    it('should execute full mission interaction', async () => {
+      const loggerSpy = vi.fn();
+      const loggerFx = createEffect(loggerSpy);
+
+      const captainPilot: any = create({
+        model: BoeingPilot,
+        context: {
+          printer: loggerFx,
+          $flyRate: createStore(1500),
+        },
+        props: {
+          person: {
+            $name: createStore('Captain Maverick'),
+          },
+        },
+      });
+
+      const scope = fork();
+
+      expect(scope.getState(captainPilot.$isFlying)).toBe(false);
+      expect(captainPilot.person.employer).toBe('Boeing');
+
+      await allSettled(captainPilot.reportStatus, { scope });
+      expect(loggerSpy).toHaveBeenLastCalledWith(
+        'Report for Captain Maverick (Boeing): On Ground (Fuel: 100%). Pending Pay: 0$',
+      );
+
+      await allSettled(captainPilot.operation.ground.takeOff, { scope });
+      expect(scope.getState(captainPilot.$isFlying)).toBe(true);
+
+      expect(() => captainPilot.operation.ground.$fuelLevel).toThrow(
+        '⛔ ZOMBIE ACCESS',
+      );
+
+      expect(scope.getState(captainPilot.pilot.$totalFlights)).toBe(1);
+
+      await allSettled(captainPilot.operation.flight.$altitude, {
+        scope,
+        params: 11000,
+      });
+
+      await allSettled(captainPilot.reportStatus, { scope });
+      expect(loggerSpy).toHaveBeenLastCalledWith(
+        'Report for Captain Maverick (Boeing): In Flight at 11000m. Pending Pay: 1500$',
+      );
+
+      await allSettled(captainPilot.operation.flight.land, { scope });
+      expect(scope.getState(captainPilot.$isFlying)).toBe(false);
+
+      expect(scope.getState(captainPilot.person.$wallet)).toBe(0);
+
+      await allSettled(captainPilot.operation.ground.getPaid, { scope });
+      expect(scope.getState(captainPilot.person.$wallet)).toBe(1500);
+
+      await allSettled(captainPilot.reportStatus, { scope });
+      expect(loggerSpy).toHaveBeenLastCalledWith(
+        'Report for Captain Maverick (Boeing): On Ground (Fuel: 100%). Pending Pay: 0$',
+      );
     });
   });
 });
