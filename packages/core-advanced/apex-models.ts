@@ -388,7 +388,11 @@ export type PathValue<
     ? PathValue<NonNull<T[Key]>, Rest>
     : never
   : P extends keyof T
-    ? T[P]
+    ? T[P] extends StoreWritable<infer V>
+      ? V | StoreWritable<V>
+      : T[P] extends Store<infer V>
+        ? V | Store<V>
+        : T[P]
     : never;
 
 export type PathOverrides<T> = {
@@ -396,7 +400,13 @@ export type PathOverrides<T> = {
 };
 
 export type DeepPartial<T> = {
-  [P in keyof T]?: T[P] extends object ? DeepPartial<T[P]> : T[P];
+  [P in keyof T]?: T[P] extends StoreWritable<infer V>
+    ? V | StoreWritable<V>
+    : T[P] extends Store<infer V>
+      ? V | Store<V>
+      : T[P] extends object
+        ? DeepPartial<T[P]>
+        : T[P];
 };
 
 export function override<T, const O extends Record<string, any>>(
@@ -807,8 +817,8 @@ const instance = create(
     // @ts-expect-error - ❌ Typo in Path
     'brain.$val_typo': createStore(0),
 
-    // /@ts-expect-error - ❌ Typo in Variant Name
-    'behavior.passive.$isFriendly': createStore(true),
+    // @ts-expect-error - ❌ Typo in Variant Name
+    'behavior.PEACEFUL.$isFriendly': createStore(true),
 
     // --- NEGATIVE TESTS (Type Integrity) ---
 

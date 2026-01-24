@@ -142,6 +142,7 @@ describe('Apex Models Architecture', () => {
       expect(instance.group.A.$count.getState()).toBe(1);
 
       // Switch to B
+      // @ts-expect-error
       instance.$mode.setState('B');
 
       // A's logic should be dead (Zombie check)
@@ -160,9 +161,11 @@ describe('Apex Models Architecture', () => {
       expect(instance.group.A.$count.getState()).toBe(2);
 
       // 2. Leave A
+      // @ts-expect-error
       instance.$mode.setState('B');
 
       // 3. Re-enter A
+      // @ts-expect-error
       instance.$mode.setState('A');
 
       // 4. State should be reset to default (0)
@@ -184,6 +187,7 @@ describe('Apex Models Architecture', () => {
         modes: {
           lifecycle: {
             source: (s) => s.$status,
+            // @ts-expect-error
             cases: { on: SideEffectMode, off: model({}) },
           },
         },
@@ -196,6 +200,7 @@ describe('Apex Models Architecture', () => {
       expect(spy).toHaveBeenCalledTimes(1);
 
       // Deactivate
+      // @ts-expect-error
       instance.$status.setState('off');
 
       // Trigger again (should be dead)
