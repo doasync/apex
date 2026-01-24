@@ -213,7 +213,7 @@ export function redefine<M extends Model>(
   }
 
   // 3. Re-analyze to generate correct descriptor for the new definition
-  return model(newConfig) as M;
+  return model(newConfig as any) as M;
 }
 
 export interface ModelDescriptor {
