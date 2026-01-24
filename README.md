@@ -1,6 +1,6 @@
 # 🏛️ Effector Model: Harvard Architecture Implementation
 
-A high-performance state management core built on [Effector](https://effector.dev). This implementation applies **Harvard Architecture** principles to reactive business logic, strictly separating **Instructions** (model definition) from **Data** (memory instances).
+A high-performance state management core for models built on [Effector](https://effector.dev). This implementation applies **Harvard Architecture** principles to reactive business logic, strictly separating **Instructions** (model definition) from **Data** (memory instances).
 
 ---
 
@@ -15,39 +15,48 @@ A high-performance state management core built on [Effector](https://effector.de
     - All stores, events, and effects—even those deeply nested—are stored in this array.
     - Field access is **O(1)** via direct array index lookups.
 
-3.  **Lifecycle Modes:**
-    - Memory for all possible modes is allocated statically upfront (concatenation strategy).
-    - Logic links (`sample`, `watch`, etc.) are mounted dynamically on entry using `createNode` / `withRegion`.
-    - Logic is completely unmounted (`clearNode`) and state is reset to `default` upon exit.
+3.  **Lifecycle Modes (RAII):**
+    - Logic acts as a resource. It is "acquired" (mounted) when a mode is entered and "released" (unmounted) when left.
+    - **Automatic Reset:** When re-entering a mode, its state is guaranteed to be reset to defaults. No "stale state" issues.
+    - **Dead Logic Elimination:** Logic for inactive modes physically does not exist in the runtime graph (`clearNode` is called). We can even throw an error on dead unit access.
 
-4.  **Type Safety & DX:**
-    - Full TypeScript inference for complex nested structures.
-    - **Compile-time** collision detection (e.g., preventing a feature from sharing a name with a prop).
-    - The `override` utility provides path-based dependency injection with full string autocomplete (e.g., `'features.engine.$rpm'`).
+4.  **Strict Type Safety:**
+    - Full TypeScript inference for complex fractal structures.
+    - **Contextual Autocomplete:** `override({ 'person.$name': ... })` provides Intellisense for string paths.
+    - **Compile-time collision detection:** Prevents naming conflicts between Props, Features, and Modes.
 
 ---
 
 ### 📚 Terminology (The "Device" Metaphor)
 
-Models are treated as complex devices or mechanisms:
+Models are treated as complex, composable devices:
 
-- **`props` (I/O):** Basic primitives (stores, events) that define the model's external interface.
-- **`features` (Components):** Nested models (Static Composition). Physically, their memory is "squashed" into the parent's flat array.
-- **`modes` (Operational States):** Mutually exclusive logic contexts (e.g., `Idle` vs. `Combat`). Logic lives only while the mode is active.
-- **`impl` (The Wiring):** The function that binds everything together. It receives a flattened `scope` containing all available units.
+- **`context` (Dependency Injection):**  
+   External dependencies that _must_ be provided during creation (e.g., API clients, global configuration, history objects). Solves "prop drilling".
+- **`props` (Local Memory):**  
+   Basic primitives (`define.store`, `define.event`) that belong to this specific model.
+- **`features` (Fractal Composition):**  
+   Nested models embedded within the parent. Physically, their memory is "squashed" into the parent's flat array, but logical access is hierarchical.
+- **`modes` (Operational States):**  
+   Mutually exclusive operational contexts (e.g., `Flight` vs. `Ground`).
+- **`impl` (The Circuit Board):**  
+   The wiring function. It receives a **Flattened Scope** (Props + Features + Modes) and an **Environment** (Context).
 
 ---
 
 ### 💻 Usage Example
 
-```
-// EXTERNAL DEPENDENCIES (Context)
+```typescript
+import { createStore, createEffect, sample } from 'effector';
+import { model, define, create, redefine, override } from '@effector/model';
+
+// EXTERNAL DEPENDENCIES (Simulated Context)
 const loggerFx = createEffect(async (msg: string) => {
   console.log(`[Cockpit Radio]: ${msg}`);
 });
 
 // ============================================================================
-// 1. STATIC FEATURES
+// 1. STATIC FEATURES (Reusable Components)
 // ============================================================================
 
 const PersonFeature = model({
@@ -74,7 +83,7 @@ const PilotFeature = model({
 });
 
 // ============================================================================
-// 2. DYNAMIC MODES
+// 2. DYNAMIC MODES (State Machines)
 // ============================================================================
 
 const FlightMode = model({
@@ -84,6 +93,7 @@ const FlightMode = model({
   },
   impl: (scope) => {
     return {
+      // Export computed state
       $isAtCruise: scope.$altitude.map((a) => a > 10000),
     };
   },
@@ -107,29 +117,39 @@ const GroundMode = model({
 });
 
 // ============================================================================
-// 3. MAIN MODEL
+// 3. MAIN MODEL (The Boeing 747)
 // ============================================================================
 
 const BoeingPilot = model({
+  // Dependencies required by this model
   context: {
     radioFx: define.effect<string, void>(),
     $flyRate: define.store(500),
   },
 
+  // Local State
   props: {
     $isFlying: define.store(false),
     reportStatus: define.event<void>(),
   },
 
+  // Composition
   features: {
-    // Redefine default employer for this composition
-    person: redefine(PersonFeature, { employer: 'Boeing' }),
+    // Modify definition defaults via redefine()
+    person: redefine(
+      PersonFeature,
+      override({
+        employer: define.val('Boeing'),
+      }),
+    ),
     pilot: PilotFeature,
   },
 
+  // Topology Switching
   modes: {
     operation: {
       source: (scope) => scope.$isFlying,
+      // Automatic switching based on source store value
       match: (isFlying) => (isFlying ? 'flight' : 'ground'),
       cases: {
         flight: FlightMode,
@@ -138,26 +158,28 @@ const BoeingPilot = model({
     },
   },
 
+  // Logic Wiring (Scope + Context)
   impl: (scope, { context }) => {
+    // Internal variable (not exposed on API)
     const $pendingPayout = createStore(0);
 
-    // --- Mode Switching Logic ---
+    // --- Mode Switching Triggers ---
 
-    // Takeoff (from GroundMode)
+    // Takeoff (only works in Ground Mode)
     sample({
       clock: scope.operation.ground.takeOff,
       fn: () => true,
       target: [scope.$isFlying, scope.pilot.incFlights],
     });
 
-    // Land (from FlightMode)
+    // Land (only works in Flight Mode)
     sample({
       clock: scope.operation.flight.land,
       fn: () => false,
       target: scope.$isFlying,
     });
 
-    // --- Economy ---
+    // --- Business Logic ---
 
     // Accrue pay per flight
     sample({
@@ -167,7 +189,7 @@ const BoeingPilot = model({
       target: $pendingPayout,
     });
 
-    // Payout (Only in GroundMode)
+    // Payout (Only possible on Ground)
     sample({
       clock: scope.operation.ground.getPaid,
       source: { wallet: scope.person.$wallet, accrued: $pendingPayout },
@@ -175,13 +197,13 @@ const BoeingPilot = model({
       target: scope.person.$wallet,
     });
 
-    // Reset debt after payout using built-in reinit
+    // Reset internal debt counter after payout
     sample({
       clock: scope.operation.ground.getPaid,
       target: ($pendingPayout as any).reinit,
     });
 
-    // --- Reporting (Context Usage) ---
+    // --- Reporting (Using Injected Context) ---
 
     sample({
       clock: scope.reportStatus,
@@ -189,17 +211,15 @@ const BoeingPilot = model({
         isFlying: scope.$isFlying,
         name: scope.person.$name,
         payout: $pendingPayout,
-        // Safe access to mode data (returns default if inactive)
+        // Safe access to mode state: returns default value if mode inactive
         altitude: scope.operation.flight.$altitude,
         fuelLevel: scope.operation.ground.$fuelLevel,
       },
       fn: (state) => {
-        const message = state.isFlying
-          ? `In Flight at ${state.altitude}m`
-          : `On Ground (Fuel: ${state.fuelLevel}%)`;
-        return `Report for ${state.name} (${scope.person.employer}): ${state}. Pending Pay: ${state.payout}$`;
+        const status = state.isFlying ? `In Flight at ${state.altitude}m` : `On Ground (Fuel: ${state.fuelLevel}%)`;
+        return `Report for ${state.name} (${scope.person.employer}): ${status}. Pending Pay: ${state.payout}$`;
       },
-      target: context.radioFX,
+      target: context.radioFx,
     });
 
     return {
@@ -209,44 +229,51 @@ const BoeingPilot = model({
 });
 
 // ============================================================================
-// 4. INSTANTIATION
+// 4. INSTANTIATION (Runtime)
 // ============================================================================
 
 const captainPilot = create({
   model: BoeingPilot,
+
+  // 1. Inject Context (DI)
   context: {
     radioFx: loggerFx,
-    $flyRate: createStore(1500),
+    $flyRate: createStore(1500), // Override default rate
   },
+
+  // 2. Override Props (Path-based, Typesafe)
   props: override({
     'person.$name': createStore('Captain Maverick'),
+    // Note: No 'features.' prefix needed, path matches the scope structure
   }),
 });
 
 // --- SCENARIO ---
 
-// 1. On Ground. Check redefined employer and defaults.
+// 1. On Ground. Check defaults.
 captainPilot.reportStatus();
-// [Cockpit Radio]: Report for Captain Maverick (Boeing): On Ground (Fuel: 100%). Pending Pay: 0$
+// > [Cockpit Radio]: Report for Captain Maverick (Boeing): On Ground (Fuel: 100%). Pending Pay: 0$
 
-// 2. Refuel and Takeoff
-captainPilot.operation.ground.refuel(10); // Ignored (full)
+// 2. Refuel (Works)
+captainPilot.operation.ground.refuel(-20);
+
+// 3. Takeoff
 captainPilot.operation.ground.takeOff();
 
-// 3. Airborne. Try ground operations (should fail/do nothing)
-captainPilot.operation.ground.refuel(10); // Logic unmounted!
+// 4. Airborne behavior
+// Try to refuel? Ignored. Ground logic is unmounted.
+captainPilot.operation.ground.refuel(50);
 
-// 4. Gain altitude
-// @ts-expect-error: setState for demo purposes
-captainPilot.operation.flight.$altitude.setState(12000);
+// Update flight state (Typescript prevents access to .state directly, must use events or internal logic)
+// For demo, we simulate internal update:
+// ... (altitude changes to 12000) ...
+
 captainPilot.reportStatus();
-// [Cockpit Radio]: Report for Captain Maverick (Boeing): In Flight at 12000m. Pending Pay: 1500$
+// > [Cockpit Radio]: Report for Captain Maverick (Boeing): In Flight at 12000m. Pending Pay: 1500$
 
 // 5. Land
 captainPilot.operation.flight.land();
 
 // 6. Get Paid
 captainPilot.operation.ground.getPaid();
-// (Check state via console.log in real app)
-
 ```
