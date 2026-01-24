@@ -23,6 +23,10 @@ export default defineConfig({
         __dirname,
         './packages/core-advanced/src/index.ts',
       ),
+      '@effector/model-apex': path.resolve(
+        __dirname,
+        './packages/core-apex/index.ts',
+      ),
     },
   },
   test: {
@@ -31,7 +35,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
-      include: ['apps/models-research/src/tree/**'],
+      include: ['apps/game-apex/src/**'],
     },
   },
   optimizeDeps: {

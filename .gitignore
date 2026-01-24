@@ -13,3 +13,4 @@ coverage/*
 apps/fast-food/playwright-report/*
 apps/models-research/coverage-ts/*
 .roomodes
+test-results/.last-run.json
