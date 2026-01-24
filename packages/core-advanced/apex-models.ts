@@ -289,6 +289,7 @@ export function analyzeModel(
               this.memory[this.baseOffset + f.offset] = v;
             },
       enumerable: true,
+      configurable: true,
     });
   }
 
@@ -303,6 +304,7 @@ export function analyzeModel(
         return (cache[abs] = new u.descriptor.AccessorClass(this.memory, abs));
       },
       enumerable: true,
+      configurable: true,
     });
   }
 
@@ -324,11 +326,13 @@ export function analyzeModel(
               ));
             },
             enumerable: true,
+            configurable: true,
           });
         }
         return gObj;
       },
       enumerable: true,
+      configurable: true,
     });
   }
 
@@ -1007,7 +1011,7 @@ const BoeingPilot = model({
         const report = state.isFlying
           ? `In Flight at ${state.altitude}m`
           : `On Ground (Fuel: ${state.fuelLevel}%)`;
-        return `Report for ${state.name} (${scope.person.employer}): ${state}. Pending Pay: ${state.payout}$`;
+        return `Report for ${state.name} (${scope.person.employer}): ${report}. Pending Pay: ${state.payout}$`;
       },
       target: context.printer,
     });
