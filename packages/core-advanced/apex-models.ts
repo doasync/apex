@@ -1,9 +1,3 @@
-/**
- * @file apex-models.ts
- * @description High-performance Harvard Architecture model compiler for Effector.
- * Features strict memory layout, O(1) field access, and RAII logic lifecycle.
- */
-
 import {
   createStore,
   createEvent,
@@ -18,6 +12,7 @@ import {
   StoreWritable,
   EventCallable,
   Node,
+  sample,
 } from 'effector';
 
 // ============================================================================
@@ -64,7 +59,6 @@ export const define = {
 
 type NonNull<T> = T extends null | undefined ? never : T;
 
-// Resolves a static Definition to a runtime Effector Unit or Value
 export type ResolveUnit<D> = D extends { kind: 'store'; default: infer T }
   ? StoreWritable<T>
   : D extends { kind: 'derived'; _type?: infer T }
@@ -83,22 +77,18 @@ export type ResolveShape<S> = 0 extends 1 & S
   ? {}
   : { [K in keyof S as string extends K ? never : K]: ResolveUnit<S[K]> };
 
-// Flatten utility: forces TS to pre-calculate the type instead of showing aliases
 type Flat<T> = 0 extends 1 & T
   ? {}
   : T extends object
     ? { [K in keyof T as string extends K ? never : K]: T[K] }
     : T;
 
-// The Grand Unifier: Calculates the final Instance Scope from a Model Config
 export type InferInstance<M> =
-  M extends Model<infer P, infer F, infer Mo, infer R>
+  M extends Model<infer P, any, infer F, infer Mo, infer R>
     ? Flat<
         ResolveShape<P> & {
-          // 1. Local Props
           [K in keyof F as string extends K ? never : K]: InferInstance<F[K]>;
         } & {
-          // 2. Nested Features
           [G in keyof Mo as string extends G ? never : G]: Mo[G] extends {
             cases: infer C;
           }
@@ -108,28 +98,20 @@ export type InferInstance<M> =
                 >;
               }
             : {};
-        } & (R extends void | undefined ? {} : 0 extends 1 & R ? {} : R) // 3. Mode Groups (e.g. behavior.aggressive.dps) // 4. Impl Results
+        } & (R extends void | undefined ? {} : 0 extends 1 & R ? {} : R)
       >
     : never;
 
-// Re-exportable alias
-export type ModelInstance<
-  P extends Record<string, Definition>,
-  F extends Record<string, Model<any, any, any, any>>,
-  Mo extends Record<string, any>,
-  R,
-> = InferInstance<Model<P, F, Mo, R>>;
-
-export interface ModeGroup<ParentProps, SourceValue, CaseKeys extends string> {
+export type ModeGroup<ParentProps, SourceValue, CaseKeys extends string> = {
   source: (
     scope: ParentProps,
   ) => Store<SourceValue> | StoreWritable<SourceValue> | SourceValue;
   match?: (value: SourceValue) => CaseKeys;
-  cases: { [Key in CaseKeys]: Model<any, any, any, any> };
-}
+  cases: { [Key in CaseKeys]: Model<any, any, any, any, any> };
+};
 
 // ============================================================================
-// 3. COLLISION SYSTEM (STATIC ANALYZER)
+// 3. COLLISION SYSTEM
 // ============================================================================
 
 type Overlap<A, B> = keyof A & keyof B;
@@ -164,49 +146,76 @@ export type ValidateConfig<Props, Features, Modes> = CheckCollision3<
 
 export interface Model<
   Props extends Record<string, Definition> = any,
-  Features extends Record<string, Model<any, any, any, any>> = any,
+  Context extends Record<string, Definition> = any,
+  Features extends Record<string, Model<any, any, any, any, any>> = any,
   Modes extends Record<string, any> = any,
   Result = any,
 > {
-  _config: ModelConfig<Props, Features, Modes, Result>;
+  _config: ModelConfig<Props, Context, Features, Modes, Result>;
   $descriptor: ModelDescriptor;
 }
 
 export interface ModelConfig<
   Props extends Record<string, Definition>,
-  Features extends Record<string, Model<any, any, any, any>>,
+  Context extends Record<string, Definition>,
+  Features extends Record<string, Model<any, any, any, any, any>>,
   Modes extends Record<string, any>,
   Result,
 > {
   props?: Props;
+  context?: Context;
   features?: Features;
   modes?: Modes & {
     [K in keyof Modes]: ModeGroup<ResolveShape<Props>, any, any>;
   };
-  // Simplified Impl: receives scope directly
   impl?: (
-    scope: ModelInstance<Props, Features, Modes, void>,
+    scope: InferInstance<Model<Props, Context, Features, Modes, void>>,
+    env: { context: ResolveShape<Context> },
   ) => ValidateResult<
     Result,
-    InferInstance<Model<Props, Features, Modes, void>>
+    InferInstance<Model<Props, Context, Features, Modes, void>>
   >;
 }
 
-// The core Compiler Entry Point
 export function model<
   Props extends Record<string, Definition> = {},
-  Features extends Record<string, Model<any, any, any, any>> = {},
+  Context extends Record<string, Definition> = {},
+  Features extends Record<string, Model<any, any, any, any, any>> = {},
   Modes extends Record<string, any> = {},
   Result = {},
 >(
-  config: ModelConfig<Props, Features, Modes, Result> &
+  config: ModelConfig<Props, Context, Features, Modes, Result> &
     ValidateConfig<Props, Features, Modes>,
-): Model<Props, Features, Modes, Result> {
+): Model<Props, Context, Features, Modes, Result> {
   const $descriptor = analyzeModel(config as any);
   return { _config: config, $descriptor } as any;
 }
 
-// The output of AOT analysis (Metadata only)
+/**
+ * 🛠️ redefine()
+ * Creates a new Model definition by overriding the definitions of an existing Model.
+ *
+ * Updated to accept DeepPartial to support override() output.
+ */
+export function redefine<M extends Model>(
+  target: M,
+  overrides: DeepPartial<Exclude<M['_config']['props'], undefined>>,
+): M {
+  // 1. Shallow clone the config
+  const newConfig = { ...target._config };
+
+  // 2. Merge new definitions over old ones
+  if (newConfig.props) {
+    // Cast to any to bypass the DeepPartial vs Definition mismatch.
+    // We trust that 'overrides' contains valid Definitions because override()
+    // enforces value types at the call site.
+    newConfig.props = { ...newConfig.props, ...(overrides as any) };
+  }
+
+  // 3. Re-analyze to generate correct descriptor for the new definition
+  return model(newConfig) as M;
+}
+
 export interface ModelDescriptor {
   props: Record<string, { kind: string; offset: number; initial: any }>;
   features: Record<string, { offset: number; descriptor: ModelDescriptor }>;
@@ -221,14 +230,13 @@ export interface ModelDescriptor {
 const INSTANCES = Symbol.for('effector-model.instances');
 
 export function analyzeModel(
-  config: ModelConfig<any, any, any, any>,
+  config: ModelConfig<any, any, any, any, any>,
 ): ModelDescriptor {
   let offset = 0;
   const props: Record<string, any> = {};
   const features: Record<string, any> = {};
   const modes: Record<string, any> = {};
 
-  // 1. Compile Props
   if (config.props) {
     for (const k in config.props) {
       const d = config.props[k];
@@ -240,7 +248,6 @@ export function analyzeModel(
     }
   }
 
-  // 2. Compile Features
   if (config.features) {
     for (const k in config.features) {
       const u = config.features[k];
@@ -250,7 +257,6 @@ export function analyzeModel(
     }
   }
 
-  // 3. Compile Modes (Allocate linear memory for ALL cases)
   if (config.modes) {
     for (const gn in config.modes) {
       modes[gn] = { cases: {} };
@@ -263,7 +269,6 @@ export function analyzeModel(
     }
   }
 
-  // Generate JIT-like Accessor for O(1) access
   class GeneratedAccessor {
     constructor(
       public memory: unknown[],
@@ -271,7 +276,6 @@ export function analyzeModel(
     ) {}
   }
 
-  // Direct Field Accessors
   for (const k in props) {
     const f = props[k];
     Object.defineProperty(GeneratedAccessor.prototype, k, {
@@ -288,7 +292,6 @@ export function analyzeModel(
     });
   }
 
-  // Feature Accessors (Cached View Wrappers)
   for (const k in features) {
     const u = features[k];
     Object.defineProperty(GeneratedAccessor.prototype, k, {
@@ -303,7 +306,6 @@ export function analyzeModel(
     });
   }
 
-  // Mode Group Accessors (Path: group.case)
   for (const gn in modes) {
     Object.defineProperty(GeneratedAccessor.prototype, gn, {
       get(this: GeneratedAccessor) {
@@ -338,18 +340,30 @@ export function analyzeModel(
     AccessorClass: GeneratedAccessor as any,
   };
 }
+
 // ============================================================================
-// 5. PATH & OVERRIDE UTILS (With Autocomplete Fix)
+// 5. PATH VALIDATION & OVERRIDES
 // ============================================================================
 
-type IsUnit<T> = T extends Store<any> | Event<any> | Effect<any, any, any>
+// NEW: Identify Definitions to stop recursion
+type IsDefinition<T> = T extends {
+  kind: 'store' | 'event' | 'val' | 'derived' | 'effect' | 'array';
+}
   ? true
   : false;
+
+type IsTerminal<T> = T extends Store<any> | Event<any> | Effect<any, any, any>
+  ? true
+  : T extends Date | RegExp
+    ? true
+    : IsDefinition<T> extends true // 🛑 Stop at Definitions
+      ? true
+      : false;
 
 type IsObject<T> = T extends object
   ? T extends Function
     ? false
-    : IsUnit<T> extends true
+    : IsTerminal<T> extends true
       ? false
       : true
   : false;
@@ -373,7 +387,6 @@ export type PathValue<
     ? T[P]
     : never;
 
-// This type acts as the source of truth for Autocomplete
 export type PathOverrides<T> = {
   [P in Path<T>]?: PathValue<T, P>;
 };
@@ -382,25 +395,14 @@ export type DeepPartial<T> = {
   [P in keyof T]?: T[P] extends object ? DeepPartial<T[P]> : T[P];
 };
 
-/**
- * 🛠️ override()
- *
- * Intersection Trick:
- * 1. PathOverrides<T> -> Tells VSCode "Here are the keys you should suggest".
- * 2. { [K in keyof O]: ... } -> Tells compiler "Check what the user actually typed against strict rules".
- *
- * This combination provides both Autocomplete AND Strict Validation (Typo = never).
- */
 export function override<T, const O extends Record<string, any>>(
   flat: PathOverrides<T> & {
-    // 👈 Intersection forces Autocomplete
-    [K in keyof O]: K extends Path<T> ? PathValue<T, K> : never; // 👈 Mapped type enforces No Typos
+    [K in keyof O]: K extends Path<T> ? PathValue<T, K> : never;
   },
 ): DeepPartial<T> {
   const result: any = {};
   for (const path in flat) {
     if (!Object.prototype.hasOwnProperty.call(flat, path)) continue;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const value = (flat as any)[path];
     const keys = path.split('.');
     let current = result;
@@ -418,32 +420,27 @@ export function override<T, const O extends Record<string, any>>(
 }
 
 // ============================================================================
-// 6. RUNTIME FACTORY & LIFECYCLE (The Machine)
+// 6. FACTORY & LIFECYCLE
 // ============================================================================
 
-// Recursively resets all stores in a memory slice to their default values.
 function resetMemoryState(
   desc: ModelDescriptor,
   memory: any[],
   baseOffset: number,
 ) {
-  // Reset Props
   for (const k in desc.props) {
     const f = desc.props[k];
     if (f.kind === 'store' || f.kind === 'array') {
       const store = memory[baseOffset + f.offset];
       if (is.store(store)) {
-        // Assumption: store is standard or has internal setState access
         (store as any).setState(f.initial);
       }
     }
   }
-  // Recurse Features
   for (const k in desc.features) {
     const f = desc.features[k];
     resetMemoryState(f.descriptor, memory, baseOffset + f.offset);
   }
-  // Recurse Modes
   for (const g in desc.modes) {
     for (const c in desc.modes[g].cases) {
       const cm = desc.modes[g].cases[c];
@@ -452,25 +449,47 @@ function resetMemoryState(
   }
 }
 
+export type CreateOptions<M extends Model> = {
+  model: M;
+  context?: ResolveShape<M['_config']['context']>;
+  props?: DeepPartial<InferInstance<M>>;
+};
+
 export function create<M extends Model>(
-  modelDef: M,
-  overrides: DeepPartial<InferInstance<M>> = {},
+  optionsOrModel: M | CreateOptions<M>,
+  legacyOverrides?: DeepPartial<InferInstance<M>>,
 ): InferInstance<M> {
+  let modelDef: M;
+  let props: DeepPartial<InferInstance<M>> = {};
+  let context: any = {};
+
+  // Support both create(model, overrides) and create({ model, context, props })
+  if ('model' in optionsOrModel && 'context' in optionsOrModel) {
+    modelDef = optionsOrModel.model;
+    context = optionsOrModel.context || {};
+    props = optionsOrModel.props || {};
+  } else if ('_config' in optionsOrModel) {
+    modelDef = optionsOrModel as M;
+    props = legacyOverrides || {};
+  } else {
+    // Fallback for object syntax without context
+    modelDef = (optionsOrModel as any).model;
+    props = (optionsOrModel as any).props || {};
+    context = (optionsOrModel as any).context || {};
+  }
+
   const desc = modelDef.$descriptor;
   const mem = new Array(desc.totalSize);
   (mem as any)[INSTANCES] = {};
   const inst = new desc.AccessorClass(mem, 0);
 
-  // --- Phase 1: Allocation & Hydration (Static Layout) ---
+  // --- Phase 1: Allocation & Hydration ---
   const walkAlloc = (m: Model, offset: number, o: any) => {
     const d = m.$descriptor;
 
-    // 1. Props
     for (const k in d.props) {
       const f = d.props[k];
-      const val = o?.[k]; // override value (root or nested)
-
-      // Determine Initial Value
+      const val = o?.[k];
       let initial;
       if (f.kind === 'store' || f.kind === 'array') {
         initial =
@@ -486,18 +505,15 @@ export function create<M extends Model>(
       } else {
         initial = val !== undefined ? val : f.initial;
       }
-
       mem[offset + f.offset] = initial;
     }
 
-    // 2. Features
     if (m._config.features) {
       for (const k in d.features) {
         walkAlloc(m._config.features[k], offset + d.features[k].offset, o?.[k]);
       }
     }
 
-    // 3. Modes (Allocate linear memory for ALL possible cases)
     if (m._config.modes) {
       for (const gn in d.modes) {
         for (const cn in d.modes[gn].cases) {
@@ -511,19 +527,27 @@ export function create<M extends Model>(
     }
   };
 
-  // --- Phase 2: Logic Wiring (RAII & Connectivity) ---
-  const walkLogic = (m: Model, instance: any, offset: number) => {
+  // --- Phase 2: Logic Wiring ---
+  const walkLogic = (
+    m: Model,
+    instance: any,
+    offset: number,
+    isRoot: boolean,
+    ctx: any,
+  ) => {
     const d = m.$descriptor;
 
-    // A. Run Impl (connect scope)
     if (m._config.impl) {
-      const res = m._config.impl(instance);
+      const args = isRoot
+        ? [instance, { context: ctx }]
+        : [instance, { context: {} }];
+
+      const res = (m._config.impl as any)(...args);
       if (res && typeof res === 'object' && !('__LOCK__' in res)) {
         Object.assign(instance, res);
       }
     }
 
-    // B. Connect Features (Always On)
     if (m._config.features) {
       for (const k in m._config.features) {
         const featInst = instance[k];
@@ -531,11 +555,12 @@ export function create<M extends Model>(
           m._config.features[k],
           featInst,
           offset + d.features[k].offset,
+          false,
+          ctx,
         );
       }
     }
 
-    // C. Connect Modes (Dynamic Lifecycle)
     if (m._config.modes) {
       for (const gn in m._config.modes) {
         const groupDef = m._config.modes[gn];
@@ -544,22 +569,18 @@ export function create<M extends Model>(
         let currentRegion: Node | null = null;
         let currentCase: string | null = null;
 
-        // Reactive Switching Logic
         if (is.store($source)) {
           ($source as Store<any>).subscribe((val) => {
-            // Determine active case key
             let nextCase: string | null = null;
             if (groupDef.match) {
               nextCase = groupDef.match(val);
             } else {
-              // Default: match by string value equality
               if (typeof val === 'string' && val in groupDef.cases)
                 nextCase = val;
             }
 
             if (currentCase === nextCase) return;
 
-            // 🛑 LEAVE: Destroy Logic Region & Reset State
             if (currentRegion) {
               clearNode(currentRegion);
               currentRegion = null;
@@ -576,24 +597,27 @@ export function create<M extends Model>(
 
             currentCase = nextCase;
 
-            // 🚀 ENTER: Create Logic Region & Wiring
             if (nextCase && groupDef.cases[nextCase]) {
               const nextModel = groupDef.cases[nextCase];
               const nextDesc = d.modes[gn].cases[nextCase];
               const caseInstance = instance[gn][nextCase];
 
-              // Sanity Reset (fresh state)
               resetMemoryState(
                 nextDesc.descriptor,
                 mem,
                 offset + nextDesc.offset,
               );
 
-              // Create Region & Recurse
               const region = createNode();
               currentRegion = region;
               withRegion(region, () => {
-                walkLogic(nextModel, caseInstance, offset + nextDesc.offset);
+                walkLogic(
+                  nextModel,
+                  caseInstance,
+                  offset + nextDesc.offset,
+                  false,
+                  ctx,
+                );
               });
             }
           });
@@ -602,9 +626,8 @@ export function create<M extends Model>(
     }
   };
 
-  // Ignite
-  walkAlloc(modelDef, 0, overrides);
-  walkLogic(modelDef, inst, 0);
+  walkAlloc(modelDef, 0, props);
+  walkLogic(modelDef, inst, 0, true, context);
 
   return inst as any;
 }
@@ -847,3 +870,171 @@ const CollisionC = model({
     };
   },
 });
+
+// ============================================================================
+// EXAMPLE: BOEING PILOT
+// ============================================================================
+
+const loggerFx = createEffect(async (msg: string) => {
+  console.log(`[Cockpit Radio]: ${msg}`);
+});
+
+const PersonFeature = model({
+  props: {
+    $name: define.store('Anonymous'),
+    $wallet: define.store(0),
+    employer: define.val('Unknown'),
+  },
+});
+
+const PilotFeature = model({
+  props: {
+    $totalFlights: define.store(0),
+    incFlights: define.event(),
+  },
+  impl: (scope) => {
+    sample({
+      clock: scope.incFlights,
+      source: scope.$totalFlights,
+      fn: (total) => total + 1,
+      target: scope.$totalFlights,
+    });
+  },
+});
+
+const FlightMode = model({
+  props: {
+    $altitude: define.store(0),
+    land: define.event<void>(),
+  },
+  impl: (scope) => {
+    return {
+      $isAtCruise: scope.$altitude.map((a) => a > 10000),
+    };
+  },
+});
+
+const GroundMode = model({
+  props: {
+    $fuelLevel: define.store(100),
+    refuel: define.event<number>(),
+    takeOff: define.event<void>(),
+    getPaid: define.event<void>(),
+  },
+  impl: (scope) => {
+    sample({
+      clock: scope.refuel,
+      source: scope.$fuelLevel,
+      fn: (level, add) => Math.min(level + add, 100),
+      target: scope.$fuelLevel,
+    });
+  },
+});
+
+const BoeingPilot = model({
+  context: {
+    printer: define.effect<string, void>(),
+    $flyRate: define.store(500),
+  },
+  props: {
+    $isFlying: define.store(false),
+    reportStatus: define.event<void>(),
+  },
+  features: {
+    /*
+    person: redefine(PersonFeature, {
+      employer: define.val('Beoing'),
+    }),
+    */
+    person: redefine(
+      PersonFeature,
+      override({
+        employer: define.val('Beoing'), // override can be used with deep props
+      }),
+    ),
+    pilot: PilotFeature,
+  },
+  modes: {
+    operation: {
+      source: (scope) => scope.$isFlying,
+      cases: { flight: FlightMode, ground: GroundMode },
+    },
+  },
+  impl: (scope, { context }) => {
+    const $pendingPayout = createStore(0);
+
+    sample({
+      clock: scope.operation.ground.takeOff,
+      fn: () => true,
+      target: [scope.$isFlying, scope.pilot.incFlights],
+    });
+
+    sample({
+      clock: scope.operation.flight.land,
+      fn: () => false,
+      target: scope.$isFlying,
+    });
+
+    sample({
+      clock: scope.pilot.incFlights,
+      source: { current: $pendingPayout, rate: context.$flyRate },
+      fn: ({ current, rate }) => current + rate,
+      target: $pendingPayout,
+    });
+
+    sample({
+      clock: scope.operation.ground.getPaid,
+      source: { wallet: scope.person.$wallet, accrued: $pendingPayout },
+      fn: ({ wallet, accrued }) => wallet + accrued,
+      target: scope.person.$wallet,
+    });
+
+    sample({
+      clock: scope.operation.ground.getPaid,
+      target: $pendingPayout.reinit,
+    });
+
+    sample({
+      clock: scope.reportStatus,
+      source: {
+        isFlying: scope.$isFlying,
+        name: scope.person.$name,
+        payout: $pendingPayout,
+        altitude: scope.operation.flight.$altitude,
+        fuelLevel: scope.operation.ground.$fuelLevel,
+      },
+      fn: (state) => {
+        const report = state.isFlying
+          ? `In Flight at ${state.altitude}m`
+          : `On Ground (Fuel: ${state.fuelLevel}%)`;
+        return `Report for ${state.name} (${scope.person.employer}): ${state}. Pending Pay: ${state.payout}$`;
+      },
+      target: context.printer,
+    });
+
+    return { $pendingPayout };
+  },
+});
+
+// --- Factory Usage ---
+const captainPilot = create({
+  model: BoeingPilot,
+  context: {
+    printer: loggerFx,
+    $flyRate: createStore(1500),
+  },
+  props: {
+    person: {
+      $name: createStore('Captain Maverick'),
+    },
+  },
+});
+
+// Test interactions
+captainPilot.reportStatus();
+captainPilot.operation.ground.takeOff();
+// @ts-expect-error
+captainPilot.operation.flight.$altitude.setState(11000);
+captainPilot.reportStatus();
+captainPilot.operation.flight.land();
+captainPilot.operation.ground.getPaid();
