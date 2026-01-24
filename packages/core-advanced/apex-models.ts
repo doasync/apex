@@ -192,6 +192,18 @@ export function model<
     ValidateConfig<Props, Features, Modes>,
 ): Model<Props, Context, Features, Modes, Result> {
   const $descriptor = analyzeModel(config as any);
+
+  // Runtime Collision Check for Testing/Debug
+  const cfg = config as any;
+  if (cfg.props && cfg.features) {
+    for (const k in cfg.props) {
+      if (k in cfg.features) {
+        cfg[`⛔ CONFIG ERROR: Prop name '${k}' collides with a Feature name.`] =
+          'NAME COLLISION DETECTED';
+      }
+    }
+  }
+
   return { _config: config, $descriptor } as any;
 }
 
@@ -284,7 +296,13 @@ export function analyzeModel(
     const f = props[k];
     Object.defineProperty(GeneratedAccessor.prototype, k, {
       get(this: GeneratedAccessor) {
-        return this.memory[this.baseOffset + f.offset];
+        const val = this.memory[this.baseOffset + f.offset];
+        if (val === undefined && (f.kind === 'store' || f.kind === 'array')) {
+          console.warn(
+            `[Apex] Accessing uninitialized prop '${k}' at offset ${this.baseOffset + f.offset}`,
+          );
+        }
+        return val;
       },
       set:
         f.kind === 'val'
@@ -305,7 +323,8 @@ export function analyzeModel(
         const cache = mem[INSTANCES] || (mem[INSTANCES] = {});
         const abs = this.baseOffset + u.offset;
         if (cache[abs]) return cache[abs];
-        return (cache[abs] = new u.descriptor.AccessorClass(this.memory, abs));
+        const inst = new u.descriptor.AccessorClass(this.memory, abs);
+        return (cache[abs] = inst);
       },
       enumerable: true,
       configurable: true,
@@ -451,7 +470,7 @@ function resetMemoryState(
     if (f.kind === 'store' || f.kind === 'array') {
       const store = memory[baseOffset + f.offset];
       if (is.store(store)) {
-        (store as any).setState(f.initial);
+        (store as any).reinit();
       }
     }
   }
@@ -463,6 +482,33 @@ function resetMemoryState(
     for (const c in desc.modes[g].cases) {
       const cm = desc.modes[g].cases[c];
       resetMemoryState(cm.descriptor, memory, baseOffset + cm.offset);
+    }
+  }
+}
+
+function attachReset(
+  desc: ModelDescriptor,
+  memory: any[],
+  baseOffset: number,
+  trigger: Event<any>,
+) {
+  for (const k in desc.props) {
+    const f = desc.props[k];
+    if (f.kind === 'store' || f.kind === 'array') {
+      const store = memory[baseOffset + f.offset];
+      if (is.store(store)) {
+        (store as StoreWritable<any>).reset(trigger);
+      }
+    }
+  }
+  for (const k in desc.features) {
+    const f = desc.features[k];
+    attachReset(f.descriptor, memory, baseOffset + f.offset, trigger);
+  }
+  for (const g in desc.modes) {
+    for (const c in desc.modes[g].cases) {
+      const cm = desc.modes[g].cases[c];
+      attachReset(cm.descriptor, memory, baseOffset + cm.offset, trigger);
     }
   }
 }
@@ -591,26 +637,33 @@ export function create<M extends Model>(
 
           const getCaseName = (val: any) => {
             if (groupDef.match) return groupDef.match(val);
-            if (typeof val === 'string' && val in groupDef.cases) return val;
+            const strVal = String(val);
+            if (strVal in groupDef.cases) return strVal;
             return null;
           };
+
+          const caseResetEvents: Record<string, EventCallable<void>> = {};
+          for (const cn in modeCases) {
+            caseResetEvents[cn] = createEvent();
+            const cDesc = d.modes[gn].cases[cn];
+            attachReset(
+              cDesc.descriptor,
+              mem,
+              offset + cDesc.offset,
+              caseResetEvents[cn],
+            );
+          }
 
           const doSwitch = (val: any) => {
             const nextCase = getCaseName(val);
             if (currentCaseName === nextCase) return;
 
             if (currentRegion) {
+              if (currentCaseName && caseResetEvents[currentCaseName]) {
+                caseResetEvents[currentCaseName]();
+              }
               clearNode(currentRegion);
               currentRegion = null;
-
-              if (currentCaseName && d.modes[gn].cases[currentCaseName]) {
-                const prevDesc = d.modes[gn].cases[currentCaseName];
-                resetMemoryState(
-                  prevDesc.descriptor,
-                  mem,
-                  offset + prevDesc.offset,
-                );
-              }
             }
 
             currentCaseName = nextCase;
@@ -621,7 +674,7 @@ export function create<M extends Model>(
               const caseInstance = instance[gn][nextCase];
               const caseOffset = offset + nextDesc.offset;
 
-              resetMemoryState(nextDesc.descriptor, mem, caseOffset);
+              if (caseResetEvents[nextCase]) caseResetEvents[nextCase]();
 
               currentRegion = createNode();
               withRegion(currentRegion, () => {

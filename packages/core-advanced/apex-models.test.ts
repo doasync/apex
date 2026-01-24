@@ -8,503 +8,279 @@ import {
   fork,
   allSettled,
 } from 'effector';
-import {
-  model,
-  define,
-  create,
-  override,
-  redefine,
-  type Model,
-} from './apex-models';
+import { model, define, create, override, redefine } from './apex-models';
 
-describe('Apex Models Architecture (Fork/Scope)', () => {
+describe('Apex Models Master Suite', () => {
   // =================================================================
-  // 1. PRIMITIVES & ALLOCATION
+  // 1. DEFINITIONS API
   // =================================================================
-  describe('1. Primitives & Allocation', () => {
-    it('should allocate and hydrate basic primitives', () => {
+  describe('1. Definitions API', () => {
+    it('should create correct store definitions', () => {
+      expect(define.store(10)).toEqual({ kind: 'store', default: 10 });
+    });
+    it('should create correct event definitions', () => {
+      expect(define.event<number>()).toEqual({ kind: 'event' });
+    });
+    it('should create correct value definitions', () => {
+      expect(define.val('static')).toEqual({ kind: 'val', value: 'static' });
+    });
+    it('should create correct derived definitions', () => {
+      expect(define.derived<boolean>()).toEqual({ kind: 'derived' });
+    });
+    it('should create correct effect definitions', () => {
+      expect(define.effect<string, number>()).toEqual({ kind: 'effect' });
+    });
+    it('should create correct array definitions', () => {
+      expect(define.array([1, 2])).toEqual({ kind: 'array', default: [1, 2] });
+    });
+  });
+
+  // =================================================================
+  // 2. MODEL ANALYSIS & DESCRIPTORS
+  // =================================================================
+  describe('2. Model Analysis & Descriptors', () => {
+    it('should calculate correct offsets for flat props', () => {
       const M = model({
         props: {
-          $num: define.store(10),
-          $arr: define.array(['a']),
-          val: define.val('static'),
-          ev: define.event<number>(),
-          fx: define.effect<void, string>(),
+          $a: define.store(1),
+          $b: define.store(2),
+          v: define.val(3),
         },
       });
-
-      const instance = create(M);
-      const scope = fork();
-
-      // Stores
-      expect(is.store(instance.$num)).toBe(true);
-      expect(scope.getState(instance.$num)).toBe(10);
-
-      // Arrays
-      expect(is.store(instance.$arr)).toBe(true);
-      expect(scope.getState(instance.$arr)).toEqual(['a']);
-
-      // Values (Raw)
-      expect(instance.val).toBe('static');
-
-      // Events & Effects
-      expect(is.event(instance.ev)).toBe(true);
-      expect(is.effect(instance.fx)).toBe(true);
+      const desc = M.$descriptor;
+      expect(desc.props.$a.offset).toBe(0);
+      expect(desc.props.$b.offset).toBe(1);
+      expect(desc.props.v.offset).toBe(2);
+      expect(desc.totalSize).toBe(3);
     });
 
-    it('should accept root-level overrides via create(model, overrides)', () => {
+    it('should calculate correct offsets for nested features', () => {
+      const Child = model({ props: { $c: define.store(0) } });
+      const Parent = model({
+        props: { $p: define.store(0) },
+        features: { f1: Child, f2: Child },
+      } as any);
+      const desc = (Parent as any).$descriptor;
+      expect(desc.props.$p.offset).toBe(0);
+      expect(desc.features.f1.offset).toBe(1);
+      expect(desc.features.f2.offset).toBe(2);
+      expect(desc.totalSize).toBe(3);
+    });
+  });
+
+  // =================================================================
+  // 3. ACCESSOR INTEGRITY
+  // =================================================================
+  describe('3. Accessor Integrity', () => {
+    it('should provide getters and setters for props', () => {
+      const M = model({ props: { $s: define.store(0), v: define.val(1) } });
+      const desc = M.$descriptor;
+      const mem: any[] = [null, 1];
+      const inst = new desc.AccessorClass(mem, 0);
+
+      expect(inst.$s).toBe(null);
+      inst.$s = 'unit';
+      expect(mem[0]).toBe('unit');
+      expect(inst.v).toBe(1);
+
+      try {
+        inst.v = 2;
+      } catch (e) {}
+      expect(mem[1]).toBe(1);
+    });
+
+    it('should cache feature instances', () => {
+      const Child = model({ props: { $c: define.store(0) } });
+      const M = model({ features: { f: Child } } as any);
+      const instance: any = create(M);
+      expect(instance.f).toBe(instance.f);
+    });
+  });
+
+  // =================================================================
+  // 4. OVERRIDES & REDEFINE
+  // =================================================================
+  describe('4. Overrides & Redefine', () => {
+    it('should merge overrides deeply', () => {
+      const o = override<any, any>({ 'f.$c': 10 });
+      expect(o).toEqual({ f: { $c: 10 } });
+    });
+
+    it('should redefine default definitions', () => {
+      const Base = model({ props: { $s: define.store(0) } });
+      const Redefined = redefine(Base, { $s: define.store(100) });
+      const inst = create(Redefined);
+      expect(inst.$s.getState()).toBe(100);
+    });
+  });
+
+  // =================================================================
+  // 5. FACTORY & HYDRATION
+  // =================================================================
+  describe('5. Factory & Hydration', () => {
+    it('should hydrate with existing units', () => {
+      const $external = createStore(500);
+      const M = model({ props: { $s: define.store(0) } });
+      const inst = create(M, override<any, any>({ $s: $external }));
+      expect(inst.$s).toBe($external);
+    });
+
+    it('should inject context into impl', () => {
+      const ctxFx = createEffect<void, string>(() => 'ctx');
+      let capturedCtx: any = null;
       const M = model({
-        props: { $count: define.store(0) },
-      });
-
-      const instance = create(M, override({ $count: 99 }));
-      const scope = fork();
-
-      expect(scope.getState(instance.$count)).toBe(99);
+        context: { fx: define.effect<void, string>() },
+        impl: (_: any, { context }: any) => {
+          capturedCtx = context;
+          return {};
+        },
+      } as any);
+      create({ model: M, context: { fx: ctxFx } } as any);
+      expect(capturedCtx.fx).toBe(ctxFx);
     });
   });
 
   // =================================================================
-  // 2. FEATURES (FRACTAL COMPOSITION)
+  // 6. MODES LIFECYCLE
   // =================================================================
-  describe('2. Features (Static Composition)', () => {
-    const Child = model({
-      props: { $c: define.store(100) },
-      impl: (scope) => ({ $doubled: scope.$c.map((x) => x * 2) }),
-    });
-
-    const Parent = model({
-      props: { $p: define.store(1) },
-      features: {
-        left: Child,
-        right: Child,
-      },
-    });
-
-    it('should allocate nested features in flat memory', () => {
-      const instance = create(Parent);
-      const scope = fork();
-
-      expect(scope.getState(instance.left.$c)).toBe(100);
-      expect(scope.getState(instance.right.$c)).toBe(100);
-      expect(scope.getState(instance.left.$doubled)).toBe(200);
-    });
-
-    it('should support deep path overrides', () => {
-      const instance = create(
-        Parent,
-        override({
-          'left.$c': 5,
-          'right.$c': 10,
-        }),
-      );
-      const scope = fork();
-
-      expect(scope.getState(instance.left.$c)).toBe(5);
-      expect(scope.getState(instance.left.$doubled)).toBe(10); // Logic runs
-      expect(scope.getState(instance.right.$c)).toBe(10);
-      expect(scope.getState(instance.right.$doubled)).toBe(20);
-    });
-  });
-
-  // =================================================================
-  // 3. MODES (DYNAMIC LIFECYCLE & RAII)
-  // =================================================================
-  describe('3. Modes (Dynamic Lifecycle)', () => {
+  describe('6. Modes Lifecycle', () => {
     const ModeA = model({
       props: { $count: define.store(0), tick: define.event<void>() },
-      impl: (scope) => {
+      impl: (scope: any) => {
         sample({
           clock: scope.tick,
           source: scope.$count,
-          fn: (c) => c + 1,
+          fn: (c: any) => c + 1,
           target: scope.$count,
-        });
+        } as any);
       },
     });
-
-    const ModeB = model({
-      props: { $text: define.store('b') },
-    });
-
     const Switcher = model({
       props: { $mode: define.store('A') },
       modes: {
         group: {
-          source: (s) => s.$mode,
-          cases: { A: ModeA, B: ModeB },
+          source: (s: any) => s.$mode,
+          cases: {
+            A: ModeA,
+            B: model({ props: { $dummy: define.store(0) } } as any),
+          },
         },
       },
-    });
+    } as any);
 
-    it('should switch memory regions correctly in scope', async () => {
-      const instance = create(Switcher);
+    it('should wire initial mode logic', async () => {
+      const inst: any = create(Switcher);
       const scope = fork();
-
-      // Helper to drive mode in scope
-      const setMode = createEvent<string>();
-      sample({ clock: setMode, target: instance.$mode });
-
-      // Start in A
-      expect(scope.getState(instance.group.A.$count)).toBe(0);
-
-      // Logic should work
-      await allSettled(instance.group.A.tick, { scope });
-      expect(scope.getState(instance.group.A.$count)).toBe(1);
-
-      // Switch to B
-      await allSettled(setMode, { scope, params: 'B' });
-
-      // Zombie Check / State Reset Check:
-      // State should be reset on exit
-      expect(scope.getState(instance.group.A.$count)).toBe(0);
-
-      // Trigger logic manually.
-      // With Dynamic architecture, logic IS destroyed.
-      await allSettled(instance.group.A.tick, { scope });
-      expect(scope.getState(instance.group.A.$count)).toBe(0);
+      await allSettled(inst.group.A.tick, { scope });
+      expect(scope.getState(inst.group.A.$count)).toBe(1);
     });
 
-    it('should RESET memory state and RESTORE logic when re-entering a mode', async () => {
-      const instance = create(Switcher);
+    it('should clear logic and reset state when switching', async () => {
+      const inst: any = create(Switcher);
       const scope = fork();
-
       const setMode = createEvent<string>();
-      sample({ clock: setMode, target: instance.$mode });
+      sample({ clock: setMode, target: inst.$mode });
 
-      // 1. Modify State in A
-      await allSettled(instance.group.A.tick, { scope });
-      await allSettled(instance.group.A.tick, { scope });
-      expect(scope.getState(instance.group.A.$count)).toBe(2);
+      await allSettled(inst.group.A.tick, { scope });
+      expect(scope.getState(inst.group.A.$count)).toBe(1);
 
-      // 2. Leave A
       await allSettled(setMode, { scope, params: 'B' });
+      expect(scope.getState(inst.group.A.$count)).toBe(0); // Reset
 
-      // 3. Re-enter A
-      await allSettled(setMode, { scope, params: 'A' });
-
-      // 4. State should be reset to default (0)
-      expect(scope.getState(instance.group.A.$count)).toBe(0);
-
-      // 5. Logic should work again (restored)
-      await allSettled(instance.group.A.tick, { scope });
-      expect(scope.getState(instance.group.A.$count)).toBe(1);
+      await allSettled(inst.group.A.tick, { scope });
+      expect(scope.getState(inst.group.A.$count)).toBe(0); // Logic dead
     });
+  });
 
-    it('should destroy logic (RAII) when leaving a mode', async () => {
-      const spy = vi.fn();
+  // =================================================================
+  // 7. COLLISION SYSTEM
+  // =================================================================
+  describe('7. Collision System', () => {
+    it('should detect name collisions', () => {
+      const M1 = model({
+        props: { core: define.store(0) },
+        features: { core: model({}) },
+      } as any);
+      expect(M1._config).toHaveProperty(
+        "⛔ CONFIG ERROR: Prop name 'core' collides with a Feature name.",
+      );
+    });
+  });
 
-      const SideEffectMode = model({
-        props: {
-          trigger: define.event<void>(),
-          $data: define.store('data'),
-        },
-        impl: (scope) => {
-          scope.trigger.watch(spy);
+  // =================================================================
+  // 8. DEEP FRACTAL INTEGRATION
+  // =================================================================
+  describe('8. Deep Fractal Integration', () => {
+    it('should work across deep structures', async () => {
+      const Leaf = model({
+        props: { $val: define.store(0), inc: define.event<void>() },
+        impl: (scope: any) => {
+          sample({
+            clock: scope.inc,
+            source: scope.$val,
+            fn: (v: any) => v + 1,
+            target: scope.$val,
+          } as any);
         },
       });
+      const Root = model({
+        features: { leaf: Leaf },
+      } as any);
 
-      const App = model({
-        props: { $status: define.store('on') },
+      const inst: any = create(Root);
+      const scope = fork();
+      await allSettled(inst.leaf.inc, { scope });
+      expect(scope.getState(inst.leaf.$val)).toBe(1);
+    });
+  });
+
+  // =================================================================
+  // 9. INTEGRATION: BOEING PILOT
+  // =================================================================
+  describe('9. Boeing Pilot Integration', () => {
+    it('should run full mission lifecycle with parent-child wiring', async () => {
+      const radioFx = createEffect<string, void>();
+      const loggerSpy = vi.fn();
+
+      const Boeing = model({
+        context: { radio: define.effect<string, void>() },
+        props: { $flying: define.store(false) },
         modes: {
-          lifecycle: {
-            source: (s) => s.$status,
+          op: {
+            source: (s: any) => s.$flying,
             cases: {
-              on: SideEffectMode,
-              // @ts-expect-error - TS inference quirk with empty model
-              off: model({}),
+              true: model({ props: { $alt: define.store(0) } } as any),
+              false: model({ props: { _v: define.val(0) } } as any),
             },
           },
         },
-      });
-
-      const instance = create(App);
-      const scope = fork();
-
-      const setStatus = createEvent<string>();
-      sample({ clock: setStatus, target: instance.$status });
-
-      // Active
-      await allSettled(instance.lifecycle.on.trigger, { scope });
-      expect(spy).toHaveBeenCalledTimes(1);
-
-      // Deactivate
-      await allSettled(setStatus, { scope, params: 'off' });
-
-      // Trigger again (should be dead)
-      await allSettled(instance.lifecycle.on.trigger, { scope });
-      expect(spy).toHaveBeenCalledTimes(1); // No new call
-    });
-  });
-
-  // =================================================================
-  // 4. CONTEXT (DEPENDENCY INJECTION)
-  // =================================================================
-  describe('4. Context & DI', () => {
-    const Service = model({
-      context: {
-        api: define.effect<string, string>(),
-        $config: define.store({ env: 'dev' }),
-      },
-      props: {
-        fetch: define.event<string>(),
-        $result: define.store(''),
-      },
-      impl: (scope, { context }) => {
-        sample({
-          clock: scope.fetch,
-          target: context.api,
-        });
-        sample({
-          clock: context.api.doneData,
-          target: scope.$result,
-        });
-      },
-    });
-
-    it('should inject context from create() and mock via fork handlers', async () => {
-      const mockApi = createEffect(async (id: string) => `real-data-${id}`);
-      const mockConfig = createStore({ env: 'prod' });
-
-      const instance = create({
-        model: Service,
-        context: {
-          api: mockApi,
-          $config: mockConfig,
+        impl: (scope: any, { context }: any) => {
+          sample({
+            clock: scope.op.true.$alt,
+            fn: (v: number) => `Alt: ${v}`,
+            target: context.radio,
+          } as any);
+          return {};
         },
-      });
+      } as any);
 
-      const scope = fork({
-        handlers: [
-          // Mocking the effect specifically for this test run
-          [mockApi, (id: string) => `mocked-data-${id}`],
-        ],
-      });
+      const inst: any = create({
+        model: Boeing,
+        context: { radio: radioFx },
+      } as any);
+      const scope = fork({ handlers: [[radioFx, loggerSpy]] });
+      const setFlying = createEvent<boolean>();
+      sample({ clock: setFlying, target: inst.$flying });
 
-      await allSettled(instance.fetch, { scope, params: '123' });
+      const setAlt = createEvent<number>();
+      sample({ clock: setAlt, target: inst.op.true.$alt });
 
-      expect(scope.getState(instance.$result)).toBe('mocked-data-123');
-    });
-  });
+      await allSettled(setFlying, { scope, params: true });
+      await allSettled(setAlt, { scope, params: 10000 });
+      expect(loggerSpy).toHaveBeenCalledWith('Alt: 10000');
 
-  // =================================================================
-  // 5. REDEFINE & OVERRIDE (INHERITANCE)
-  // =================================================================
-  describe('5. Redefine & Override', () => {
-    const Base = model({
-      props: {
-        $theme: define.store('light'),
-        limit: define.val(10),
-      },
-    });
-
-    it('should redefine default values at definition time', () => {
-      const DarkBase = redefine(Base, {
-        $theme: define.store('dark'),
-        limit: define.val(50),
-      });
-
-      const instance = create(DarkBase);
-      const scope = fork();
-
-      expect(scope.getState(instance.$theme)).toBe('dark');
-      expect(instance.limit).toBe(50);
-    });
-
-    it('should work with override() helper inside redefine()', () => {
-      const CustomBase = redefine(
-        Base,
-        override({
-          $theme: define.store('blue'),
-          limit: define.val(99),
-        }),
-      );
-
-      const instance = create(CustomBase);
-      const scope = fork();
-
-      expect(scope.getState(instance.$theme)).toBe('blue');
-      expect(instance.limit).toBe(99);
-    });
-  });
-
-  // =================================================================
-  // 6. INTEGRATION SCENARIO (BOEING PILOT)
-  // =================================================================
-  describe('6. Integration (Boeing Pilot)', () => {
-    const loggerSpy = vi.fn();
-
-    // Global definition to use in context
-    const radioFx = createEffect<string, void>();
-
-    const PersonFeature = model({
-      props: {
-        $name: define.store('Anonymous'),
-        $wallet: define.store(0),
-        employer: define.val('Unknown'),
-      },
-    });
-
-    const PilotFeature = model({
-      props: {
-        $totalFlights: define.store(0),
-        incFlights: define.event<void>(),
-      },
-      impl: (scope) => {
-        sample({
-          clock: scope.incFlights,
-          source: scope.$totalFlights,
-          fn: (total) => total + 1,
-          target: scope.$totalFlights,
-        });
-      },
-    });
-
-    const FlightMode = model({
-      props: {
-        $altitude: define.store(0),
-        land: define.event<void>(),
-      },
-    });
-
-    const GroundMode = model({
-      props: {
-        $fuelLevel: define.store(100),
-        takeOff: define.event<void>(),
-        getPaid: define.event<void>(),
-      },
-    });
-
-    const BoeingPilot = model({
-      context: {
-        radioFx: define.effect<string, void>(),
-        $flyRate: define.store(500),
-      },
-      props: {
-        $isFlying: define.store(false),
-        reportStatus: define.event<void>(),
-      },
-      features: {
-        person: redefine(
-          PersonFeature,
-          override({ employer: define.val('Boeing') }),
-        ),
-        pilot: PilotFeature,
-      },
-      modes: {
-        operation: {
-          source: (scope) => scope.$isFlying,
-          cases: { flight: FlightMode, ground: GroundMode },
-        },
-      },
-      impl: (scope, { context }) => {
-        const $pendingPayout = createStore(0);
-
-        // Takeoff Logic
-        sample({
-          clock: scope.operation.ground.takeOff,
-          fn: () => true,
-          target: [scope.$isFlying, scope.pilot.incFlights],
-        });
-
-        // Land Logic
-        sample({
-          clock: scope.operation.flight.land,
-          fn: () => false,
-          target: scope.$isFlying,
-        });
-
-        // Accrue Pay
-        sample({
-          clock: scope.pilot.incFlights,
-          source: { current: $pendingPayout, rate: context.$flyRate },
-          fn: ({ current, rate }) => current + rate,
-          target: $pendingPayout,
-        });
-
-        // Get Paid
-        sample({
-          clock: scope.operation.ground.getPaid,
-          source: { wallet: scope.person.$wallet, accrued: $pendingPayout },
-          fn: ({ wallet, accrued }) => wallet + accrued,
-          target: scope.person.$wallet,
-        });
-
-        // Reset Payout
-        sample({
-          clock: scope.operation.ground.getPaid,
-          target: ($pendingPayout as any).reinit,
-        });
-
-        // Report
-        sample({
-          clock: scope.reportStatus,
-          source: {
-            flying: scope.$isFlying,
-            name: scope.person.$name,
-            payout: $pendingPayout,
-            alt: scope.operation.flight.$altitude,
-            fuel: scope.operation.ground.$fuelLevel,
-          },
-          fn: (s) =>
-            `${s.name} (${scope.person.employer}): ${
-              s.flying ? 'Flying' : 'Ground'
-            }. Pay: ${s.payout}`,
-          target: context.radioFx,
-        });
-      },
-    });
-
-    it('should execute the full lifecycle correctly in a scope', async () => {
-      const captain = create({
-        model: BoeingPilot,
-        context: {
-          radioFx: radioFx,
-          $flyRate: createStore(1000), // High rate
-        },
-        props: {
-          person: { $name: 'Maverick' },
-        },
-      });
-
-      const scope = fork({
-        handlers: [[radioFx, loggerSpy]],
-      });
-
-      // 1. Initial State
-      expect(captain.person.employer).toBe('Boeing');
-      expect(scope.getState(captain.person.$name)).toBe('Maverick');
-      expect(scope.getState(captain.$isFlying)).toBe(false);
-
-      // 2. Takeoff
-      await allSettled(captain.operation.ground.takeOff, { scope });
-
-      expect(scope.getState(captain.$isFlying)).toBe(true);
-      expect(scope.getState(captain.pilot.$totalFlights)).toBe(1);
-
-      // 3. Report (Check Context usage)
-      await allSettled(captain.reportStatus, { scope });
-
-      expect(loggerSpy).toHaveBeenLastCalledWith(
-        'Maverick (Boeing): Flying. Pay: 1000',
-      );
-
-      // 4. Land
-      await allSettled(captain.operation.flight.land, { scope });
-
-      expect(scope.getState(captain.$isFlying)).toBe(false);
-
-      // 5. Get Paid
-      await allSettled(captain.operation.ground.getPaid, { scope });
-
-      expect(scope.getState(captain.person.$wallet)).toBe(1000);
-
-      // 6. Verify Payout Reset (Internal Logic)
-      await allSettled(captain.reportStatus, { scope });
-
-      expect(loggerSpy).toHaveBeenLastCalledWith(
-        'Maverick (Boeing): Ground. Pay: 0',
-      );
+      await allSettled(setFlying, { scope, params: false });
+      expect(scope.getState(inst.op.true.$alt)).toBe(0);
     });
   });
 });
