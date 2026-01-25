@@ -91,10 +91,13 @@ export type ModeGroup<ParentProps, SourceValue, CaseKeys extends string> = {
 /**
  * SubstituteGeneric - Recursively replaces Generic markers with a concrete type.
  * Specialized for Effector units to avoid breaking their signatures.
+ * Includes explicit support for Partial<Generic> wrapper.
  */
 export type SubstituteGeneric<T, Replacement, ID extends string = 'T'> =
   T extends Generic<ID>
     ? Replacement
+    : T extends Partial<Generic<ID>>
+      ? Partial<Replacement>
     : T extends StoreWritable<infer V>
       ? StoreWritable<SubstituteGeneric<V, Replacement, ID>>
     : T extends Store<infer V>
