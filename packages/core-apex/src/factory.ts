@@ -139,7 +139,7 @@ function walkAlloc(
           ? is.unit(val)
             ? val
             : createStore(val)
-          : createStore(f.initial);
+          : createStore(f.initial ?? null);
       // Wrap stores in safeUnit for zombie protection
       if (is.store(initial)) {
         initial = safeUnit(initial, ctrl);

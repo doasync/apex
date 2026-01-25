@@ -20,9 +20,10 @@ export const define = {
    * Creates a generic type marker.
    * Used to define models with generic types that are resolved at instantiation.
    * @template ID - The identifier for the generic type (defaults to "T").
+   * @param id - Optional identifier to override the default "T".
    * @returns A Generic<ID> marker.
    */
-  type: <ID extends string = 'T'>(): Generic<ID> => ({}) as any,
+  type: <ID extends string = 'T'>(id?: ID): Generic<ID> => ({}) as any,
 
   /**
    * Creates a store definition with an initial default value.

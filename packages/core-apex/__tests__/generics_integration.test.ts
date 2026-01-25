@@ -58,15 +58,16 @@ describe('Generics Integration in Core-Apex', () => {
         },
       });
 
-      const userPagination = create<User, typeof PaginationModel>(
-        PaginationModel,
-      );
+      const userPagination = create<User, typeof PaginationModel>(PaginationModel);
 
       expectTypeOf(userPagination.items).toEqualTypeOf<StoreWritable<User[]>>();
       expectTypeOf(userPagination.total).toEqualTypeOf<StoreWritable<number>>();
-      expectTypeOf(userPagination.nextPage).toEqualTypeOf<
-        EventCallable<void>
-      >();
+
+      // Strict functional check logic:
+      expectTypeOf(userPagination.nextPage).toBeCallableWith(); // accepts void/no-args
+      expectTypeOf(userPagination.nextPage).returns.toEqualTypeOf<void>();
+      expectTypeOf(userPagination.nextPage).toEqualTypeOf<EventCallable<void>>();
+      expectTypeOf(userPagination.nextPage).toHaveProperty('watch'); // Ensures it's an Effector Event
     });
 
     it('Form Field Model', () => {
@@ -88,9 +89,7 @@ describe('Generics Integration in Core-Apex', () => {
       expectTypeOf(nameField.onChange).toEqualTypeOf<EventCallable<string>>();
 
       const ageField = create<number, typeof FieldModel>(FieldModel);
-      expectTypeOf(ageField.value).toEqualTypeOf<
-        StoreWritable<number | string>
-      >();
+      expectTypeOf(ageField.value).toEqualTypeOf<StoreWritable<number | string>>();
     });
   });
 
@@ -106,9 +105,31 @@ describe('Generics Integration in Core-Apex', () => {
 
       const instance = create<User, typeof UpdateModel>(UpdateModel);
 
-      expectTypeOf(instance.update).toEqualTypeOf<
-        EventCallable<Partial<User>>
-      >();
+      expectTypeOf(instance.update).toEqualTypeOf<EventCallable<Partial<User>>>();
+    });
+
+    it('should handle Multi-Generic (Map-based substitution)', () => {
+      const $A = define.type('A');
+      const $B = define.type('B');
+
+      const PairModel = model({
+        props: {
+          first: define.store<typeof $A | null>(null),
+          second: define.store<typeof $B | null>(null),
+          swap: define.event<{ a: typeof $A; b: typeof $B }>(),
+        },
+      });
+
+      interface TypeArgs {
+        A: number;
+        B: string;
+      }
+
+      const instance = create<TypeArgs, typeof PairModel>(PairModel);
+
+      expectTypeOf(instance.first).toEqualTypeOf<StoreWritable<number | null>>();
+      expectTypeOf(instance.second).toEqualTypeOf<StoreWritable<string | null>>();
+      expectTypeOf(instance.swap).toEqualTypeOf<EventCallable<{ a: number; b: string }>>();
     });
   });
 });
