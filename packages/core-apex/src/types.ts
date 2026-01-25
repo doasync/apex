@@ -1,5 +1,8 @@
 import type { Store, Event, Effect, StoreWritable, EventCallable } from 'effector';
 
+declare const T_MARKER: unique symbol;
+export type Generic<ID extends string = 'T'> = { [T_MARKER]: ID };
+
 // ============================================================================
 // 1. DEFINITIONS (INSTRUCTION SET)
 // ============================================================================
@@ -82,7 +85,34 @@ export type ModeGroup<ParentProps, SourceValue, CaseKeys extends string> = {
 };
 
 // ============================================================================
-// 3. MODEL CONFIGURATION
+// 3. UTILITIES
+// ============================================================================
+
+/**
+ * SubstituteGeneric - Recursively replaces Generic markers with a concrete type.
+ * Specialized for Effector units to avoid breaking their signatures.
+ */
+export type SubstituteGeneric<T, Replacement, ID extends string = 'T'> =
+  T extends Generic<ID>
+    ? Replacement
+    : T extends StoreWritable<infer V>
+      ? StoreWritable<SubstituteGeneric<V, Replacement, ID>>
+    : T extends Store<infer V>
+      ? Store<SubstituteGeneric<V, Replacement, ID>>
+    : T extends EventCallable<infer V>
+      ? EventCallable<SubstituteGeneric<V, Replacement, ID>>
+    : T extends Event<infer V>
+      ? Event<SubstituteGeneric<V, Replacement, ID>>
+    : T extends Effect<infer P, infer D, infer F>
+      ? Effect<SubstituteGeneric<P, Replacement, ID>, SubstituteGeneric<D, Replacement, ID>, SubstituteGeneric<F, Replacement, ID>>
+    : T extends Array<infer U>
+      ? Array<SubstituteGeneric<U, Replacement, ID>>
+    : T extends object
+      ? { [K in keyof T]: SubstituteGeneric<T[K], Replacement, ID> }
+      : T;
+
+// ============================================================================
+// 4. MODEL CONFIGURATION
 // ============================================================================
 
 export interface Model<

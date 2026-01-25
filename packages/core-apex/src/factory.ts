@@ -20,6 +20,7 @@ import type {
   InferInstance,
   ResolveShape,
   DeepPartial,
+  SubstituteGeneric,
 } from './types';
 import {
   INSTANCES,
@@ -50,10 +51,12 @@ import {
  * @param legacyOverrides - Optional overrides for legacy calling pattern
  * @returns An instance of the model with all properties and logic wired
  */
-export function create<M extends Model>(
+export function create<GenericType = void, M extends Model = Model>(
   optionsOrModel: M | CreateOptions<M>,
   legacyOverrides?: DeepPartial<InferInstance<M>>,
-): InferInstance<M> {
+): GenericType extends void
+  ? InferInstance<M>
+  : SubstituteGeneric<InferInstance<M>, GenericType> {
   let modelDef: M;
   let props: DeepPartial<InferInstance<M>> = {};
   let context: any = {};

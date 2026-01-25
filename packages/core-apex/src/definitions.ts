@@ -5,6 +5,7 @@ import type {
   DefDerived,
   DefEffect,
   DefArray,
+  Generic,
 } from './types';
 
 /**
@@ -15,6 +16,14 @@ import type {
  * derived stores, and arrays.
  */
 export const define = {
+  /**
+   * Creates a generic type marker.
+   * Used to define models with generic types that are resolved at instantiation.
+   * @template ID - The identifier for the generic type (defaults to "T").
+   * @returns A Generic<ID> marker.
+   */
+  type: <ID extends string = 'T'>(): Generic<ID> => ({}) as any,
+
   /**
    * Creates a store definition with an initial default value.
    * @template T - The type of the store's value.

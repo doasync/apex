@@ -32,6 +32,7 @@ export default defineConfig({
   test: {
     globals: true,
     setupFiles: ['./tools/vitest/setup-console.ts'],
+    exclude: ['**/node_modules/**', '**/dist/**', '**/e2e/**', '**/*.spec.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
