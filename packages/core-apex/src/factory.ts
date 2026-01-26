@@ -29,11 +29,13 @@ import type { Generic, T_MARKER } from './mapper';
 import {
   INSTANCES,
   CONTROLLERS,
+  type InstancesCache,
   createLifecycleCtrl,
   safeUnit,
   setConstructionDepth,
   attachReset,
   resetMemoryState,
+  purgeInstances,
 } from './lifecycle';
 
 // ============================================================================
@@ -100,7 +102,7 @@ export function create(optionsOrModel: any, ...args: any[]): any {
 
   const desc = modelDef.$descriptor;
   const mem = new Array(desc.totalSize);
-  (mem as any)[INSTANCES] = {};
+  (mem as any)[INSTANCES] = new Map() as InstancesCache;
   (mem as any)[CONTROLLERS] = new Map<number, any>();
   const rootCtrl = createLifecycleCtrl('root', true);
   (mem as any)[CONTROLLERS].set(0, rootCtrl);
@@ -294,6 +296,9 @@ function walkLogic(
             const oldOffset = offset + oldDesc.offset;
             const oldCtrl = (mem as any)[CONTROLLERS].get(oldOffset);
             if (oldCtrl) oldCtrl.deactivate();
+
+            // Purge accessor instances for the old mode from cache
+            purgeInstances(mem, INSTANCES, oldOffset, oldDesc.descriptor.totalSize);
           }
 
           clearNode(currentRegion);

@@ -5,6 +5,7 @@ import {
   INSTANCES,
   CONTROLLERS,
   type LifecycleCtrl,
+  type InstancesCache,
 } from './lifecycle';
 import {
   getConstructionDepth,
@@ -184,11 +185,24 @@ export function defineFeature(
         );
       }
       const mem = this.memory as any;
-      const cache = mem[instancesSymbol] || (mem[instancesSymbol] = {});
+      const cache = mem[instancesSymbol] as InstancesCache;
       const abs = this.baseOffset + descriptor.offset;
-      if (cache[abs]) return cache[abs];
-      const inst = new descriptor.descriptor.AccessorClass(this.memory, abs);
-      return (cache[abs] = inst);
+
+      // Use nested Map structure for cache to avoid key collisions in recursive structures
+      // where different models might share the same base offset.
+      // Cache structure: Map<Offset, Map<AccessorClass, Instance>>
+      let sub = cache.get(abs);
+      if (!sub || !(sub instanceof Map)) {
+        sub = new Map<any, any>();
+        cache.set(abs, sub);
+      }
+
+      const klass = descriptor.descriptor.AccessorClass;
+      if (sub.has(klass)) return sub.get(klass);
+
+      const inst = new klass(this.memory, abs);
+      sub.set(klass, inst);
+      return inst;
     },
     enumerable: true,
     configurable: true,
@@ -241,13 +255,21 @@ export function defineModeGroup(
               );
             }
             const mem = this.memory as any;
-            const cache = mem[instancesSymbol] || (mem[instancesSymbol] = {});
+            const cache = mem[instancesSymbol] as InstancesCache;
             const abs = this.baseOffset + caseDesc.offset;
-            if (cache[abs]) return cache[abs];
-            return (cache[abs] = new caseDesc.descriptor.AccessorClass(
-              this.memory,
-              abs,
-            ));
+
+            let sub = cache.get(abs);
+            if (!sub || !(sub instanceof Map)) {
+              sub = new Map<any, any>();
+              cache.set(abs, sub);
+            }
+
+            const klass = caseDesc.descriptor.AccessorClass;
+            if (sub.has(klass)) return sub.get(klass);
+
+            const inst = new klass(this.memory, abs);
+            sub.set(klass, inst);
+            return inst;
           },
           enumerable: true,
           configurable: true,

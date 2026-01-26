@@ -9,6 +9,8 @@ export const INSTANCES = Symbol.for('effector-model.instances');
 export const CONTROLLERS = Symbol.for('apex.controllers');
 export const RAW_UNIT = Symbol.for('apex.rawUnit');
 
+export type InstancesCache = Map<number, Map<any, any>>;
+
 // ============================================================================
 // 2. LIFECYCLE STATE VARIABLES
 // ============================================================================
@@ -151,6 +153,33 @@ export function attachReset(
     for (const c in desc.modes[g].cases) {
       const cm = desc.modes[g].cases[c];
       attachReset(cm.descriptor, memory, baseOffset + cm.offset, trigger);
+    }
+  }
+}
+
+/**
+ * Purges accessor instances from the cache for a specific memory range.
+ * Used during mode switching to prevent memory fragmentation and leaks.
+ *
+ * @param memory - The shared memory array
+ * @param instancesSymbol - The symbol for the instances cache
+ * @param startOffset - The start offset of the range to purge
+ * @param size - The size of the range to purge
+ */
+export function purgeInstances(
+  memory: any[],
+  instancesSymbol: symbol,
+  startOffset: number,
+  size: number,
+): void {
+  const cache = (memory as any)[instancesSymbol] as InstancesCache;
+  if (!cache || !(cache instanceof Map)) return;
+
+  const endOffset = startOffset + size;
+
+  for (const abs of cache.keys()) {
+    if (typeof abs === 'number' && abs >= startOffset && abs < endOffset) {
+      cache.delete(abs);
     }
   }
 }

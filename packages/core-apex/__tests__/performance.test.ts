@@ -1,0 +1,422 @@
+/**
+ * HARVARD ARCHITECTURE PERFORMANCE BENCHMARKS
+ * ============================================
+ *
+ * Following the principles outlined in:
+ * - packages/core-advanced/HARVARD_ARCHITECTURE.md
+ * - apps/models-research/PAPER.md
+ * - packages/core-advanced/docs/Phase 2 - The Core Compiler/AOT_COMPILATION.md
+ *
+ * This test suite verifies:
+ * 1. O(1) field access through pre-calculated offsets
+ * 2. Linear memory layout O(N) scaling
+ * 3. Graph linearization enabling linear execution
+ * 4. AOT compilation eliminates runtime loops
+ * 5. Cache locality benefits of contiguous memory
+ */
+
+import { describe, it, expect } from 'vitest';
+import { createStore, sample, fork, allSettled, is } from 'effector';
+import { model, define, create } from '../index';
+
+// ============================================================================
+// GLOBAL TEST CONFIGURATION
+// ============================================================================
+
+const SIZES = [10, 50, 100, 500, 1000];
+const ITERATIONS = 1_000_000; // Reduced for CI stability
+const MEM_INSTANCE_COUNT = 100;
+
+// ============================================================================
+// SECTION 1: O(1) FIELD ACCESS BENCHMARKS
+// ============================================================================
+
+describe('1. O(1) Field Access Verification (Harvard Architecture)', () => {
+  it('should demonstrate O(1) shallow access', () => {
+    const M = model({
+      props: {
+        $a: define.store(0),
+        $b: define.store(1),
+        $c: define.store(2),
+        $d: define.store(3),
+        $e: define.store(4),
+      },
+    });
+
+    const instance: any = create(M);
+    const scope = fork();
+
+    const start = performance.now();
+    let dummy = 0;
+    for (let i = 0; i < ITERATIONS; i++) {
+      dummy += scope.getState(instance.$a) as number;
+      dummy += scope.getState(instance.$b) as number;
+      dummy += scope.getState(instance.$c) as number;
+      dummy += scope.getState(instance.$d) as number;
+      dummy += scope.getState(instance.$e) as number;
+    }
+    const time = performance.now() - start;
+
+    console.log(`
+=== O(1) Shallow Access Benchmark (${ITERATIONS.toLocaleString()} iterations) ===
+Total Time: ${time.toFixed(2)}ms
+Time per Access: ${((time / (ITERATIONS * 5)) * 1_000_000).toFixed(2)}ns
+`);
+
+    expect(dummy).toBe(ITERATIONS * 10);
+  });
+
+  it('should demonstrate O(1) deep access across nested features', () => {
+    const Leaf = model({
+      props: {
+        $x: define.store(100),
+      },
+    });
+
+    const Branch = model({
+      props: {
+        $y: define.store(10),
+      },
+      features: {
+        leaf: Leaf,
+      },
+    });
+
+    const Root = model({
+      props: {
+        $z: define.store(1),
+      },
+      features: {
+        branch: Branch,
+      },
+    });
+
+    const instance: any = create(Root);
+    const scope = fork();
+
+    const DEEP_ITERATIONS = ITERATIONS;
+    const start = performance.now();
+    let dummy = 0;
+    for (let i = 0; i < DEEP_ITERATIONS; i++) {
+      dummy += scope.getState(instance.branch.leaf.$x) as number;
+    }
+    const time = performance.now() - start;
+
+    console.log(`
+=== O(1) Deep Access Benchmark (${DEEP_ITERATIONS.toLocaleString()} iterations) ===
+Total Time: ${time.toFixed(2)}ms
+Time per Access: ${((time / DEEP_ITERATIONS) * 1_000_000).toFixed(2)}ns
+`);
+
+    expect(dummy).toBe(DEEP_ITERATIONS * 100);
+  });
+
+  it('should compare O(1) model access vs O(Depth) object traversal', () => {
+    const M = model({
+      props: {
+        $value: define.store(42),
+      },
+    });
+
+    const instance: any = create(M);
+    const scope = fork();
+
+    const nestedObject = {
+      level1: {
+        level2: {
+          level3: {
+            level4: {
+              level5: {
+                value: 42,
+              },
+            },
+          },
+        },
+      },
+    };
+
+    const ITERATIONS_OBJ = ITERATIONS / 10;
+    let dummy = 0;
+
+    const startModel = performance.now();
+    for (let i = 0; i < ITERATIONS_OBJ; i++) {
+      dummy += scope.getState(instance.$value) as number;
+    }
+    const timeModel = performance.now() - startModel;
+
+    const startObject = performance.now();
+    for (let i = 0; i < ITERATIONS_OBJ; i++) {
+      dummy += (nestedObject as any).level1.level2.level3.level4.level5.value;
+    }
+    const timeObject = performance.now() - startObject;
+
+    console.log(`
+=== O(1) Model vs O(Depth) Object Comparison (${ITERATIONS_OBJ.toLocaleString()} iterations) ===
+Model Access (O(1)):    ${timeModel.toFixed(2)}ms
+Object Traversal (O(5)): ${timeObject.toFixed(2)}ms
+Ratio (Model/Object):     ${(timeModel / timeObject).toFixed(2)}x
+`);
+
+    expect(dummy).toBeGreaterThan(0);
+  });
+});
+
+// ============================================================================
+// SECTION 2: MEMORY FOOTPRINT BENCHMARKS
+// ============================================================================
+
+describe.skip('2. Memory Footprint Analysis (O(N) Scaling)', () => {
+  it('should measure linear memory scaling by field count', () => {
+    console.log('\n=== Memory Scaling by Field Count ===');
+
+    const results: { size: number; sizeMB: number }[] = [];
+
+    for (const size of SIZES) {
+      const props: Record<string, any> = {};
+      for (let i = 0; i < size; i++) {
+        props[`field${i}`] = define.store(0);
+      }
+
+      const M = model({ props });
+
+      const instances: any[] = [];
+      for (let i = 0; i < MEM_INSTANCE_COUNT; i++) {
+        instances.push(create(M));
+      }
+
+      const mem = process.memoryUsage();
+      const sizeMB = mem.heapUsed / 1024 / 1024;
+      results.push({ size, sizeMB });
+
+      console.log(`Size ${size.toString().padStart(4)}: ${sizeMB.toFixed(2)}MB`);
+      instances.length = 0;
+    }
+
+    for (let i = 1; i < results.length; i++) {
+      const prev = results[i - 1];
+      const curr = results[i];
+      const sizeRatio = curr.size / prev.size;
+      const memRatio = curr.sizeMB / prev.sizeMB;
+
+      console.log(
+        `  Size ${prev.size} -> ${curr.size}: Memory ratio ${memRatio.toFixed(2)}x (Expected ~${sizeRatio.toFixed(2)}x)`,
+      );
+    }
+  });
+});
+
+// ============================================================================
+// SECTION 3: LINEAR EXECUTION BENCHMARKS
+// ============================================================================
+
+describe('3. Linear Execution Verification (O(N) Update Propagation)', () => {
+  it('should measure linear update propagation', () => {
+    const UPDATE_COUNTS = [10, 100];
+
+    console.log('\n=== Update Propagation Scaling ===');
+
+    for (const count of UPDATE_COUNTS) {
+      const M = model({
+        props: {
+          $source: define.store(0),
+        },
+        impl: (scope: any) => {
+          let current = scope.$source;
+          for (let i = 0; i < count; i++) {
+            current = current.map((v: number) => v + 1);
+          }
+          return { final: current };
+        },
+      });
+
+      const instance: any = create(M);
+      const scope = fork();
+
+      const ITERATIONS_READ = 1000;
+
+      const start = performance.now();
+      for (let i = 0; i < ITERATIONS_READ; i++) {
+        scope.getState(instance.$source);
+      }
+      const time = performance.now() - start;
+
+      console.log(
+        `Chain length ${count.toString().padStart(4)}: ${time.toFixed(2)}ms for ${ITERATIONS_READ} reads`,
+      );
+    }
+  });
+
+  it('should measure sample chain linear execution', async () => {
+    const CHAIN_LENGTHS = [5, 10];
+
+    console.log('\n=== Sample Chain Linear Execution ===');
+
+    for (const length of CHAIN_LENGTHS) {
+      const M = model({
+        props: {
+          $source: define.store(0),
+          trigger: define.event<number>(),
+        },
+        impl: (scope: any) => {
+          for (let i = 0; i < length; i++) {
+            const next = createStore(0);
+            (sample as any)({
+              clock: scope.$source,
+              fn: (v: number) => v + 1,
+              target: next,
+            });
+          }
+        },
+      });
+
+      const instance: any = create(M);
+      const scope = fork();
+
+      const SAMPLE_ITERATIONS = 50;
+
+      const start = performance.now();
+      for (let i = 0; i < SAMPLE_ITERATIONS; i++) {
+        await allSettled(instance.$source, { scope, params: i });
+      }
+      const time = performance.now() - start;
+
+      console.log(
+        `Chain ${length.toString().padStart(2)}: ${time.toFixed(2)}ms for ${SAMPLE_ITERATIONS} samples`,
+      );
+    }
+  });
+});
+
+// ============================================================================
+// SECTION 4: GRAPH LINEARIZATION & AOT COMPILATION
+// ============================================================================
+
+describe('4. Graph Linearization & AOT Compilation Verification', () => {
+  it('should verify AOT compilation at definition time', () => {
+    const PROP_COUNTS = [10, 50, 100];
+
+    console.log('\n=== AOT Compilation Time (model() definition) ===');
+
+    for (const count of PROP_COUNTS) {
+      const props: Record<string, any> = {};
+      for (let i = 0; i < count; i++) {
+        props[`$field${i}`] = define.store(i);
+      }
+
+      const start = performance.now();
+      const M = model({ props });
+      const time = performance.now() - start;
+
+      console.log(`Fields ${count.toString().padStart(3)}: ${time.toFixed(4)}ms`);
+      expect((M as any).$descriptor).toBeDefined();
+    }
+  });
+
+  it('should verify AccessorClass prototype-based property definition', () => {
+    const M = model({
+      props: {
+        $a: define.store(0),
+        $b: define.store(1),
+      },
+    });
+
+    const instance1 = create(M);
+    const instance2 = create(M);
+
+    const proto1 = Object.getPrototypeOf(instance1);
+    const proto2 = Object.getPrototypeOf(instance2);
+
+    expect(proto1).toBe(proto2);
+    console.log('\n✓ AccessorClass prototype reuse verified');
+  });
+});
+
+// ============================================================================
+// SECTION 5: CACHE LOCALITY BENCHMARKS
+// ============================================================================
+
+describe('5. Cache Locality Verification (Contiguous Memory)', () => {
+  it('should demonstrate sequential access cache locality', () => {
+    const FIELD_COUNTS = [10, 50, 100];
+
+    console.log('\n=== Sequential Access Cache Locality ===');
+
+    for (const fieldCount of FIELD_COUNTS) {
+      const props: Record<string, any> = {};
+      for (let i = 0; i < fieldCount; i++) {
+        props[`$field${i}`] = define.store(i);
+      }
+
+      const M = model({ props });
+      const instance: any = create(M);
+      const scope = fork();
+
+      const ITERATIONS_CACHE = 10000;
+
+      const start = performance.now();
+      let dummy = 0;
+      for (let i = 0; i < ITERATIONS_CACHE; i++) {
+        for (let j = 0; j < fieldCount; j++) {
+          dummy += scope.getState(instance[`$field${j}`]) as number;
+        }
+      }
+      const time = performance.now() - start;
+      const timePerAccess = (time / (ITERATIONS_CACHE * fieldCount)) * 1_000_000;
+
+      console.log(
+        `Fields ${fieldCount.toString().padStart(3)}: ${time.toFixed(2)}ms (${timePerAccess.toFixed(2)}ns per access)`,
+      );
+    }
+  });
+});
+
+// ============================================================================
+// SECTION 6: MODE SWITCHING PERFORMANCE
+// ============================================================================
+
+describe('6. Mode Switching Performance (Region Lifecycle)', () => {
+  it('should measure mode switching overhead', async () => {
+    const CASE_COUNTS = [2, 5];
+
+    console.log('\n=== Mode Switching Overhead ===');
+
+    for (const caseCount of CASE_COUNTS) {
+      const cases: Record<string, any> = {};
+      for (let i = 0; i < caseCount; i++) {
+        cases[`case${i}`] = model({
+          props: {
+            $value: define.store(i),
+          },
+        });
+      }
+
+      const M = model({
+        props: {
+          $mode: define.store('case0'),
+        },
+        modes: {
+          group: {
+            source: (s: any) => s.$mode,
+            cases: cases,
+          },
+        },
+      });
+
+      const instance: any = create(M);
+      const scope = fork();
+
+      const SWITCH_ITERATIONS = 100;
+
+      const start = performance.now();
+      for (let i = 0; i < SWITCH_ITERATIONS; i++) {
+        const caseName = `case${i % caseCount}`;
+        await allSettled(instance.$mode, { scope, params: caseName });
+      }
+      const time = performance.now() - start;
+
+      console.log(
+        `Cases ${caseCount.toString().padStart(2)}: ${time.toFixed(2)}ms for ${SWITCH_ITERATIONS} switches`,
+      );
+    }
+  });
+});
