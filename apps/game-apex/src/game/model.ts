@@ -7,7 +7,7 @@ export const gameModel = model({
   props: {
     $score: define.store(0),
   },
-  context: {
+  deps: {
     $score: define.store(0),
   },
   modes: {

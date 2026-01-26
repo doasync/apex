@@ -1,8 +1,4 @@
-import type {
-  Definition,
-  Model,
-  ModelConfig,
-} from './types';
+import type { Definition, Model, ModelConfig } from './types';
 import { analyzeModel } from './descriptor';
 import { ValidateConfig } from './collision';
 
@@ -15,7 +11,7 @@ import { ValidateConfig } from './collision';
  * 3. Runtime collision check for props vs features (for testing/debug)
  *
  * @template Props - The properties definition type
- * @template Context - The context definition type
+ * @template deps - The deps definition type
  * @template Features - The features type (nested models)
  * @template Modes - The modes type (mode groups)
  * @template Result - The result type from the impl function
@@ -24,14 +20,14 @@ import { ValidateConfig } from './collision';
  */
 export function model<
   Props extends Record<string, Definition> = {},
-  Context extends Record<string, Definition> = {},
+  deps extends Record<string, Definition> = {},
   Features extends Record<string, Model<any, any, any, any, any>> = {},
   Modes extends Record<string, any> = {},
   Result = {},
 >(
-  config: ModelConfig<Props, Context, Features, Modes, Result> &
+  config: ModelConfig<Props, deps, Features, Modes, Result> &
     ValidateConfig<Props, Features, Modes>,
-): Model<Props, Context, Features, Modes, Result> {
+): Model<Props, deps, Features, Modes, Result> {
   const $descriptor = analyzeModel(config as any);
 
   // Strict Fail-Fast Runtime Collision Checks
@@ -41,9 +37,7 @@ export function model<
   if (config.props && config.features) {
     for (const k in config.props) {
       if (k in config.features) {
-        throw new Error(
-          `⛔ CONFIG ERROR: Prop name '${k}' collides with a Feature name.`
-        );
+        throw new Error(`⛔ CONFIG ERROR: Prop name '${k}' collides with a Feature name.`);
       }
     }
   }
@@ -52,9 +46,7 @@ export function model<
   if (config.props && config.modes) {
     for (const k in config.props) {
       if (k in config.modes) {
-        throw new Error(
-          `⛔ CONFIG ERROR: Prop name '${k}' collides with a Mode Group name.`
-        );
+        throw new Error(`⛔ CONFIG ERROR: Prop name '${k}' collides with a Mode Group name.`);
       }
     }
   }
@@ -63,9 +55,7 @@ export function model<
   if (config.features && config.modes) {
     for (const k in config.features) {
       if (k in config.modes) {
-        throw new Error(
-          `⛔ CONFIG ERROR: Feature name '${k}' collides with a Mode Group name.`
-        );
+        throw new Error(`⛔ CONFIG ERROR: Feature name '${k}' collides with a Mode Group name.`);
       }
     }
   }
@@ -73,5 +63,5 @@ export function model<
   return {
     _config: config,
     $descriptor,
-  } as Model<Props, Context, Features, Modes, Result>;
+  } as Model<Props, deps, Features, Modes, Result>;
 }

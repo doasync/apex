@@ -49,7 +49,7 @@ import {
  *
  * Supports two calling patterns:
  * - Legacy: create(model, overrides)
- * - Modern: create({ model, context, props })
+ * - Modern: create({ model, deps, props })
  *
  * @param optionsOrModel - Either the model definition (legacy) or CreateOptions object (modern)
  * @param legacyOverrides - Optional overrides for legacy calling pattern
@@ -73,19 +73,15 @@ export function create<G = Generic<'T'>, M extends Model = Model>(
 export function create(optionsOrModel: any, ...args: any[]): any {
   let modelDef: any;
   let props: any = {};
-  let context: any = {};
+  let deps: any = {};
 
   const legacyOverridesArg = args[0];
 
-  // Support both create(model, overrides) and create({ model, context, props })
-  if (
-    typeof optionsOrModel === 'object' &&
-    optionsOrModel !== null &&
-    'model' in optionsOrModel
-  ) {
-    // Modern calling pattern: create({ model, context, props })
+  // Support both create(model, overrides) and create({ model, deps, props })
+  if (typeof optionsOrModel === 'object' && optionsOrModel !== null && 'model' in optionsOrModel) {
+    // Modern calling pattern: create({ model, deps, props })
     modelDef = optionsOrModel.model;
-    context = optionsOrModel.context || {};
+    deps = optionsOrModel.deps || {};
     props = optionsOrModel.props || {};
   } else if (
     typeof optionsOrModel === 'object' &&
@@ -99,7 +95,7 @@ export function create(optionsOrModel: any, ...args: any[]): any {
     // Fallback
     modelDef = optionsOrModel;
     props = {};
-    context = {};
+    deps = {};
   }
 
   const desc = modelDef.$descriptor;
@@ -114,7 +110,7 @@ export function create(optionsOrModel: any, ...args: any[]): any {
   try {
     setConstructionDepth(1);
     walkAlloc(modelDef, 0, props, rootCtrl, mem);
-    walkLogic(modelDef, inst, 0, true, context, mem);
+    walkLogic(modelDef, inst, 0, true, deps, mem);
   } finally {
     setConstructionDepth(0);
   }
@@ -139,13 +135,7 @@ export function create(optionsOrModel: any, ...args: any[]): any {
  * @param ctrl - The lifecycle controller for this region
  * @param mem - The shared memory array
  */
-function walkAlloc(
-  m: Model,
-  offset: number,
-  overrides: any,
-  ctrl: any,
-  mem: any[],
-): void {
+function walkAlloc(m: Model, offset: number, overrides: any, ctrl: any, mem: any[]): void {
   const d = m.$descriptor;
 
   // Register controller for this region start (crucial for Accessor lookup)
@@ -209,13 +199,7 @@ function walkAlloc(
         // Modes have their own lifecycle - initially inactive
         const caseCtrl = createLifecycleCtrl(`${gn}.${cn}`, false);
 
-        walkAlloc(
-          m._config.modes[gn].cases[cn],
-          caseOffset,
-          overrides?.[gn]?.[cn],
-          caseCtrl,
-          mem,
-        );
+        walkAlloc(m._config.modes[gn].cases[cn], caseOffset, overrides?.[gn]?.[cn], caseCtrl, mem);
       }
     }
   }
@@ -235,8 +219,8 @@ function walkAlloc(
  * @param m - The model definition
  * @param instance - The model instance
  * @param offset - The base offset in memory for this model
- * @param isRoot - Whether this is the root model (receives context)
- * @param ctx - The context object for the root model
+ * @param isRoot - Whether this is the root model (receives deps)
+ * @param ctx - The deps object for the root model
  * @param mem - The shared memory array
  */
 function walkLogic(
@@ -251,9 +235,7 @@ function walkLogic(
 
   // Execute implementation function and assign results to instance
   if (m._config.impl) {
-    const args = isRoot
-      ? [instance, { context: ctx }]
-      : [instance, { context: {} }];
+    const args = isRoot ? [instance, { deps: ctx }] : [instance, { deps: {} }];
 
     const res = (m._config.impl as any)(...args);
     if (res && typeof res === 'object' && !('__LOCK__' in res)) {
@@ -265,14 +247,7 @@ function walkLogic(
   if (m._config.features) {
     for (const k in m._config.features) {
       const featInst = instance[k];
-      walkLogic(
-        m._config.features[k],
-        featInst,
-        offset + d.features[k].offset,
-        false,
-        ctx,
-        mem,
-      );
+      walkLogic(m._config.features[k], featInst, offset + d.features[k].offset, false, ctx, mem);
     }
   }
 
@@ -300,12 +275,7 @@ function walkLogic(
       for (const cn in modeCases) {
         caseResetEvents[cn] = createEvent();
         const cDesc = d.modes[gn].cases[cn];
-        attachReset(
-          cDesc.descriptor,
-          mem,
-          offset + cDesc.offset,
-          caseResetEvents[cn],
-        );
+        attachReset(cDesc.descriptor, mem, offset + cDesc.offset, caseResetEvents[cn]);
       }
 
       // Function to switch between mode cases

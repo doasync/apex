@@ -140,17 +140,17 @@ describe('Apex Models Master Suite', () => {
       expect((inst.$s as any)[RAW_UNIT] || inst.$s).toBe($external);
     });
 
-    it('should inject context into impl', () => {
+    it('should inject deps into impl', () => {
       const ctxFx = createEffect<void, string>(() => 'ctx');
       let capturedCtx: any = null;
       const M = model({
-        context: { fx: define.effect<void, string>() },
-        impl: (_: any, { context }: any) => {
-          capturedCtx = context;
+        deps: { fx: define.effect<void, string>() },
+        impl: (_: any, { deps }: any) => {
+          capturedCtx = deps;
           return {};
         },
       } as any);
-      create({ model: M, context: { fx: ctxFx } } as any);
+      create({ model: M, deps: { fx: ctxFx } } as any);
       expect(capturedCtx.fx).toBe(ctxFx);
     });
   });
@@ -719,7 +719,7 @@ describe('Apex Models Master Suite', () => {
     });
 
     const BoeingPilot = model({
-      context: {
+      deps: {
         printer: define.effect<string, void>(),
         $flyRate: define.store(500),
       },
@@ -743,7 +743,7 @@ describe('Apex Models Master Suite', () => {
           cases: { flight: FlightMode, ground: GroundMode },
         },
       },
-      impl: (scope: any, { context }: any) => {
+      impl: (scope: any, { deps }: any) => {
         const $pendingPayout = createStore(0);
 
         // Ground: Take off -> Switch to Flight
@@ -763,7 +763,7 @@ describe('Apex Models Master Suite', () => {
         // Accumulate Pay
         sample({
           clock: scope.pilot.incFlights,
-          source: { current: $pendingPayout, rate: context.$flyRate },
+          source: { current: $pendingPayout, rate: deps.$flyRate },
           fn: ({ current, rate }: any) => current + rate,
           target: $pendingPayout,
         } as any);
@@ -797,7 +797,7 @@ describe('Apex Models Master Suite', () => {
               : `On Ground (Fuel: ${state.fuelLevel}%)`;
             return `Report for ${state.name} (${scope.person.employer}): ${report}. Pending Pay: ${state.payout}$`;
           },
-          target: context.printer,
+          target: deps.printer,
         } as any);
 
         return { $pendingPayout };
@@ -811,7 +811,7 @@ describe('Apex Models Master Suite', () => {
       // --- Factory Usage with Overrides ---
       const captainPilot: any = create({
         model: BoeingPilot,
-        context: {
+        deps: {
           printer: loggerFx,
           $flyRate: createStore(1500),
         },

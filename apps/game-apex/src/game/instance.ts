@@ -11,12 +11,12 @@ sample({ clock: updateScore, target: $score });
 // Game instance
 export const game = create({
   model: gameModel,
-  context: { $score },
+  deps: { $score },
   props: { $score },
 });
 
 // Stats instance
 export const stats = create({
   model: statsModel,
-  context: { $score },
+  deps: { $score },
 });

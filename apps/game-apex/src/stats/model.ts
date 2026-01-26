@@ -6,11 +6,11 @@ export const statsModel = model({
   props: {
     $totalLosingTime: define.store(0),
   },
-  context: {
+  deps: {
     $score: define.store(0),
   },
-  impl(instance, { context }) {
-    const $isLosing = context.$score.map((score: number) => score < 0);
+  impl(instance, { deps }) {
+    const $isLosing = deps.$score.map((score: number) => score < 0);
 
     const start = createEvent();
     const stop = createEvent();

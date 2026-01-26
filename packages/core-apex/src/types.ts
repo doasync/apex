@@ -77,9 +77,7 @@ export type InferInstance<M> =
     : never;
 
 export type ModeGroup<ParentProps, SourceValue, CaseKeys extends string> = {
-  source: (
-    scope: ParentProps,
-  ) => Store<SourceValue> | StoreWritable<SourceValue> | SourceValue;
+  source: (scope: ParentProps) => Store<SourceValue> | StoreWritable<SourceValue> | SourceValue;
   match?: (value: SourceValue) => CaseKeys;
   cases: { [Key in CaseKeys]: Model<any, any, any, any, any> };
 };
@@ -94,11 +92,11 @@ export type ModeGroup<ParentProps, SourceValue, CaseKeys extends string> = {
  * @deprecated Use ApplyReplacement from ./mapper instead.
  * Kept for backward compatibility within the codebase.
  */
-export type SubstituteGeneric<
+export type SubstituteGeneric<T, Replacement, ID extends string = 'T'> = ApplyReplacement<
   T,
   Replacement,
-  ID extends string = 'T',
-> = ApplyReplacement<T, Replacement, ID>;
+  ID
+>;
 
 // ============================================================================
 // 4. MODEL CONFIGURATION
@@ -106,47 +104,40 @@ export type SubstituteGeneric<
 
 export interface Model<
   Props extends Record<string, Definition> = any,
-  Context extends Record<string, Definition> = any,
+  deps extends Record<string, Definition> = any,
   Features extends Record<string, Model<any, any, any, any, any>> = any,
   Modes extends Record<string, any> = any,
   Result = any,
 > {
-  _config: ModelConfig<Props, Context, Features, Modes, Result>;
+  _config: ModelConfig<Props, deps, Features, Modes, Result>;
   $descriptor: ModelDescriptor;
 }
 
 export interface ModelConfig<
   Props extends Record<string, Definition> = any,
-  Context extends Record<string, Definition> = any,
+  deps extends Record<string, Definition> = any,
   Features extends Record<string, Model<any, any, any, any, any>> = any,
   Modes extends Record<string, any> = any,
   Result = any,
 > {
   props?: Props;
-  context?: Context;
+  deps?: deps;
   features?: Features;
   modes?: Modes & {
     [K in keyof Modes]: ModeGroup<ResolveShape<Props>, any, any>;
   };
   impl?: (
-    scope: InferInstance<Model<Props, Context, Features, Modes, void>>,
-    env: { context: ResolveShape<Context> },
+    scope: InferInstance<Model<Props, deps, Features, Modes, void>>,
+    env: { deps: ResolveShape<deps> },
   ) => any;
 }
 
 export interface ModelDescriptor {
   props: Record<string, { kind: string; offset: number; initial: any }>;
   features: Record<string, { offset: number; descriptor: ModelDescriptor }>;
-  modes: Record<
-    string,
-    { cases: Record<string, { offset: number; descriptor: ModelDescriptor }> }
-  >;
+  modes: Record<string, { cases: Record<string, { offset: number; descriptor: ModelDescriptor }> }>;
   totalSize: number;
-  AccessorClass: new (
-    memory: unknown[],
-    baseOffset: number,
-    ctrl?: unknown,
-  ) => any;
+  AccessorClass: new (memory: unknown[], baseOffset: number, ctrl?: unknown) => any;
 }
 
 export type GenericKeys<P> = P extends undefined
@@ -173,7 +164,7 @@ export type RequiredInitials<P, Inst> = {
 
 export type CreateOptions<M extends Model, Inst = InferInstance<M>> = {
   model: M;
-  context?: ResolveShape<M['_config']['context']>;
+  deps?: ResolveShape<M['_config']['deps']>;
 } & (GenericKeys<M['_config']['props']> extends never
   ? { props?: DeepPartial<Inst> }
   : {
