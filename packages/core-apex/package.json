@@ -4,5 +4,8 @@
   "type": "module",
   "peerDependencies": {
     "effector": "^23.3.0"
+  },
+  "devDependencies": {
+    "tsd": "^0.33.0"
   }
 }

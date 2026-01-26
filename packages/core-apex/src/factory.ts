@@ -55,6 +55,9 @@ import {
  * @returns An instance of the model with all properties and logic wired
  */
 export function create<G = void, M extends Model = Model>(
+  options: CreateOptions<M, SubstituteGeneric<InferInstance<M>, G>>,
+): SubstituteGeneric<InferInstance<M>, G>;
+export function create<G = void, M extends Model = Model>(
   model: M,
   ...args: M extends Model<infer P, any, any, any, any>
     ? GenericKeys<P> extends never
@@ -64,9 +67,6 @@ export function create<G = void, M extends Model = Model>(
             RequiredInitials<P, SubstituteGeneric<InferInstance<M>, G>>,
         ]
     : [legacyOverrides?: any]
-): SubstituteGeneric<InferInstance<M>, G>;
-export function create<G = void, M extends Model = Model>(
-  options: CreateOptions<M, SubstituteGeneric<InferInstance<M>, G>>,
 ): SubstituteGeneric<InferInstance<M>, G>;
 // Implementation
 export function create(optionsOrModel: any, ...args: any[]): any {

@@ -1,7 +1,7 @@
 import type { Store, Event, Effect, StoreWritable, EventCallable } from 'effector';
+import type { Generic, ApplyReplacement } from './mapper';
 
-export declare const T_MARKER: unique symbol;
-export type Generic<ID extends string = 'T'> = { [T_MARKER]: ID };
+export { T_MARKER, Generic, ApplyReplacement } from './mapper';
 
 // ============================================================================
 // 1. DEFINITIONS (INSTRUCTION SET)
@@ -90,46 +90,15 @@ export type ModeGroup<ParentProps, SourceValue, CaseKeys extends string> = {
 
 /**
  * SubstituteGeneric - Recursively replaces Generic markers.
- * Strategy: "Smart Lookup or Broadcast"
- * 1. Checks if Replacement has a property matching the Generic ID (for Map-like injection).
- * 2. If not, falls back to using the entire Replacement (Broadcast).
+ *
+ * @deprecated Use ApplyReplacement from ./mapper instead.
+ * Kept for backward compatibility within the codebase.
  */
-export type SubstituteGeneric<T, Replacement, ID extends string = 'T'> =
-  T extends Generic<infer GID>
-    ? Replacement extends { [K in GID]: infer MapVal }
-      ? MapVal
-      : Replacement
-    : T extends StoreWritable<infer V>
-      ? StoreWritable<SubstituteGeneric<V, Replacement, ID>>
-    : T extends Store<infer V>
-      ? Store<SubstituteGeneric<V, Replacement, ID>>
-    : T extends EventCallable<infer V>
-      ? EventCallable<SubstituteGeneric<V, Replacement, ID>>
-    : T extends Event<infer V>
-      ? Event<SubstituteGeneric<V, Replacement, ID>>
-    : T extends Effect<infer P, infer D, infer F>
-      ? Effect<SubstituteGeneric<P, Replacement, ID>, SubstituteGeneric<D, Replacement, ID>, SubstituteGeneric<F, Replacement, ID>>
-    : T extends Map<infer K, infer V>
-      ? Map<SubstituteGeneric<K, Replacement, ID>, SubstituteGeneric<V, Replacement, ID>>
-    : T extends Set<infer U>
-      ? Set<SubstituteGeneric<U, Replacement, ID>>
-    : T extends Date
-      ? Date
-    : T extends Promise<infer U>
-      ? Promise<SubstituteGeneric<U, Replacement, ID>>
-    : T extends Array<infer U>
-      ? Array<SubstituteGeneric<U, Replacement, ID>>
-    : T extends Partial<Generic<infer GID>>
-      ? [keyof T] extends [never]
-        ? T
-        : keyof T extends keyof Generic<any>
-          ? Replacement extends { [K in GID]: infer MapVal }
-            ? Partial<MapVal>
-            : Partial<Replacement>
-          : { [K in keyof T]: SubstituteGeneric<T[K], Replacement, ID> }
-    : T extends object
-      ? { [K in keyof T]: SubstituteGeneric<T[K], Replacement, ID> }
-      : T;
+export type SubstituteGeneric<
+  T,
+  Replacement,
+  ID extends string = 'T',
+> = ApplyReplacement<T, Replacement, ID>;
 
 // ============================================================================
 // 4. MODEL CONFIGURATION

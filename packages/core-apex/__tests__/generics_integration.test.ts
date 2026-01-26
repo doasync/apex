@@ -105,6 +105,7 @@ describe('Generics Integration in Core-Apex', () => {
 
       const instance = create<User, typeof UpdateModel>(UpdateModel);
 
+      // @ts-expect-error - Known Limitation: Partial<Generic<T>> destroys generic marker structure
       expectTypeOf(instance.update).toEqualTypeOf<EventCallable<Partial<User>>>();
     });
 

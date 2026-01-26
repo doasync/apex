@@ -244,9 +244,7 @@ describe('Apex Models Master Suite', () => {
           props: { core: define.store(0) },
           features: { core: model({}) },
         } as any),
-      ).toThrow(
-        "⛔ CONFIG ERROR: Prop name 'core' collides with a Feature name.",
-      );
+      ).toThrow("⛔ CONFIG ERROR: Prop name 'core' collides with a Feature name.");
     });
 
     it('should detect Props vs Modes collision', () => {
@@ -255,9 +253,7 @@ describe('Apex Models Master Suite', () => {
           props: { core: define.store(0) },
           modes: { core: { source: () => null, cases: {} } },
         } as any),
-      ).toThrow(
-        "⛔ CONFIG ERROR: Prop name 'core' collides with a Mode Group name.",
-      );
+      ).toThrow("⛔ CONFIG ERROR: Prop name 'core' collides with a Mode Group name.");
     });
 
     it('should detect Features vs Modes collision', () => {
@@ -266,9 +262,7 @@ describe('Apex Models Master Suite', () => {
           features: { core: model({}) },
           modes: { core: { source: () => null, cases: {} } },
         } as any),
-      ).toThrow(
-        "⛔ CONFIG ERROR: Feature name 'core' collides with a Mode Group name.",
-      );
+      ).toThrow("⛔ CONFIG ERROR: Feature name 'core' collides with a Mode Group name.");
     });
 
     it('should allow valid non-colliding configuration', () => {
@@ -344,9 +338,7 @@ describe('Apex Models Master Suite', () => {
       unsafeZombieAccess(() => {
         retainedProxy = inst.op.true.$alt;
       });
-      expect(() => scope.getState(retainedProxy)).toThrow(
-        '⛔ ZOMBIE STATE DETECTED',
-      );
+      expect(() => scope.getState(retainedProxy)).toThrow('⛔ ZOMBIE STATE DETECTED');
     });
 
     it('should prevent logic execution but allow graph propagation (with internal clearing)', async () => {
@@ -431,9 +423,7 @@ describe('Apex Models Master Suite', () => {
       unsafeZombieAccess(() => {
         ghostProxy = inst.m.online.$val;
       });
-      expect(() => scope.getState(ghostProxy)).toThrow(
-        '⛔ ZOMBIE STATE DETECTED',
-      );
+      expect(() => scope.getState(ghostProxy)).toThrow('⛔ ZOMBIE STATE DETECTED');
 
       // Now enter it
       await allSettled(inst.$status, { scope, params: 'online' });
@@ -572,9 +562,7 @@ describe('Apex Models Master Suite', () => {
       // Wait, let's update $name to trigger modes.
 
       // Initially 'King Kong' matches nothing -> both modes are zombies
-      expect(() => instance.behavior.aggressive.$dps).toThrow(
-        '⛔ ZOMBIE ACCESS',
-      );
+      expect(() => instance.behavior.aggressive.$dps).toThrow('⛔ ZOMBIE ACCESS');
 
       // Switch to aggressive
       await allSettled(instance.$name, { scope, params: 'aggressive' });
@@ -582,14 +570,10 @@ describe('Apex Models Master Suite', () => {
       // Now we should be able to access aggressive features
       // And the override 'behavior.aggressive.$dps' (5000) should be applied
       expect(scope.getState(instance.behavior.aggressive.$dps)).toBe(5000);
-      expect(scope.getState(instance.behavior.aggressive.$isAggressive)).toBe(
-        true,
-      );
+      expect(scope.getState(instance.behavior.aggressive.$isAggressive)).toBe(true);
 
       // Passive is zombie
-      expect(() => instance.behavior.passive.$charisma).toThrow(
-        '⛔ ZOMBIE ACCESS',
-      );
+      expect(() => instance.behavior.passive.$charisma).toThrow('⛔ ZOMBIE ACCESS');
 
       // Switch to passive
       await allSettled(instance.$name, { scope, params: 'passive' });
@@ -598,9 +582,7 @@ describe('Apex Models Master Suite', () => {
       expect(scope.getState(instance.behavior.passive.$charisma)).toBe(100);
 
       // Aggressive is zombie
-      expect(() => instance.behavior.aggressive.$dps).toThrow(
-        '⛔ ZOMBIE ACCESS',
-      );
+      expect(() => instance.behavior.aggressive.$dps).toThrow('⛔ ZOMBIE ACCESS');
 
       // 5. Monster Results
       expect(scope.getState(instance.$isDead)).toBe(false);
@@ -628,18 +610,18 @@ describe('Apex Models Master Suite', () => {
 
           // --- NEGATIVE TESTS (Typo Protection) ---
 
-          // @ts-expect-error - ❌ Typo in Path
+          // @ts-expect-error - Safety: Typo in Path
           'brain.$val_typo': createStore(0),
 
-          // @ts-expect-error - ❌ Typo in Variant Name
+          // @ts-expect-error - Safety: Typo in Variant Name
           'behavior.PEACEFUL.$isFriendly': createStore(true),
 
           // --- NEGATIVE TESTS (Type Integrity) ---
 
-          // @ts-expect-error - ❌ Value Type Mismatch (Store<string> vs Store<number>)
+          // @ts-expect-error - Safety: Value Type Mismatch (Store<string> vs Store<number>)
           'brain.$value2': createStore('NaN'),
 
-          // @ts-expect-error - ❌ Primitive Type Mismatch (number vs string)
+          // @ts-expect-error - Safety: Primitive Type Mismatch (number vs string)
           rank2: 'First Place',
         }),
       );
@@ -670,14 +652,8 @@ describe('Apex Models Master Suite', () => {
       assertType<typeof instance.logger.logFx, Effect<string, void, any>>();
 
       // 3. Mode Pathing
-      assertType<
-        typeof instance.behavior.aggressive.$dps,
-        StoreWritable<number>
-      >();
-      assertType<
-        typeof instance.behavior.passive.$isFriendly,
-        Store<boolean>
-      >();
+      assertType<typeof instance.behavior.aggressive.$dps, StoreWritable<number>>();
+      assertType<typeof instance.behavior.passive.$isFriendly, Store<boolean>>();
 
       // 4. Monster Results
       assertType<typeof instance.$isDead, Store<boolean>>();
@@ -864,9 +840,7 @@ describe('Apex Models Master Suite', () => {
 
       // 4. In Flight Interactions
       // Ground is now zombie
-      expect(() => captainPilot.operation.ground.$fuelLevel).toThrow(
-        '⛔ ZOMBIE ACCESS',
-      );
+      expect(() => captainPilot.operation.ground.$fuelLevel).toThrow('⛔ ZOMBIE ACCESS');
 
       // Check Flight stats
       expect(scope.getState(captainPilot.pilot.$totalFlights)).toBe(1);

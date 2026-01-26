@@ -10,16 +10,18 @@ describe('Generics Stress Tests', () => {
   describe('Recursive Models and Deep Substitution', () => {
     it('should handle deep nested substitution', () => {
       const $T = define.type();
-      
+
       const DeepModel = model({
         props: {
           nested: define.store<{ a: { b: { c: typeof $T } } } | null>(null),
-        }
+        },
       });
-      
-      interface Data { val: number }
+
+      interface Data {
+        val: number;
+      }
       const instance = create<Data, typeof DeepModel>(DeepModel);
-      
+
       expect(is.store(instance.nested)).toBe(true);
       assertType<StoreWritable<{ a: { b: { c: Data } } } | null>>(instance.nested);
     });
@@ -29,9 +31,9 @@ describe('Generics Stress Tests', () => {
       const ListModel = model({
         props: {
           items: define.store<Array<typeof $T>>([]),
-        }
+        },
       });
-      
+
       const instance = create<string, typeof ListModel>(ListModel);
       assertType<StoreWritable<string[]>>(instance.items);
     });
@@ -43,9 +45,9 @@ describe('Generics Stress Tests', () => {
       const MapModel = model({
         props: {
           cache: define.store<Map<string, typeof $T>>(new Map()),
-        }
+        },
       });
-      
+
       const instance = create<number, typeof MapModel>(MapModel);
       assertType<Map<string, number>>(instance.cache.getState());
       expect(instance.cache.getState() instanceof Map).toBe(true);
@@ -56,9 +58,9 @@ describe('Generics Stress Tests', () => {
       const SetModel = model({
         props: {
           uniqs: define.store<Set<typeof $T>>(new Set()),
-        }
+        },
       });
-      
+
       const instance = create<string, typeof SetModel>(SetModel);
       assertType<Set<string>>(instance.uniqs.getState());
       expect(instance.uniqs.getState() instanceof Set).toBe(true);
@@ -73,19 +75,21 @@ describe('Generics Stress Tests', () => {
           request: define.effect<void, Promise<typeof $T>, Error>(),
           // Or a store holding a promise
           future: define.store<Promise<typeof $T> | null>(null),
-        }
+        },
       });
-      
-      interface User { id: number }
+
+      interface User {
+        id: number;
+      }
       const instance = create<User, typeof AsyncModel>(AsyncModel);
-      
+
       // Effect return type (done.success.result)
       // Effect doneData
       // Effect return type (done.success.result)
       // Effect doneData
       assertType<Event<Promise<User>>>(instance.request.doneData);
       // Wait, effect<Params, Done, Fail>. doneData is Done.
-      
+
       assertType<Promise<User> | null>(instance.future.getState());
     });
 
@@ -95,13 +99,13 @@ describe('Generics Stress Tests', () => {
         props: {
           timestamp: define.store<Date>(new Date()),
           mixed: define.store<{ date: Date; value: typeof $T } | null>(null),
-        }
+        },
       });
-      
+
       const instance = create<number, typeof DateModel>(DateModel);
       assertType<Date>(instance.timestamp.getState());
       assertType<{ date: Date; value: number } | null>(instance.mixed.getState());
-      
+
       expect(instance.timestamp.getState() instanceof Date).toBe(true);
     });
   });
@@ -112,13 +116,14 @@ describe('Generics Stress Tests', () => {
       const MetaModel = model({
         props: {
           entity: define.store<(typeof $T & { meta: string }) | null>(null),
-        }
+        },
       });
-      
-      interface Item { id: number }
+
+      interface Item {
+        id: number;
+      }
       const instance = create<Item, typeof MetaModel>(MetaModel);
-      
-      // @ts-expect-error - Library Type Bug: Intersection with static part is lost during substitution (result is Item | null)
+
       assertType<(Item & { meta: string }) | null>(instance.entity.getState());
     });
 
@@ -127,9 +132,9 @@ describe('Generics Stress Tests', () => {
       const UnionModel = model({
         props: {
           status: define.store<typeof $T | 'loading' | 'error'>('loading'),
-        }
+        },
       });
-      
+
       const instance = create<boolean, typeof UnionModel>(UnionModel);
       assertType<boolean | 'loading' | 'error'>(instance.status.getState());
     });
@@ -138,60 +143,62 @@ describe('Generics Stress Tests', () => {
   describe('Runtime Soundness Verification', () => {
     it('demonstrates runtime/static type mismatch on incorrect initial value', () => {
       const $T = define.type();
-      
+
       // Define model with initial value '0' (number), but declared as generic $T
       const UnsoundModel = model({
         props: {
-          data: define.store<typeof $T>(0 as any), 
+          data: define.store<typeof $T>(0 as any),
           // Casting to any to avoid definition-time TS error, allowing us to simulate "user passed T but runtime is 0"
           // Or just:
           // data: define.store<typeof $T | number>(0) -> this would be safe
           // But strict generic:
-        }
+        },
       });
 
       // We define it "incorrectly" or vaguely
       const DangerousModel = model({
         props: {
-           // Type says $T, runtime says 0
-           value: define.store<typeof $T>(0 as unknown as typeof $T) 
-        }
+          // Type says $T, runtime says 0
+          value: define.store<typeof $T>(0 as unknown as typeof $T),
+        },
       });
-      
-      interface ComplexObject { name: string }
-      
+
+      interface ComplexObject {
+        name: string;
+      }
+
       // Create with T = ComplexObject
       // @ts-expect-error - Safety: Cannot create instance without initials for unsafe generics
       const instance = create<ComplexObject, typeof DangerousModel>(DangerousModel);
-      
+
       // Static Type Analysis: TS thinks it is Store<ComplexObject>
       assertType<StoreWritable<ComplexObject>>(instance.value);
-      
+
       // Runtime Analysis: It is actually holding a number
       const runtimeValue = instance.value.getState();
-      
+
       // Verify mismatch
       expect(runtimeValue).toBe(0);
       // runtimeValue is statically 'ComplexObject' (so it has .name), but checking type at runtime
       expect(typeof runtimeValue).toBe('number');
-      
+
       // This confirms the runtime is just "carrying" the initial value, regardless of the generic Type parameter
     });
-    
+
     it('should allow runtime correction via legacy overrides (factory override)', () => {
-        const $T = define.type();
-        const Box = model({
-            props: {
-                content: define.store<typeof $T>(null as any)
-            }
-        });
+      const $T = define.type();
+      const Box = model({
+        props: {
+          content: define.store<typeof $T>(null as any),
+        },
+      });
 
-        const instance = create<string, typeof Box>(Box, {
-            content: 'Correct String' as any
-        });
+      const instance = create<string, typeof Box>(Box, {
+        content: 'Correct String' as any,
+      });
 
-        expect(instance.content.getState()).toBe('Correct String');
-        assertType<StoreWritable<string>>(instance.content);
+      expect(instance.content.getState()).toBe('Correct String');
+      assertType<StoreWritable<string>>(instance.content);
     });
   });
 });
