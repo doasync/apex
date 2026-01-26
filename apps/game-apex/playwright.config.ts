@@ -19,7 +19,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'cd apps/game-apex && npm run dev',
+    command: 'pnpm --filter @effector/game-apex run dev',
     url: 'http://localhost:5173',
     reuseExistingServer: !process.env.CI,
   },
