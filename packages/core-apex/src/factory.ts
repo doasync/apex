@@ -25,6 +25,7 @@ import type {
   RequiredInitials,
   Definition,
 } from './types';
+import type { Generic, T_MARKER } from './mapper';
 import {
   INSTANCES,
   CONTROLLERS,
@@ -54,10 +55,10 @@ import {
  * @param legacyOverrides - Optional overrides for legacy calling pattern
  * @returns An instance of the model with all properties and logic wired
  */
-export function create<G = void, M extends Model = Model>(
+export function create<G = Generic<'T'>, M extends Model = Model>(
   options: CreateOptions<M, SubstituteGeneric<InferInstance<M>, G>>,
 ): SubstituteGeneric<InferInstance<M>, G>;
-export function create<G = void, M extends Model = Model>(
+export function create<G = Generic<'T'>, M extends Model = Model>(
   model: M,
   ...args: M extends Model<infer P, any, any, any, any>
     ? GenericKeys<P> extends never

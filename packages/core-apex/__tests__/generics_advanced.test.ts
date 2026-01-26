@@ -3,6 +3,7 @@ import { define } from '../src/definitions';
 import { model } from '../src/model';
 import { create } from '../src/factory';
 import { is, StoreWritable, Effect, EventCallable } from 'effector';
+import type { Generic } from '../src/types';
 
 describe('Advanced Generic Scenarios', () => {
   // 1. Deep Composition: Verify create<T>(ParentModel) correctly substitutes generics in nested ChildModel
@@ -142,43 +143,146 @@ describe('Advanced Generic Scenarios', () => {
 
   // 4. Default Generic Behavior
   describe('Default Generic Behavior (Safety)', () => {
-    it('should preserve Generic markers or resolve to safe defaults when type is omitted', () => {
-      const $T = define.type();
+    describe("Option 1: Default to Generic<'T'> (Recommended)", () => {
+      it('should preserve Generic markers when no type is provided', () => {
+        const $T = define.type();
 
-      const BoxModel = model({
-        props: {
-          val: define.store<typeof $T>(null as any),
-        },
+        const BoxModel = model({
+          props: {
+            val: define.store<typeof $T | null>(null),
+          },
+        });
+
+        // No generic passed to create
+        const instance = create(BoxModel);
+
+        // Type should be StoreWritable<Generic<'T'> | null>
+        expectTypeOf(instance.val).toEqualTypeOf<StoreWritable<Generic<'T'> | null>>();
+
+        // Runtime: The store exists and works
+        expect(is.store(instance.val)).toBe(true);
+        expect(instance.val.getState()).toBe(null);
       });
 
-      // No generic passed to create
-      // @ts-expect-error - Safety: Generic definition without value requires explicit initial (which is impossible for Generic symbol) or type param
-      const instance = create(BoxModel) as any;
+      it('should require explicit type parameter for concrete usage', () => {
+        const $T = define.type();
 
-      // The behavior depends on the implementation of SubstituteGeneric when generic is void.
-      // Ideally, it should likely remain as the definition type (Generic<"T">) or similar,
-      // effectively preventing safe usage as a concrete type, or fallback to unknown/any if designed that way.
-      // Based on typical TypeScript behavior, strict safety involves verifying it is NOT accidentally 'any' in a way that allows everything,
-      // but without 'any' checks it is hard.
-      // We verify what it actually is.
+        const BoxModel = model({
+          props: {
+            val: define.store<typeof $T | null>(null),
+          },
+        });
 
-      // Check if it's still containing the Generic type or if it didn't crash.
-      // We accept `any` if that's the current behavior, but we want to know what it is.
-      // Integration tests didn't cover this case.
-      // We expect the original definition type if no substitution happens.
+        // ✅ With explicit type: works correctly
+        interface User {
+          id: number;
+          name: string;
+        }
+        const instance = create<User, typeof BoxModel>(BoxModel);
 
-      // Using .not.toBeString() etc is weak.
-      // If no type is provided, existing implementation likely returns `InferInstance<M>` directly.
-      // So types are literal `Generic<'T'>`.
+        expectTypeOf(instance.val).toEqualTypeOf<StoreWritable<User | null>>();
+        expect(instance.val.getState()).toBe(null);
 
-      expect(is.store(instance.val)).toBe(true);
+        const user: User = { id: 1, name: 'Alice' };
+        // instance.val.update(user); // Effector stores don't have .update() method
+        // Use logic or events to update in real usage
+      });
+    });
 
-      // We expect it to be a store of the Generic marker
-      // expectTypeOf(instance.val).toEqualTypeOf<StoreWritable<Generic<'T'>>>();
-      // However, Generic is not exported from index usually.
+    describe('Deep Nesting with Default', () => {
+      it('should preserve Generic markers in nested features', () => {
+        const $T = define.type();
 
-      // Let's assert it is functional at runtime
-      expect(instance.val.getState()).toBe(null);
+        const ChildModel = model({
+          props: {
+            value: define.store<typeof $T | null>(null),
+          },
+        });
+
+        const ParentModel = model({
+          features: {
+            child: ChildModel,
+          },
+        });
+
+        // No generic passed
+        const instance = create(ParentModel);
+
+        // Should preserve Generic<'T'> throughout
+        expectTypeOf(instance.child.value).toEqualTypeOf<StoreWritable<Generic<'T'> | null>>();
+        expect(is.store(instance.child.value)).toBe(true);
+      });
+    });
+
+    describe('Effects with Default', () => {
+      it('should preserve Generic markers in effects', () => {
+        const $T = define.type();
+
+        const ApiModel = model({
+          props: {
+            fetch: define.effect<typeof $T, (typeof $T)[], Error>(),
+          },
+        });
+
+        const instance = create(ApiModel);
+
+        // Should preserve Generic<'T'> in effect type parameters
+        expectTypeOf(instance.fetch).toEqualTypeOf<Effect<Generic<'T'>, Generic<'T'>[], Error>>();
+        expect(is.effect(instance.fetch)).toBe(true);
+      });
+    });
+
+    describe('Runtime Safety', () => {
+      it('should not crash at runtime when Generic markers are preserved', () => {
+        const $T = define.type();
+
+        const ComplexModel = model({
+          props: {
+            val: define.store<typeof $T | null>(null),
+            arr: define.array<typeof $T>(),
+            evt: define.event<typeof $T>(),
+            fx: define.effect<typeof $T, typeof $T, Error>(),
+          },
+        });
+
+        // Create without explicit type - should not crash
+        const instance = create(ComplexModel);
+
+        // All units should exist and work at runtime
+        expect(is.store(instance.val)).toBe(true);
+        expect(is.store(instance.arr)).toBe(true);
+        expect(is.event(instance.evt)).toBe(true);
+        expect(is.effect(instance.fx)).toBe(true);
+
+        // Runtime operations should work (though TypeScript prevents unsafe operations)
+        expect(instance.val.getState()).toBe(null);
+        expect(instance.arr.getState()).toEqual([]);
+      });
+    });
+
+    describe('Type System Behavior', () => {
+      it("should prevent unsafe operations on Generic<'T'> types", () => {
+        const $T = define.type();
+
+        const BoxModel = model({
+          props: {
+            val: define.store<typeof $T | null>(null),
+          },
+        });
+
+        const instance = create(BoxModel);
+
+        // These operations should be type errors (checked via @ts-expect-error below)
+
+        // @ts-expect-error - Cannot assign arbitrary object to Generic<'T'> | null
+        const invalid: Generic<'T'> = { some: 'object' };
+
+        const value = instance.val.getState();
+        if (value) {
+          // @ts-expect-error - Generic<'T'> has no known properties
+          value.someProperty;
+        }
+      });
     });
   });
 });
