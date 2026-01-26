@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { define } from '../src/definitions';
 import { model } from '../src/model';
 import { create } from '../src/factory';
-import { is, Store, StoreWritable, EventCallable } from 'effector';
+import { is, Store, StoreWritable, EventCallable, Event } from 'effector';
 
 const assertType = <T>(_value: T) => {};
 
@@ -47,7 +47,6 @@ describe('Generics Stress Tests', () => {
       });
       
       const instance = create<number, typeof MapModel>(MapModel);
-      // @ts-expect-error - Library Type Bug: Map methods are mangled (mapped to {}) during generic substitution
       assertType<Map<string, number>>(instance.cache.getState());
       expect(instance.cache.getState() instanceof Map).toBe(true);
     });
@@ -61,7 +60,6 @@ describe('Generics Stress Tests', () => {
       });
       
       const instance = create<string, typeof SetModel>(SetModel);
-      // @ts-expect-error - Library Type Bug: Set methods are mangled (mapped to {}) during generic substitution
       assertType<Set<string>>(instance.uniqs.getState());
       expect(instance.uniqs.getState() instanceof Set).toBe(true);
     });
@@ -83,11 +81,11 @@ describe('Generics Stress Tests', () => {
       
       // Effect return type (done.success.result)
       // Effect doneData
-      // @ts-expect-error - Library Type Bug: Promise methods are mangled, also doneData is Event not EventCallable
-      assertType<EventCallable<Promise<User>>>(instance.request.doneData);
+      // Effect return type (done.success.result)
+      // Effect doneData
+      assertType<Event<Promise<User>>>(instance.request.doneData);
       // Wait, effect<Params, Done, Fail>. doneData is Done.
       
-      // @ts-expect-error - Library Type Bug: Promise methods are mangled (mapped to {})
       assertType<Promise<User> | null>(instance.future.getState());
     });
 
@@ -101,9 +99,7 @@ describe('Generics Stress Tests', () => {
       });
       
       const instance = create<number, typeof DateModel>(DateModel);
-      // @ts-expect-error - Library Type Bug: Date methods are mangled (mapped to {})
       assertType<Date>(instance.timestamp.getState());
-      // @ts-expect-error - Library Type Bug: Date methods are mangled
       assertType<{ date: Date; value: number } | null>(instance.mixed.getState());
       
       expect(instance.timestamp.getState() instanceof Date).toBe(true);
@@ -165,6 +161,7 @@ describe('Generics Stress Tests', () => {
       interface ComplexObject { name: string }
       
       // Create with T = ComplexObject
+      // @ts-expect-error - Safety: Cannot create instance without initials for unsafe generics
       const instance = create<ComplexObject, typeof DangerousModel>(DangerousModel);
       
       // Static Type Analysis: TS thinks it is Store<ComplexObject>

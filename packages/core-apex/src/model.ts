@@ -34,16 +34,18 @@ export function model<
 
   // Runtime Collision Check for Testing/Debug
   // This provides runtime validation in addition to compile-time checks
-  const cfg = config as any;
-  if (cfg.props && cfg.features) {
-    for (const k in cfg.props) {
-      if (k in cfg.features) {
-        cfg[
-          `⛔ CONFIG ERROR: Prop name '${k}' collides with a Feature name.`
-        ] = 'NAME COLLISION DETECTED';
+  if (config.props && config.features) {
+    for (const k in config.props) {
+      if (k in config.features) {
+        console.error(
+          `⛔ CONFIG ERROR: Prop name '${k}' collides with a Feature name. NAME COLLISION DETECTED`
+        );
       }
     }
   }
 
-  return { _config: config, $descriptor } as any;
+  return {
+    _config: config,
+    $descriptor,
+  } as Model<Props, Context, Features, Modes, Result>;
 }

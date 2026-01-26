@@ -1,6 +1,6 @@
 import type { Store, Event, Effect, StoreWritable, EventCallable } from 'effector';
 
-declare const T_MARKER: unique symbol;
+export declare const T_MARKER: unique symbol;
 export type Generic<ID extends string = 'T'> = { [T_MARKER]: ID };
 
 // ============================================================================
@@ -99,10 +99,6 @@ export type SubstituteGeneric<T, Replacement, ID extends string = 'T'> =
     ? Replacement extends { [K in GID]: infer MapVal }
       ? MapVal
       : Replacement
-    : T extends Partial<Generic<infer GID>>
-      ? Replacement extends { [K in GID]: infer MapVal }
-        ? Partial<MapVal>
-        : Partial<Replacement>
     : T extends StoreWritable<infer V>
       ? StoreWritable<SubstituteGeneric<V, Replacement, ID>>
     : T extends Store<infer V>
@@ -113,8 +109,24 @@ export type SubstituteGeneric<T, Replacement, ID extends string = 'T'> =
       ? Event<SubstituteGeneric<V, Replacement, ID>>
     : T extends Effect<infer P, infer D, infer F>
       ? Effect<SubstituteGeneric<P, Replacement, ID>, SubstituteGeneric<D, Replacement, ID>, SubstituteGeneric<F, Replacement, ID>>
+    : T extends Map<infer K, infer V>
+      ? Map<SubstituteGeneric<K, Replacement, ID>, SubstituteGeneric<V, Replacement, ID>>
+    : T extends Set<infer U>
+      ? Set<SubstituteGeneric<U, Replacement, ID>>
+    : T extends Date
+      ? Date
+    : T extends Promise<infer U>
+      ? Promise<SubstituteGeneric<U, Replacement, ID>>
     : T extends Array<infer U>
       ? Array<SubstituteGeneric<U, Replacement, ID>>
+    : T extends Partial<Generic<infer GID>>
+      ? [keyof T] extends [never]
+        ? T
+        : keyof T extends keyof Generic<any>
+          ? Replacement extends { [K in GID]: infer MapVal }
+            ? Partial<MapVal>
+            : Partial<Replacement>
+          : { [K in keyof T]: SubstituteGeneric<T[K], Replacement, ID> }
     : T extends object
       ? { [K in keyof T]: SubstituteGeneric<T[K], Replacement, ID> }
       : T;
@@ -135,11 +147,11 @@ export interface Model<
 }
 
 export interface ModelConfig<
-  Props extends Record<string, Definition>,
-  Context extends Record<string, Definition>,
-  Features extends Record<string, Model<any, any, any, any, any>>,
-  Modes extends Record<string, any>,
-  Result,
+  Props extends Record<string, Definition> = any,
+  Context extends Record<string, Definition> = any,
+  Features extends Record<string, Model<any, any, any, any, any>> = any,
+  Modes extends Record<string, any> = any,
+  Result = any,
 > {
   props?: Props;
   context?: Context;
@@ -168,11 +180,36 @@ export interface ModelDescriptor {
   ) => any;
 }
 
-export type CreateOptions<M extends Model> = {
+export type GenericKeys<P> = P extends undefined
+  ? never
+  : {
+      [K in keyof P]: P[K] extends { kind: 'store'; default: infer D }
+        ? [Exclude<D, Generic<any>>] extends [never]
+          ? K
+          : never
+        : P[K] extends { kind: 'val'; value: infer V }
+          ? [Exclude<V, Generic<any>>] extends [never]
+            ? K
+            : never
+          : never;
+    }[keyof P];
+
+export type RequiredInitials<P, Inst> = {
+  [K in GenericKeys<P>]: K extends keyof Inst
+    ? Inst[K] extends StoreWritable<infer V>
+      ? V | StoreWritable<V>
+      : Inst[K]
+    : never;
+};
+
+export type CreateOptions<M extends Model, Inst = InferInstance<M>> = {
   model: M;
   context?: ResolveShape<M['_config']['context']>;
-  props?: DeepPartial<InferInstance<M>>;
-};
+} & (GenericKeys<M['_config']['props']> extends never
+  ? { props?: DeepPartial<Inst> }
+  : {
+      props: DeepPartial<Inst> & RequiredInitials<M['_config']['props'], Inst>;
+    });
 
 export type DeepPartial<T> = {
   [P in keyof T]?: T[P] extends StoreWritable<infer V>

@@ -21,6 +21,9 @@ import type {
   ResolveShape,
   DeepPartial,
   SubstituteGeneric,
+  GenericKeys,
+  RequiredInitials,
+  Definition,
 } from './types';
 import {
   INSTANCES,
@@ -51,31 +54,51 @@ import {
  * @param legacyOverrides - Optional overrides for legacy calling pattern
  * @returns An instance of the model with all properties and logic wired
  */
-export function create<GenericType = void, M extends Model = Model>(
-  optionsOrModel: M | CreateOptions<M>,
-  legacyOverrides?: DeepPartial<InferInstance<M>>,
-): GenericType extends void
-  ? InferInstance<M>
-  : SubstituteGeneric<InferInstance<M>, GenericType> {
-  let modelDef: M;
-  let props: DeepPartial<InferInstance<M>> = {};
+export function create<G = void, M extends Model = Model>(
+  model: M,
+  ...args: M extends Model<infer P, any, any, any, any>
+    ? GenericKeys<P> extends never
+      ? [legacyOverrides?: DeepPartial<SubstituteGeneric<InferInstance<M>, G>>]
+      : [
+          legacyOverrides: DeepPartial<SubstituteGeneric<InferInstance<M>, G>> &
+            RequiredInitials<P, SubstituteGeneric<InferInstance<M>, G>>,
+        ]
+    : [legacyOverrides?: any]
+): SubstituteGeneric<InferInstance<M>, G>;
+export function create<G = void, M extends Model = Model>(
+  options: CreateOptions<M, SubstituteGeneric<InferInstance<M>, G>>,
+): SubstituteGeneric<InferInstance<M>, G>;
+// Implementation
+export function create(optionsOrModel: any, ...args: any[]): any {
+  let modelDef: any;
+  let props: any = {};
   let context: any = {};
 
+  const legacyOverridesArg = args[0];
+
   // Support both create(model, overrides) and create({ model, context, props })
-  if ('model' in optionsOrModel && 'context' in optionsOrModel) {
+  if (
+    typeof optionsOrModel === 'object' &&
+    optionsOrModel !== null &&
+    'model' in optionsOrModel
+  ) {
     // Modern calling pattern: create({ model, context, props })
     modelDef = optionsOrModel.model;
     context = optionsOrModel.context || {};
     props = optionsOrModel.props || {};
-  } else if ('_config' in optionsOrModel) {
+  } else if (
+    typeof optionsOrModel === 'object' &&
+    optionsOrModel !== null &&
+    '_config' in optionsOrModel
+  ) {
     // Legacy calling pattern: create(model, overrides)
-    modelDef = optionsOrModel as M;
-    props = legacyOverrides || {};
+    modelDef = optionsOrModel;
+    props = legacyOverridesArg || {};
   } else {
-    // Fallback for object syntax without context
-    modelDef = (optionsOrModel as any).model;
-    props = (optionsOrModel as any).props || {};
-    context = (optionsOrModel as any).context || {};
+    // Fallback
+    modelDef = optionsOrModel;
+    props = {};
+    context = {};
   }
 
   const desc = modelDef.$descriptor;

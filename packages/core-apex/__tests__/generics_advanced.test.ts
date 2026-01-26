@@ -149,6 +149,7 @@ describe('Advanced Generic Scenarios', () => {
       });
 
       // No generic passed to create
+      // @ts-expect-error - Safety: Generic definition without value requires explicit initial (which is impossible for Generic symbol) or type param
       const instance = create(BoxModel);
 
       // The behavior depends on the implementation of SubstituteGeneric when generic is void.
