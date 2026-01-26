@@ -4,6 +4,7 @@ import type {
   ModelConfig,
 } from './types';
 import { analyzeModel } from './descriptor';
+import { ValidateConfig } from './collision';
 
 /**
  * model - Creates a Model definition from a configuration object.
@@ -28,17 +29,42 @@ export function model<
   Modes extends Record<string, any> = {},
   Result = {},
 >(
-  config: ModelConfig<Props, Context, Features, Modes, Result>,
+  config: ModelConfig<Props, Context, Features, Modes, Result> &
+    ValidateConfig<Props, Features, Modes>,
 ): Model<Props, Context, Features, Modes, Result> {
   const $descriptor = analyzeModel(config as any);
 
-  // Runtime Collision Check for Testing/Debug
-  // This provides runtime validation in addition to compile-time checks
+  // Strict Fail-Fast Runtime Collision Checks
+  // These provide runtime validation in addition to compile-time checks
+
+  // 1. Props vs Features
   if (config.props && config.features) {
     for (const k in config.props) {
       if (k in config.features) {
-        console.error(
-          `⛔ CONFIG ERROR: Prop name '${k}' collides with a Feature name. NAME COLLISION DETECTED`
+        throw new Error(
+          `⛔ CONFIG ERROR: Prop name '${k}' collides with a Feature name.`
+        );
+      }
+    }
+  }
+
+  // 2. Props vs Modes
+  if (config.props && config.modes) {
+    for (const k in config.props) {
+      if (k in config.modes) {
+        throw new Error(
+          `⛔ CONFIG ERROR: Prop name '${k}' collides with a Mode Group name.`
+        );
+      }
+    }
+  }
+
+  // 3. Features vs Modes
+  if (config.features && config.modes) {
+    for (const k in config.features) {
+      if (k in config.modes) {
+        throw new Error(
+          `⛔ CONFIG ERROR: Feature name '${k}' collides with a Mode Group name.`
         );
       }
     }

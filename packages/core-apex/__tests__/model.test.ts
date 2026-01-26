@@ -238,14 +238,46 @@ describe('Apex Models Master Suite', () => {
   // 7. COLLISION SYSTEM
   // =================================================================
   describe('7. Collision System', () => {
-    it('should detect name collisions', () => {
-      const M1 = model({
-        props: { core: define.store(0) },
-        features: { core: model({}) },
-      } as any);
-      expect(M1._config).toHaveProperty(
+    it('should detect Props vs Features collision', () => {
+      expect(() =>
+        model({
+          props: { core: define.store(0) },
+          features: { core: model({}) },
+        } as any),
+      ).toThrow(
         "⛔ CONFIG ERROR: Prop name 'core' collides with a Feature name.",
       );
+    });
+
+    it('should detect Props vs Modes collision', () => {
+      expect(() =>
+        model({
+          props: { core: define.store(0) },
+          modes: { core: { source: () => null, cases: {} } },
+        } as any),
+      ).toThrow(
+        "⛔ CONFIG ERROR: Prop name 'core' collides with a Mode Group name.",
+      );
+    });
+
+    it('should detect Features vs Modes collision', () => {
+      expect(() =>
+        model({
+          features: { core: model({}) },
+          modes: { core: { source: () => null, cases: {} } },
+        } as any),
+      ).toThrow(
+        "⛔ CONFIG ERROR: Feature name 'core' collides with a Mode Group name.",
+      );
+    });
+
+    it('should allow valid non-colliding configuration', () => {
+      const M = model({
+        props: { p: define.store(0) },
+        features: { f: model({}) },
+        modes: { m: { source: () => null, cases: {} } },
+      } as any);
+      expect(M).toBeDefined();
     });
   });
 
