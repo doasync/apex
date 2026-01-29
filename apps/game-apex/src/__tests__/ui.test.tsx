@@ -4,7 +4,7 @@ import { page } from 'vitest/browser';
 import { allSettled, fork } from 'effector';
 import { Provider } from 'effector-react';
 import { GameDemo } from '../app/GameDemo';
-import { $score, updateScore } from '../game/instance';
+import { game } from '../game/instance';
 
 /**
  * UI tests for GameDemo component.
@@ -13,7 +13,7 @@ import { $score, updateScore } from '../game/instance';
 describe('GameDemo Component', () => {
   it('should render initial score and draw mode', async () => {
     const scope = fork({
-      values: [[$score, 0]],
+      values: [[game.$score, 0]],
     });
 
     await render(
@@ -31,7 +31,7 @@ describe('GameDemo Component', () => {
 
   it('should update UI when score changes to winning', async () => {
     const scope = fork({
-      values: [[$score, 0]],
+      values: [[game.$score, 0]],
     });
 
     const { rerender } = await render(
@@ -41,7 +41,7 @@ describe('GameDemo Component', () => {
     );
 
     // Change score to winning
-    await allSettled(updateScore, { scope, params: 10 });
+    await allSettled(game.updateScore, { scope, params: 10 });
 
     // Rerender with updated scope if needed (usually Provider handles it but let's be sure)
     await rerender(
@@ -56,7 +56,7 @@ describe('GameDemo Component', () => {
 
   it('should update UI when score changes to losing', async () => {
     const scope = fork({
-      values: [[$score, 0]],
+      values: [[game.$score, 0]],
     });
 
     const { rerender } = await render(
@@ -66,7 +66,7 @@ describe('GameDemo Component', () => {
     );
 
     // Change score to losing
-    await allSettled(updateScore, { scope, params: -5 });
+    await allSettled(game.updateScore, { scope, params: -5 });
 
     await rerender(
       <Provider value={scope}>

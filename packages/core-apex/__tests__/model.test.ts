@@ -74,8 +74,8 @@ describe('Apex Models Master Suite', () => {
       const Parent = model({
         props: { $p: define.store(0) },
         features: { f1: Child, f2: Child },
-      } as any);
-      const desc = (Parent as any).$descriptor;
+      });
+      const desc = Parent.$descriptor;
       expect(desc.props.$p.offset).toBe(0);
       expect(desc.features.f1.offset).toBe(1);
       expect(desc.features.f2.offset).toBe(2);
@@ -106,8 +106,8 @@ describe('Apex Models Master Suite', () => {
 
     it('should cache feature instances', () => {
       const Child = model({ props: { $c: define.store(0) } });
-      const M = model({ features: { f: Child } } as any);
-      const instance: any = create(M);
+      const M = model({ features: { f: Child } });
+      const instance = create(M);
       expect(instance.f).toBe(instance.f);
     });
   });
@@ -117,7 +117,7 @@ describe('Apex Models Master Suite', () => {
   // =================================================================
   describe('4. Overrides & Redefine', () => {
     it('should merge overrides deeply', () => {
-      const o = override<any, any>({ 'f.$c': 10 });
+      const o = override<any>({ 'f.$c': 10 });
       expect(o).toEqual({ f: { $c: 10 } });
     });
 
@@ -136,22 +136,22 @@ describe('Apex Models Master Suite', () => {
     it('should hydrate with existing units', () => {
       const $external = createStore(500);
       const M = model({ props: { $s: define.store(0) } });
-      const inst = create(M, override<any, any>({ $s: $external }));
-      expect((inst.$s as any)[RAW_UNIT] || inst.$s).toBe($external);
+      const inst = create(M, override<any>({ $s: $external }));
+      expect(inst.$s[RAW_UNIT] || inst.$s).toBe($external);
     });
 
     it('should inject deps into impl', () => {
       const ctxFx = createEffect<void, string>(() => 'ctx');
-      let capturedCtx: any = null;
+      let capturedCtx = null;
       const M = model({
         deps: { fx: define.effect<void, string>() },
-        impl: (_: any, { deps }: any) => {
+        impl: (_, { deps }) => {
           capturedCtx = deps;
           return {};
         },
-      } as any);
-      create({ model: M, deps: { fx: ctxFx } } as any);
-      expect(capturedCtx.fx).toBe(ctxFx);
+      });
+      create({ model: M, deps: { fx: ctxFx } });
+      expect(capturedCtx!.fx).toBe(ctxFx);
     });
   });
 
@@ -161,13 +161,13 @@ describe('Apex Models Master Suite', () => {
   describe('6. Modes Lifecycle', () => {
     const ModeA = model({
       props: { $count: define.store(0), tick: define.event<void>() },
-      impl: (scope: any) => {
+      impl: (scope) => {
         sample({
           clock: scope.tick,
           source: scope.$count,
-          fn: (c: any) => c + 1,
+          fn: (c) => c + 1,
           target: scope.$count,
-        } as any);
+        });
       },
     });
     const Switcher = model({
@@ -177,21 +177,21 @@ describe('Apex Models Master Suite', () => {
           source: (s: any) => s.$mode,
           cases: {
             A: ModeA,
-            B: model({ props: { $dummy: define.store(0) } } as any),
+            B: model({ props: { $dummy: define.store(0) } }),
           },
         },
       },
-    } as any);
+    });
 
     it('should wire initial mode logic', async () => {
-      const inst: any = create(Switcher);
+      const inst = create(Switcher);
       const scope = fork();
       await allSettled(inst.group.A.tick, { scope });
       expect(scope.getState(inst.group.A.$count)).toBe(1);
     });
 
     it('should clear logic and reset state when switching', async () => {
-      const inst: any = create(Switcher);
+      const inst = create(Switcher);
       const scope = fork();
       const setMode = createEvent<string>();
       sample({ clock: setMode, target: inst.$mode });
@@ -220,14 +220,14 @@ describe('Apex Models Master Suite', () => {
           group: {
             source: () => 'active', // Returning a value, not a store
             cases: {
-              active: model({ props: { $val: define.store(1) } } as any),
-              inactive: model({ props: { $val: define.store(0) } } as any),
+              active: model({ props: { $val: define.store(1) } }),
+              inactive: model({ props: { $val: define.store(0) } }),
             },
           },
         },
-      } as any);
+      });
 
-      const inst: any = create(StaticSourceModel);
+      const inst = create(StaticSourceModel);
       const scope = fork();
       // Should resolve immediately during creation/logic walking
       expect(scope.getState(inst.group.active.$val)).toBe(1);
@@ -243,7 +243,7 @@ describe('Apex Models Master Suite', () => {
         model({
           props: { core: define.store(0) },
           features: { core: model({}) },
-        } as any),
+        }),
       ).toThrow("⛔ CONFIG ERROR: Prop name 'core' collides with a Feature name.");
     });
 
@@ -252,7 +252,7 @@ describe('Apex Models Master Suite', () => {
         model({
           props: { core: define.store(0) },
           modes: { core: { source: () => null, cases: {} } },
-        } as any),
+        }),
       ).toThrow("⛔ CONFIG ERROR: Prop name 'core' collides with a Mode Group name.");
     });
 
@@ -261,7 +261,7 @@ describe('Apex Models Master Suite', () => {
         model({
           features: { core: model({}) },
           modes: { core: { source: () => null, cases: {} } },
-        } as any),
+        }),
       ).toThrow("⛔ CONFIG ERROR: Feature name 'core' collides with a Mode Group name.");
     });
 
@@ -270,7 +270,7 @@ describe('Apex Models Master Suite', () => {
         props: { p: define.store(0) },
         features: { f: model({}) },
         modes: { m: { source: () => null, cases: {} } },
-      } as any);
+      });
       expect(M).toBeDefined();
     });
   });
@@ -282,20 +282,20 @@ describe('Apex Models Master Suite', () => {
     it('should work across deep structures', async () => {
       const Leaf = model({
         props: { $val: define.store(0), inc: define.event<void>() },
-        impl: (scope: any) => {
+        impl: (scope) => {
           sample({
             clock: scope.inc,
             source: scope.$val,
-            fn: (v: any) => v + 1,
+            fn: (v) => v + 1,
             target: scope.$val,
-          } as any);
+          });
         },
       });
       const Root = model({
         features: { leaf: Leaf },
-      } as any);
+      });
 
-      const inst: any = create(Root);
+      const inst = create(Root);
       const scope = fork();
       await allSettled(inst.leaf.inc, { scope });
       expect(scope.getState(inst.leaf.$val)).toBe(1);
@@ -313,14 +313,14 @@ describe('Apex Models Master Suite', () => {
           op: {
             source: (s: any) => s.$flying,
             cases: {
-              true: model({ props: { $alt: define.store(100) } } as any),
-              false: model({} as any),
+              true: model({ props: { $alt: define.store(100) } }),
+              false: model({}),
             },
           },
         },
-      } as any);
+      });
 
-      const inst: any = create(M);
+      const inst = create(M);
       const scope = fork();
 
       // 1. Access active
@@ -353,20 +353,20 @@ describe('Apex Models Master Suite', () => {
             cases: {
               true: model({
                 props: { ev: define.event<void>() },
-                impl: (scope: any) => {
+                impl: (scope) => {
                   sample({
                     clock: scope.ev,
                     target: createEffect(internalSpy),
-                  } as any);
+                  });
                 },
-              } as any),
-              false: model({} as any),
+              }),
+              false: model({}),
             },
           },
         },
-      } as any);
+      });
 
-      const inst: any = create(M);
+      const inst = create(M);
       const scope = fork();
       const globalTrigger = createEvent();
 
@@ -405,14 +405,14 @@ describe('Apex Models Master Suite', () => {
           m: {
             source: (s: any) => s.$status,
             cases: {
-              online: model({ props: { $val: define.store(1) } } as any),
-              offline: model({ props: { $val: define.store(0) } } as any),
+              online: model({ props: { $val: define.store(1) } }),
+              offline: model({ props: { $val: define.store(0) } }),
             },
           },
         },
-      } as any);
+      });
 
-      const inst: any = create(M);
+      const inst = create(M);
       const scope = fork();
 
       // Accessing 'online' mode which is a ghost
@@ -500,7 +500,7 @@ describe('Apex Models Master Suite', () => {
         },
       },
 
-      impl: (scope: any) => {
+      impl: (scope) => {
         return {
           // Monster Public API
           $isDead: scope.brain.$value.map((v: number) => v <= -100),
@@ -512,7 +512,7 @@ describe('Apex Models Master Suite', () => {
     it('should verify ApexMonster hierarchy, results, and mode access with overrides', async () => {
       // Setup overrides
       const spyLog = vi.fn();
-      const instance: any = create(
+      const instance = create(
         ApexMonster,
         override<any, any>({
           // ROOT OVERRIDES
@@ -641,7 +641,7 @@ describe('Apex Models Master Suite', () => {
     });
 
     it('should verify type inference via assertType (verified via tsc)', () => {
-      const instance: any = create(ApexMonster);
+      const instance = create(ApexMonster);
 
       // 1. Root Props
       assertType<typeof instance.$name, StoreWritable<string>>();
@@ -751,14 +751,14 @@ describe('Apex Models Master Suite', () => {
           clock: scope.operation.ground.takeOff,
           fn: () => true,
           target: [scope.$isFlying, scope.pilot.incFlights],
-        } as any);
+        });
 
         // Flight: Land -> Switch to Ground
         sample({
           clock: scope.operation.flight.land,
           fn: () => false,
           target: scope.$isFlying,
-        } as any);
+        });
 
         // Accumulate Pay
         sample({
@@ -766,7 +766,7 @@ describe('Apex Models Master Suite', () => {
           source: { current: $pendingPayout, rate: deps.$flyRate },
           fn: ({ current, rate }: any) => current + rate,
           target: $pendingPayout,
-        } as any);
+        });
 
         // Get Paid on Ground
         sample({
@@ -774,12 +774,12 @@ describe('Apex Models Master Suite', () => {
           source: { wallet: scope.person.$wallet, accrued: $pendingPayout },
           fn: ({ wallet, accrued }: any) => wallet + accrued,
           target: scope.person.$wallet,
-        } as any);
+        });
 
         sample({
           clock: scope.operation.ground.getPaid,
           target: $pendingPayout.reinit,
-        } as any);
+        });
 
         // Status Reporting
         sample({
@@ -798,7 +798,7 @@ describe('Apex Models Master Suite', () => {
             return `Report for ${state.name} (${scope.person.employer}): ${report}. Pending Pay: ${state.payout}$`;
           },
           target: deps.printer,
-        } as any);
+        });
 
         return { $pendingPayout };
       },
@@ -809,7 +809,7 @@ describe('Apex Models Master Suite', () => {
       const loggerFx = createEffect(loggerSpy);
 
       // --- Factory Usage with Overrides ---
-      const captainPilot: any = create({
+      const captainPilot = create({
         model: BoeingPilot,
         deps: {
           printer: loggerFx,

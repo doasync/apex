@@ -2,15 +2,14 @@ import { model, define } from '@effector/model-apex';
 import { sample, createEvent } from 'effector';
 import { interval } from 'patronum';
 
-export const statsModel = model({
+export const StatsModel = model({
   props: {
     $totalLosingTime: define.store(0),
   },
   deps: {
-    $score: define.store(0),
+    $isLosing: define.derived<boolean>(),
   },
-  impl(instance, { deps }) {
-    const $isLosing = deps.$score.map((score: number) => score < 0);
+  impl(props, { deps }) {
 
     const start = createEvent();
     const stop = createEvent();
@@ -22,14 +21,14 @@ export const statsModel = model({
     });
 
     sample({
-      clock: $isLosing,
+      clock: deps.$isLosing,
       source: $isRunning,
       filter: (running: boolean, losing: boolean) => losing && !running,
       target: start,
     });
 
     sample({
-      clock: $isLosing,
+      clock: deps.$isLosing,
       source: $isRunning,
       filter: (running: boolean, losing: boolean) => !losing && running,
       target: stop,
@@ -37,9 +36,9 @@ export const statsModel = model({
 
     sample({
       clock: tick,
-      source: instance.$totalLosingTime,
+      source: props.$totalLosingTime,
       fn: (time: number) => time + 1,
-      target: instance.$totalLosingTime,
+      target: props.$totalLosingTime,
     });
   },
 });

@@ -1,22 +1,16 @@
 import { createStore, createEvent, sample } from 'effector';
 import { create } from '@effector/model-apex';
-import { gameModel } from './model';
-import { statsModel } from '../stats/model';
-
-// External input
-export const $score = createStore(0);
-export const updateScore = createEvent<number>();
-sample({ clock: updateScore, target: $score });
+import { GameModel } from './model';
+import { StatsModel } from '../stats/model';
 
 // Game instance
-export const game = create({
-  model: gameModel,
-  deps: { $score },
-  props: { $score },
-});
+export const game = create(GameModel);
 
-// Stats instance
+// Stats instance - inject $isLosing from game
+
 export const stats = create({
-  model: statsModel,
-  deps: { $score },
+  model: StatsModel,
+  deps: {
+    $isLosing: game.$isLosing,
+  },
 });

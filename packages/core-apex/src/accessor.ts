@@ -1,13 +1,14 @@
+import { is } from 'effector';
 import type {
   ModelDescriptor,
 } from './types';
 import {
   INSTANCES,
   CONTROLLERS,
+  MANAGERS,
   type LifecycleCtrl,
   type InstancesCache,
-} from './lifecycle';
-import {
+  type ManagersCache,
   getConstructionDepth,
   getAllowZombieAccess,
 } from './lifecycle';
@@ -47,14 +48,27 @@ export interface ModeGroupDescriptor {
 }
 
 /**
+ * ModeManagerDescriptor - Describes a mode group manager for accessor generation.
+ */
+export interface ModeManagerDescriptor {
+  /** The name of the mode group */
+  groupName: string;
+  /** List of case names in this mode group */
+  cases: string[];
+}
+
+/**
+ * FeatureManagerDescriptor - Describes a feature manager for accessor generation.
+ */
+export interface FeatureManagerDescriptor {
+  /** The feature key name */
+  key: string;
+  /** The type of feature definition */
+  type: 'dynamic' | 'reactive' | 'static';
+}
+
+/**
  * GeneratedAccessor - The base class for model instance accessors.
- *
- * This class provides property access to model state through a memory array
- * and base offset. Properties (props, features, modes) are defined on the
- * prototype during descriptor analysis.
- *
- * The accessor integrates zombie protection - if a region is inactive,
- * accessing its units will throw an error unless using unsafeZombieAccess().
  */
 export class GeneratedAccessor {
   /** The lifecycle controller for this accessor's region */
@@ -64,12 +78,13 @@ export class GeneratedAccessor {
   /** The base offset in memory where this accessor's data starts */
   public baseOffset: number;
 
-  /**
-   * Creates a new GeneratedAccessor instance.
-   *
-   * @param memory - The shared memory array for the model instance
-   * @param baseOffset - The base offset in memory where this accessor's data starts
-   */
+  /** @internal Cache for manager API objects */
+  private _modesCache?: any;
+  /** @internal Cache for feature manager API objects */
+  private _featuresCache?: any;
+  /** @internal Cache for the root managers object */
+  private _managersCache?: any;
+
   constructor(
     memory: unknown[],
     baseOffset: number,
@@ -78,7 +93,6 @@ export class GeneratedAccessor {
     this.memory = memory;
     this.baseOffset = baseOffset;
 
-    // If controller is provided, use it; otherwise retrieve from memory
     if (ctrl) {
       this.ctrl = ctrl;
     } else {
@@ -97,11 +111,6 @@ export class GeneratedAccessor {
 
 /**
  * Defines a property on the accessor prototype with zombie protection.
- *
- * @param prototype - The prototype to define the property on
- * @param key - The property name
- * @param descriptor - The property descriptor
- * @param checkZombie - Whether to check zombie state (default: true)
  */
 export function defineProp(
   prototype: any,
@@ -111,46 +120,25 @@ export function defineProp(
 ): void {
   Object.defineProperty(prototype, key, {
     get(this: GeneratedAccessor) {
-      const constructionDepth = getConstructionDepth();
-      const allowZombieAccess = getAllowZombieAccess();
-
-      if (
-        checkZombie &&
-        constructionDepth === 0 &&
-        !allowZombieAccess &&
-        !this.ctrl.isActive
-      ) {
-        throw new Error(
-          `⛔ ZOMBIE ACCESS: Attempted to read prop '${key}' from inactive region '${this.ctrl.name}'.`,
-        );
-      }
       const val = this.memory[this.baseOffset + descriptor.offset];
+      if (checkZombie && getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
+        // Allow reading stores even from inactive regions to support cross-mode connections (e.g. combine)
+        // But throw if it's not a store (e.g. attempting to trigger an event or call an effect)
+        if (!is.store(val)) {
+          throw new Error(`⛔ ZOMBIE ACCESS: Attempted to read non-store prop '${key}' from inactive region '${this.ctrl.name}'.`);
+        }
+      }
       if (val === undefined && (descriptor.kind === 'store' || descriptor.kind === 'array')) {
-        console.warn(
-          `[Apex] Accessing uninitialized prop '${key}' at offset ${this.baseOffset + descriptor.offset}`,
-        );
+        console.warn(`[Apex] Accessing uninitialized prop '${key}' at offset ${this.baseOffset + descriptor.offset}`);
       }
       return val;
     },
-    set:
-      descriptor.kind === 'val'
-        ? undefined
-        : function (this: GeneratedAccessor, v: any) {
-            const constructionDepth = getConstructionDepth();
-            const allowZombieAccess = getAllowZombieAccess();
-
-            if (
-              checkZombie &&
-              constructionDepth === 0 &&
-              !allowZombieAccess &&
-              !this.ctrl.isActive
-            ) {
-              throw new Error(
-                `⛔ ZOMBIE WRITE: Attempted to write prop '${key}' to inactive region '${this.ctrl.name}'.`,
-              );
-            }
-            this.memory[this.baseOffset + descriptor.offset] = v;
-          },
+    set: descriptor.kind === 'val' ? undefined : function (this: GeneratedAccessor, v: any) {
+      if (checkZombie && getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
+        throw new Error(`⛔ ZOMBIE WRITE: Attempted to write prop '${key}' to inactive region '${this.ctrl.name}'.`);
+      }
+      this.memory[this.baseOffset + descriptor.offset] = v;
+    },
     enumerable: true,
     configurable: true,
   });
@@ -158,11 +146,6 @@ export function defineProp(
 
 /**
  * Defines a feature property on the accessor prototype with zombie protection.
- *
- * @param prototype - The prototype to define the property on
- * @param key - The feature name
- * @param descriptor - The feature descriptor
- * @param instancesSymbol - The symbol for the instances cache in memory
  */
 export function defineFeature(
   prototype: any,
@@ -172,25 +155,13 @@ export function defineFeature(
 ): void {
   Object.defineProperty(prototype, key, {
     get(this: GeneratedAccessor) {
-      const constructionDepth = getConstructionDepth();
-      const allowZombieAccess = getAllowZombieAccess();
-
-      if (
-        constructionDepth === 0 &&
-        !allowZombieAccess &&
-        !this.ctrl.isActive
-      ) {
-        throw new Error(
-          `⛔ ZOMBIE ACCESS: Attempted to access feature '${key}' from inactive region '${this.ctrl.name}'.`,
-        );
+      if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
+        throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access feature '${key}' from inactive region '${this.ctrl.name}'.`);
       }
       const mem = this.memory as any;
       const cache = mem[instancesSymbol] as InstancesCache;
       const abs = this.baseOffset + descriptor.offset;
 
-      // Use nested Map structure for cache to avoid key collisions in recursive structures
-      // where different models might share the same base offset.
-      // Cache structure: Map<Offset, Map<AccessorClass, Instance>>
       let sub = cache.get(abs);
       if (!sub || !(sub instanceof Map)) {
         sub = new Map<any, any>();
@@ -211,11 +182,6 @@ export function defineFeature(
 
 /**
  * Defines a mode group property on the accessor prototype with zombie protection.
- *
- * @param prototype - The prototype to define the property on
- * @param groupName - The mode group name
- * @param modeDescriptor - The mode group descriptor
- * @param instancesSymbol - The symbol for the instances cache in memory
  */
 export function defineModeGroup(
   prototype: any,
@@ -225,34 +191,16 @@ export function defineModeGroup(
 ): void {
   Object.defineProperty(prototype, groupName, {
     get(this: GeneratedAccessor) {
-      const constructionDepth = getConstructionDepth();
-      const allowZombieAccess = getAllowZombieAccess();
-
-      if (
-        constructionDepth === 0 &&
-        !allowZombieAccess &&
-        !this.ctrl.isActive
-      ) {
-        throw new Error(
-          `⛔ ZOMBIE ACCESS: Attempted to access mode group '${groupName}' from inactive region '${this.ctrl.name}'.`,
-        );
+      if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
+        throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access mode group '${groupName}' from inactive region '${this.ctrl.name}'.`);
       }
       const gObj: Record<string, GeneratedAccessor> = {};
       for (const caseName in modeDescriptor.cases) {
         const caseDesc = modeDescriptor.cases[caseName];
         Object.defineProperty(gObj, caseName, {
           get: () => {
-            const caseConstructionDepth = getConstructionDepth();
-            const caseAllowZombieAccess = getAllowZombieAccess();
-
-            if (
-              caseConstructionDepth === 0 &&
-              !caseAllowZombieAccess &&
-              !this.ctrl.isActive
-            ) {
-              throw new Error(
-                `⛔ ZOMBIE ACCESS: Attempted to access mode case '${groupName}.${caseName}' from inactive region '${this.ctrl.name}'.`,
-              );
+            if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
+              throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access mode case '${groupName}.${caseName}' from inactive region '${this.ctrl.name}'.`);
             }
             const mem = this.memory as any;
             const cache = mem[instancesSymbol] as InstancesCache;
@@ -276,6 +224,168 @@ export function defineModeGroup(
         });
       }
       return gObj;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+/**
+ * Creates a deep read-only proxy that prevents modification of nested objects.
+ * Used for manager API objects to ensure they remain read-only from the accessor.
+ */
+function createReadOnlyProxy(target: any): any {
+  if (!target || typeof target !== 'object' || is.unit(target)) return target;
+  
+  return new Proxy(target, {
+    get(obj, prop) {
+      const value = Reflect.get(obj, prop);
+      if (value && typeof value === 'object' && !is.unit(value)) {
+        return createReadOnlyProxy(value);
+      }
+      return value;
+    },
+    set(obj, prop) {
+      throw new Error(`⛔ Manager API is read-only: Cannot set property '${String(prop)}'.`);
+    },
+    deleteProperty(obj, prop) {
+      throw new Error(`⛔ Manager API is read-only: Cannot delete property '${String(prop)}'.`);
+    },
+  });
+}
+
+/**
+ * Defines the root mode managers property on the accessor prototype.
+ */
+export function defineModeManagers(
+  prototype: any,
+  descriptors: ModeManagerDescriptor[],
+): void {
+  Object.defineProperty(prototype, 'modes', {
+    get(this: any) {
+      if (this._modesCache) return this._modesCache;
+      
+      if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
+        throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access mode managers from inactive region '${this.ctrl.name}'.`);
+      }
+      
+      const managers = (this.memory as any)[MANAGERS] as ManagersCache;
+      const managerApis = managers?.get(this.baseOffset);
+      if (!managerApis || !managerApis.modes) return {};
+      
+      const result: any = {};
+      const ctrl = this.ctrl;
+
+      for (const modeDesc of descriptors) {
+        const modeManager = managerApis.modes[modeDesc.groupName];
+        if (!modeManager) continue;
+
+        const groupMgr: any = {
+          $current: modeManager.$current,
+          $idle: modeManager.$idle,
+        };
+
+        for (const caseName of modeDesc.cases) {
+          const caseManager = modeManager[caseName];
+          if (!caseManager) continue;
+
+          Object.defineProperty(groupMgr, caseName, {
+            get: () => {
+              if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !ctrl.isActive) {
+                throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access mode case manager '${modeDesc.groupName}.${caseName}' from inactive region '${ctrl.name}'.`);
+              }
+              return createReadOnlyProxy(caseManager);
+            },
+            enumerable: true,
+            configurable: true,
+          });
+        }
+        
+        result[modeDesc.groupName] = groupMgr;
+      }
+
+      this._modesCache = createReadOnlyProxy(result);
+      return this._modesCache;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+/**
+ * Defines the root feature managers property on the accessor prototype.
+ */
+export function defineFeatureManagers(
+  prototype: any,
+  descriptors: FeatureManagerDescriptor[],
+): void {
+  Object.defineProperty(prototype, 'features', {
+    get(this: any) {
+      if (this._featuresCache) return this._featuresCache;
+
+      if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
+        throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access feature managers from inactive region '${this.ctrl.name}'.`);
+      }
+
+      const managers = (this.memory as any)[MANAGERS] as ManagersCache;
+      const managerApis = managers?.get(this.baseOffset);
+      if (!managerApis || !managerApis.features) return {};
+
+      const result: any = {};
+      const ctrl = this.ctrl;
+
+      for (const descriptor of descriptors) {
+        const featureManager = managerApis.features[descriptor.key];
+        
+        if (descriptor.type === 'static') {
+          result[descriptor.key] = null;
+          continue;
+        }
+
+        if (!featureManager) continue;
+
+        Object.defineProperty(result, descriptor.key, {
+          get: () => {
+            if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !ctrl.isActive) {
+              throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access feature manager '${descriptor.key}' from inactive region '${ctrl.name}'.`);
+            }
+            return createReadOnlyProxy(featureManager);
+          },
+          enumerable: true,
+          configurable: true,
+        });
+      }
+
+      this._featuresCache = createReadOnlyProxy(result);
+      return this._featuresCache;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+/**
+ * Defines the root managers accessor on the accessor prototype.
+ */
+export function defineManagersRoot(
+  prototype: any,
+  _modeDescriptors: ModeManagerDescriptor[],
+  _featureDescriptors: FeatureManagerDescriptor[],
+): void {
+  Object.defineProperty(prototype, 'managers', {
+    get(this: any) {
+      if (this._managersCache) return this._managersCache;
+
+      if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
+        throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access managers from inactive region '${this.ctrl.name}'.`);
+      }
+
+      const self = this;
+      this._managersCache = createReadOnlyProxy({
+        get modes() { return self.modes; },
+        get features() { return self.features; },
+      });
+      return this._managersCache;
     },
     enumerable: true,
     configurable: true,

@@ -7,9 +7,25 @@ import type { ModelDescriptor } from './types';
 
 export const INSTANCES = Symbol.for('effector-model.instances');
 export const CONTROLLERS = Symbol.for('apex.controllers');
+export const MANAGERS = Symbol.for('apex.managers');
 export const RAW_UNIT = Symbol.for('apex.rawUnit');
 
 export type InstancesCache = Map<number, Map<any, any>>;
+
+/**
+ * ManagerAPIs - The structure of manager APIs stored in memory.
+ * Contains mode group managers and feature managers for each memory offset.
+ */
+export type ManagerAPIs = {
+  modes: Record<string, any>;
+  features: Record<string, any>;
+};
+
+/**
+ * ManagersCache - Cache storing manager APIs keyed by memory offset.
+ * Maps base offsets to their respective manager API objects.
+ */
+export type ManagersCache = Map<number, ManagerAPIs>;
 
 // ============================================================================
 // 2. LIFECYCLE STATE VARIABLES
@@ -82,6 +98,20 @@ export function safeUnit<T extends object>(unit: T, ctrl: LifecycleCtrl): T {
         return Reflect.get(target, prop, receiver);
       }
       if (CONSTRUCTION_DEPTH === 0 && !ALLOW_ZOMBIE_ACCESS && !ctrl.isActive) {
+        // Allow Effector to access its own properties for graph maintenance even when inactive
+        // This includes 'graphite', 'state', 'updates', etc.
+        const stringProp = String(prop);
+        if (
+          stringProp === 'graphite' ||
+          stringProp === 'state' ||
+          stringProp === 'updates' ||
+          stringProp === 'subscription' ||
+          stringProp === 'family' ||
+          stringProp === 'store'
+        ) {
+          return Reflect.get(target, prop, receiver);
+        }
+
         throw new Error(
           `⛔ ZOMBIE STATE DETECTED: Attempted to access '${String(prop)}' on a unit from inactive region '${ctrl.name}'.`,
         );
@@ -110,7 +140,7 @@ export function resetMemoryState(
 ): void {
   for (const k in desc.props) {
     const f = desc.props[k];
-    if (f.kind === 'store' || f.kind === 'array') {
+    if (!f.isDep && (f.kind === 'store' || f.kind === 'array')) {
       const store = memory[baseOffset + f.offset];
       if (is.store(store)) {
         (store as any).setState(f.initial);
@@ -137,7 +167,7 @@ export function attachReset(
 ): void {
   for (const k in desc.props) {
     const f = desc.props[k];
-    if (f.kind === 'store' || f.kind === 'array') {
+    if (!f.isDep && (f.kind === 'store' || f.kind === 'array')) {
       const store = memory[baseOffset + f.offset];
       const rawStore = (store as any)[RAW_UNIT] || store;
       if (is.store(rawStore)) {

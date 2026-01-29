@@ -12,6 +12,7 @@ import {
   type Effect,
   type EventCallable,
   type Node,
+  type StoreWritable,
 } from 'effector';
 
 import type {
@@ -24,12 +25,20 @@ import type {
   GenericKeys,
   RequiredInitials,
   Definition,
+  ModeManagerMetadata,
+  FeatureManagerMetadata,
+  InjectConfig,
+  ModeGroupManager,
+  SingleModeManager,
+  FeatureManager,
 } from './types';
 import type { Generic, T_MARKER } from './mapper';
 import {
   INSTANCES,
   CONTROLLERS,
+  MANAGERS,
   type InstancesCache,
+  type ManagersCache,
   createLifecycleCtrl,
   safeUnit,
   setConstructionDepth,
@@ -44,18 +53,6 @@ import {
 
 /**
  * create - Factory function for instantiating model instances.
- *
- * This function performs two phases of model construction:
- * - Phase 1: Allocation & Hydration (walkAlloc) - Creates and initializes all units
- * - Phase 2: Logic Wiring (walkLogic) - Connects implementation logic and sets up modes
- *
- * Supports two calling patterns:
- * - Legacy: create(model, overrides)
- * - Modern: create({ model, deps, props })
- *
- * @param optionsOrModel - Either the model definition (legacy) or CreateOptions object (modern)
- * @param legacyOverrides - Optional overrides for legacy calling pattern
- * @returns An instance of the model with all properties and logic wired
  */
 export function create<G = Generic<'T'>, M extends Model = Model>(
   options: CreateOptions<M, SubstituteGeneric<InferInstance<M>, G>>,
@@ -79,9 +76,7 @@ export function create(optionsOrModel: any, ...args: any[]): any {
 
   const legacyOverridesArg = args[0];
 
-  // Support both create(model, overrides) and create({ model, deps, props })
   if (typeof optionsOrModel === 'object' && optionsOrModel !== null && 'model' in optionsOrModel) {
-    // Modern calling pattern: create({ model, deps, props })
     modelDef = optionsOrModel.model;
     deps = optionsOrModel.deps || {};
     props = optionsOrModel.props || {};
@@ -90,11 +85,9 @@ export function create(optionsOrModel: any, ...args: any[]): any {
     optionsOrModel !== null &&
     '_config' in optionsOrModel
   ) {
-    // Legacy calling pattern: create(model, overrides)
     modelDef = optionsOrModel;
     props = legacyOverridesArg || {};
   } else {
-    // Fallback
     modelDef = optionsOrModel;
     props = {};
     deps = {};
@@ -104,6 +97,7 @@ export function create(optionsOrModel: any, ...args: any[]): any {
   const mem = new Array(desc.totalSize);
   (mem as any)[INSTANCES] = new Map() as InstancesCache;
   (mem as any)[CONTROLLERS] = new Map<number, any>();
+  (mem as any)[MANAGERS] = new Map<number, any>() as ManagersCache;
   const rootCtrl = createLifecycleCtrl('root', true);
   (mem as any)[CONTROLLERS].set(0, rootCtrl);
 
@@ -112,6 +106,7 @@ export function create(optionsOrModel: any, ...args: any[]): any {
   try {
     setConstructionDepth(1);
     walkAlloc(modelDef, 0, props, rootCtrl, mem);
+    // Wire everything STATICALLY to support fork()
     walkLogic(modelDef, inst, 0, true, deps, mem);
   } finally {
     setConstructionDepth(0);
@@ -121,26 +116,143 @@ export function create(optionsOrModel: any, ...args: any[]): any {
 }
 
 // ============================================================================
-// PHASE 1: ALLOCATION & HYDRATION
+// HELPER FUNCTIONS FOR MANAGER API CREATION
 // ============================================================================
 
 /**
- * walkAlloc - Phase 1: Allocation & Hydration
- *
- * Walks through the model descriptor and allocates memory for all properties,
- * features, and modes. Creates stores, events, effects, and primitive values.
- * Wraps units in safeUnit for zombie protection.
- *
- * @param m - The model definition
- * @param offset - The base offset in memory for this model
- * @param overrides - Override values for properties
- * @param ctrl - The lifecycle controller for this region
- * @param mem - The shared memory array
+ * createModeManager - Creates runtime manager API for a mode group.
  */
+function createModeManager(
+  metadata: ModeManagerMetadata,
+  ctrl: any,
+): ModeGroupManager<Record<string, any>> {
+  const $current = createStore<string | null>(null);
+  const $idle = $current.map((v) => v === null);
+
+  const manager: any = {
+    $current,
+    $idle,
+  };
+
+  for (const caseName of metadata.cases) {
+    const $active = $current.map((v) => v === caseName);
+    const enter = createEvent<void>();
+    const exit = createEvent<void>();
+    const changed = createEvent<{ from: boolean; to: boolean }>();
+
+    sample({
+      clock: enter,
+      fn: () => caseName,
+      target: $current,
+    });
+
+    sample({
+      clock: exit,
+      source: $current,
+      filter: (current) => current === caseName,
+      fn: () => null,
+      target: $current,
+    });
+
+    const prevActive = createStore(false).on($active, (_, v) => v);
+    
+    // Auto-fire lifecycle events
+    sample({
+      clock: $active,
+      filter: (active) => active === true,
+      target: enter,
+    });
+    
+    sample({
+      clock: $active,
+      filter: (active) => active === false,
+      target: exit,
+    });
+
+    sample({
+      source: { from: prevActive, to: $active },
+      clock: $active,
+      filter: (s) => s.from !== s.to,
+      target: changed,
+    });
+
+    manager[caseName] = {
+      $active,
+      enter,
+      exit,
+      changed,
+    };
+  }
+
+  return manager as ModeGroupManager<Record<string, any>>;
+}
+
+/**
+ * createFeatureManager - Creates runtime manager API for a dynamic feature.
+ */
+function createFeatureManager(
+  metadata: FeatureManagerMetadata,
+  ctrl: any,
+): FeatureManager {
+  const initial = metadata.initial ?? false;
+  const $active = createStore<boolean>(initial);
+
+  const enable = createEvent<void>();
+  const disable = createEvent<void>();
+  const toggle = createEvent<void>();
+
+  $active.on(enable, () => true).on(disable, () => false);
+
+  sample({
+    clock: toggle,
+    source: $active,
+    fn: (s) => !s,
+    target: $active,
+  });
+
+  const changed = createEvent<{ from: boolean; to: boolean }>();
+  const prevActive = createStore(initial).on($active, (_, v) => v);
+  sample({
+    source: { from: prevActive, to: $active },
+    clock: $active,
+    filter: (s) => s.from !== s.to,
+    target: changed,
+  });
+
+  return {
+    $active,
+    enable,
+    disable,
+    toggle,
+    changed,
+  };
+}
+
+/**
+ * applyInjection - Applies dependency injection from parent scope to child mode case.
+ */
+function applyInjection(
+  injectFn: (scope: any) => Partial<any>,
+  parentScope: any,
+  childDescriptor: any,
+  childMemory: any[],
+  childOffset: number,
+): void {
+  const injections = injectFn(parentScope);
+  for (const key in injections) {
+    const propDef = childDescriptor.props[key];
+    if (propDef) {
+      childMemory[childOffset + propDef.offset] = injections[key];
+    }
+  }
+}
+
+// ============================================================================
+// PHASE 1: ALLOCATION & HYDRATION
+// ============================================================================
+
 function walkAlloc(m: Model, offset: number, overrides: any, ctrl: any, mem: any[]): void {
   const d = m.$descriptor;
-
-  // Register controller for this region start (crucial for Accessor lookup)
   (mem as any)[CONTROLLERS].set(offset, ctrl);
 
   // Allocate props
@@ -149,82 +261,74 @@ function walkAlloc(m: Model, offset: number, overrides: any, ctrl: any, mem: any
     const val = overrides?.[k];
     let initial: any;
 
-    if (f.kind === 'store' || f.kind === 'array') {
+    if (f.kind === 'store' || f.kind === 'array' || f.kind === 'derived') {
       initial =
         val !== undefined
           ? is.unit(val)
             ? val
             : createStore(val)
           : createStore(f.initial ?? null);
-      // Wrap stores in safeUnit for zombie protection
       if (is.store(initial)) {
         initial = safeUnit(initial, ctrl);
       }
     } else if (f.kind === 'event') {
       initial = val || createEvent();
-      // Wrap events in safeUnit for zombie protection
       if (is.event(initial)) {
         initial = safeUnit(initial, ctrl);
       }
     } else if (f.kind === 'effect') {
       initial = val || createEffect();
-      // Wrap effects in safeUnit for zombie protection
       if (is.effect(initial)) {
         initial = safeUnit(initial, ctrl);
       }
     } else {
-      // Primitive values (val, derived)
       initial = val !== undefined ? val : f.initial;
     }
 
     mem[offset + f.offset] = initial;
   }
 
-  // Allocate features (share parent lifecycle)
+  // Allocate features
   if (m._config.features) {
     for (const k in d.features) {
-      walkAlloc(
-        m._config.features[k],
-        offset + d.features[k].offset,
-        overrides?.[k],
-        ctrl, // Features share parent lifecycle
-        mem,
-      );
+      const featMetadata = d.featureManagers.find(fm => fm.key === k);
+      const isStatic = !featMetadata || featMetadata.type === 'static';
+      const featCtrl = isStatic ? ctrl : createLifecycleCtrl(`feature.${k}`, isStatic);
+      
+      const featureDef = m._config.features[k];
+      const featureModel = (featMetadata && featMetadata.type !== 'static')
+        ? (featureDef as any).model
+        : featureDef;
+      
+      walkAlloc(featureModel, offset + d.features[k].offset, overrides?.[k], featCtrl, mem);
     }
   }
 
-  // Allocate modes (each case has its own lifecycle)
+  // Allocate modes
   if (m._config.modes) {
     for (const gn in d.modes) {
+      const groupConfig = m._config.modes[gn];
+      const isLegacy = !d.modeManagers.find(mm => mm.groupName === gn);
+
       for (const cn in d.modes[gn].cases) {
         const caseOffset = offset + d.modes[gn].cases[cn].offset;
-        // Modes have their own lifecycle - initially inactive
         const caseCtrl = createLifecycleCtrl(`${gn}.${cn}`, false);
+        
+        const modeCase = isLegacy ? (groupConfig as any).cases[cn] : (groupConfig as any)[cn];
+        const model = (modeCase && typeof modeCase === 'object' && 'model' in modeCase)
+          ? modeCase.model
+          : modeCase;
 
-        walkAlloc(m._config.modes[gn].cases[cn], caseOffset, overrides?.[gn]?.[cn], caseCtrl, mem);
+        walkAlloc(model, caseOffset, overrides?.[gn]?.[cn], caseCtrl, mem);
       }
     }
   }
 }
 
 // ============================================================================
-// PHASE 2: LOGIC WIRING
+// PHASE 2: LOGIC WIRING (STATIC RECURSION)
 // ============================================================================
 
-/**
- * walkLogic - Phase 2: Logic Wiring
- *
- * Walks through the model and wires up implementation logic.
- * Handles mode switching with proper lifecycle management using
- * effector regions for automatic cleanup.
- *
- * @param m - The model definition
- * @param instance - The model instance
- * @param offset - The base offset in memory for this model
- * @param isRoot - Whether this is the root model (receives deps)
- * @param ctx - The deps object for the root model
- * @param mem - The shared memory array
- */
 function walkLogic(
   m: Model,
   instance: any,
@@ -234,117 +338,188 @@ function walkLogic(
   mem: any[],
 ): void {
   const d = m.$descriptor;
+  const ctrl = (mem as any)[CONTROLLERS].get(offset);
 
-  // Execute implementation function and assign results to instance
-  if (m._config.impl) {
-    const args = isRoot ? [instance, { deps: ctx }] : [instance, { deps: {} }];
+  // Build manager APIs before calling impl
+  const managerApis: any = { modes: {}, features: {} };
 
-    const res = (m._config.impl as any)(...args);
-    if (res && typeof res === 'object' && !('__LOCK__' in res)) {
-      Object.assign(instance, res);
+  // Create mode manager APIs
+  for (const modeMetadata of d.modeManagers) {
+    managerApis.modes[modeMetadata.groupName] = createModeManager(modeMetadata, ctrl);
+  }
+
+  // Create feature manager APIs
+  for (const featureMetadata of d.featureManagers) {
+    if (featureMetadata.type === 'dynamic') {
+      managerApis.features[featureMetadata.key] = createFeatureManager(featureMetadata, ctrl);
+    } else if (featureMetadata.type === 'reactive') {
+      const featureDef = m._config.features?.[featureMetadata.key];
+      if (featureDef && typeof featureDef === 'object' && '$control' in featureDef) {
+        const $control = (featureDef as any).$control;
+        managerApis.features[featureMetadata.key] = {
+          $active: $control,
+          changed: createEvent<{ from: boolean; to: boolean }>(),
+        };
+      }
     }
   }
 
-  // Wire feature implementations
+  // Store manager APIs in memory
+  (mem as any)[MANAGERS].set(offset, managerApis);
+
+  // Execute impl
+  if (m._config.impl) {
+    const depsObj: any = isRoot ? ctx : {};
+    if (!isRoot && m._config.deps) {
+      for (const key in m._config.deps) {
+        depsObj[key] = instance[key];
+      }
+    }
+
+    const res = (m._config.impl as any)(instance, { deps: depsObj, ...managerApis });
+    if (res && typeof res === 'object' && !('__LOCK__' in res)) {
+      for (const key in res) {
+        const val = res[key];
+        const allocated = instance[key];
+        
+        if (is.store(allocated) && is.store(val) && allocated !== val) {
+          console.log(`[Apex] Bonding store '${key}': allocated.isUnit=${is.unit(allocated)}, val.isUnit=${is.unit(val)}`);
+          sample({ source: val, target: allocated as any });
+          const currentState = val.getState();
+          if (currentState !== undefined) (allocated as any).setState(currentState);
+        } else if (is.event(allocated) && is.event(val) && allocated !== val) {
+          console.log(`[Apex] Bonding event '${key}': allocated.isUnit=${is.unit(allocated)}, val.isUnit=${is.unit(val)}`);
+          sample({ clock: val, target: allocated as any });
+        }
+        instance[key] = val;
+      }
+    }
+  }
+
+  // Wire features STATICALLY
   if (m._config.features) {
     for (const k in m._config.features) {
       const featInst = instance[k];
-      walkLogic(m._config.features[k], featInst, offset + d.features[k].offset, false, ctx, mem);
+      const featDesc = d.features[k];
+      const featMetadata = d.featureManagers.find(fm => fm.key === k);
+      const featOffset = offset + featDesc.offset;
+      
+      const featureDef = m._config.features[k];
+      const featureModel = (featMetadata && featMetadata.type !== 'static')
+        ? (featureDef as any).model
+        : featureDef;
+
+      // Always wire logic for features up front
+      walkLogic(featureModel, featInst, featOffset, false, ctx, mem);
+
+      // Handle dynamic lifecycle (activation/reset)
+      if (featMetadata && featMetadata.type !== 'static') {
+        const featManager = managerApis.features[k];
+        const featCtrl = (mem as any)[CONTROLLERS].get(featOffset);
+        const resetEvent = createEvent();
+        attachReset(featDesc.descriptor, mem, featOffset, resetEvent);
+
+        sample({
+          clock: featManager.$active as Store<boolean>,
+          target: createEffect((active: boolean) => {
+            if (active) {
+              if (featCtrl) featCtrl.activate();
+              resetEvent();
+            } else {
+              if (featCtrl) featCtrl.deactivate();
+            }
+          }),
+        });
+      }
     }
   }
 
-  // Wire mode implementations with lifecycle management
+  // Wire modes STATICALLY
   if (m._config.modes) {
     for (const gn in m._config.modes) {
       const groupDef = m._config.modes[gn];
-      const $source = groupDef.source(instance);
+      const modeMetadata = d.modeManagers.find((mm) => mm.groupName === gn);
+      const isLegacyMode = !modeMetadata || d.hasLegacyModes || 'source' in groupDef;
 
-      // Common logic for both dynamic (store) and static sources
-      let currentRegion: Node | null = null;
-      let currentCaseName: string | null = null;
-      const modeCases = groupDef.cases;
+      if (isLegacyMode) {
+        // Legacy modes still wired dynamically for backward compatibility
+        const $source = groupDef.source(instance);
+        let currentRegion: Node | null = null;
+        let currentCaseName: string | null = null;
+        const modeCases = groupDef.cases;
 
-      // Helper function to determine which case is active
-      const getCaseName = (val: any): string | null => {
-        if (groupDef.match) return groupDef.match(val);
-        const strVal = String(val);
-        if (strVal in groupDef.cases) return strVal;
-        return null;
-      };
-
-      // Create reset events for each mode case
-      const caseResetEvents: Record<string, EventCallable<void>> = {};
-      for (const cn in modeCases) {
-        caseResetEvents[cn] = createEvent();
-        const cDesc = d.modes[gn].cases[cn];
-        attachReset(cDesc.descriptor, mem, offset + cDesc.offset, caseResetEvents[cn]);
-      }
-
-      // Function to switch between mode cases
-      const doSwitch = (val: any) => {
-        const nextCase = getCaseName(val);
-        if (currentCaseName === nextCase) return;
-
-        // Deactivate old region
-        if (currentRegion) {
-          if (currentCaseName) {
-            if (caseResetEvents[currentCaseName]) {
-              caseResetEvents[currentCaseName]();
+        const doSwitch = (val: any) => {
+          const nextCase = groupDef.match ? groupDef.match(val) : String(val);
+          if (currentCaseName === nextCase) return;
+          if (currentRegion) {
+            if (currentCaseName) {
+              const oldDesc = d.modes[gn].cases[currentCaseName];
+              const oldOffset = offset + oldDesc.offset;
+              const oldCtrl = (mem as any)[CONTROLLERS].get(oldOffset);
+              if (oldCtrl) oldCtrl.deactivate();
             }
-            // DEACTIVATE OLD REGION
-            const oldDesc = d.modes[gn].cases[currentCaseName];
-            const oldOffset = offset + oldDesc.offset;
-            const oldCtrl = (mem as any)[CONTROLLERS].get(oldOffset);
-            if (oldCtrl) oldCtrl.deactivate();
+            clearNode(currentRegion);
+            currentRegion = null;
+          }
+          currentCaseName = nextCase;
+          if (nextCase && modeCases[nextCase]) {
+            const nextModel = modeCases[nextCase];
+            const nextDesc = d.modes[gn].cases[nextCase];
+            const caseOffset = offset + nextDesc.offset;
+            const newCtrl = (mem as any)[CONTROLLERS].get(caseOffset);
+            if (newCtrl) newCtrl.activate();
+            currentRegion = createNode();
+            withRegion(currentRegion, () => {
+              walkLogic(nextModel, instance[gn][nextCase], caseOffset, false, ctx, mem);
+            });
+          }
+        };
 
-            // Purge accessor instances for the old mode from cache
-            purgeInstances(mem, INSTANCES, oldOffset, oldDesc.descriptor.totalSize);
+        if (is.store($source)) {
+          sample({ source: $source, target: createEffect(doSwitch) });
+          doSwitch(($source as any).getState());
+        } else {
+          doSwitch($source);
+        }
+      } else {
+        // Modern modes wired STATICALLY
+        const modeManager = managerApis.modes[gn];
+        const modeCases = groupDef;
+
+        for (const cn in modeCases) {
+          const modeCase = modeCases[cn];
+          const model = (modeCase && typeof modeCase === 'object' && 'model' in modeCase)
+            ? modeCase.model
+            : modeCase;
+          const caseDesc = d.modes[gn].cases[cn];
+          const caseOffset = offset + caseDesc.offset;
+          
+          // Apply injection UP FRONT
+          const injectConfig = d.injectConfigs.find(ic => ic.modeGroup === gn && ic.caseName === cn);
+          if (injectConfig) {
+            applyInjection(injectConfig.injectFn, instance, caseDesc.descriptor, mem, caseOffset);
           }
 
-          clearNode(currentRegion);
-          currentRegion = null;
-        }
+          // Recursive wiring
+          walkLogic(model, instance[gn][cn], caseOffset, false, ctx, mem);
 
-        currentCaseName = nextCase;
+          // Activation/Reset logic
+          const caseCtrl = (mem as any)[CONTROLLERS].get(caseOffset);
+          const caseResetEvent = createEvent();
+          attachReset(caseDesc.descriptor, mem, caseOffset, caseResetEvent);
 
-        // Activate new region
-        if (nextCase && modeCases[nextCase]) {
-          const nextModel = modeCases[nextCase];
-          const nextDesc = d.modes[gn].cases[nextCase];
-          const caseInstance = instance[gn][nextCase];
-          const caseOffset = offset + nextDesc.offset;
-
-          // ACTIVATE NEW REGION
-          const newCtrl = (mem as any)[CONTROLLERS].get(caseOffset);
-          if (newCtrl) newCtrl.activate();
-
-          if (caseResetEvents[nextCase]) caseResetEvents[nextCase]();
-
-          // Create new region and wire logic within it
-          currentRegion = createNode();
-          withRegion(currentRegion, () => {
-            walkLogic(nextModel, caseInstance, caseOffset, false, ctx, mem);
+          sample({
+            clock: modeManager[cn].$active as Store<boolean>,
+            target: createEffect((active: boolean) => {
+              if (active) {
+                if (caseCtrl) caseCtrl.activate();
+                caseResetEvent();
+              } else {
+                if (caseCtrl) caseCtrl.deactivate();
+              }
+            }),
           });
         }
-      };
-
-      if (is.store($source)) {
-        // DYNAMIC SOURCE: Handle reactive switching
-        // Create effect for mode switching
-        const switchFx = createEffect(doSwitch);
-
-        // Sample source to trigger mode switching
-        sample({
-          source: $source,
-          target: switchFx,
-        });
-
-        // Sync initial state
-        doSwitch(($source as any).getState());
-      } else {
-        // STATIC SOURCE: Handle initial setup only
-        // Since the source is static, we only need to activate the correct case once.
-        doSwitch($source);
       }
     }
   }

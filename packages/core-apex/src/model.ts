@@ -1,6 +1,43 @@
+import type { Store } from 'effector';
 import type { Definition, Model, ModelConfig } from './types';
 import { analyzeModel } from './descriptor';
 import { ValidateConfig } from './collision';
+
+/**
+ * Creates a feature definition for a Model instance.
+ *
+ * Supports three feature definition styles:
+ * 1. **Static Feature** (no argument): Model is always active, returns the model itself
+ * 2. **Dynamic Manual Feature** (boolean): Model with manual control API (enable, disable, toggle)
+ * 3. **Dynamic Reactive Feature** (Store<boolean>): Model controlled externally
+ *
+ * @internal This function is attached to Model instances as a method
+ */
+function createFeatureDefinition(
+  model: Model<any, any, any, any, any>,
+  initialOrControl?: boolean | Store<boolean>,
+): any {
+  // No argument: Static feature (always on)
+  if (initialOrControl === undefined) {
+    return model;
+  }
+
+  // Boolean argument: Dynamic manual feature with initial state
+  if (typeof initialOrControl === 'boolean') {
+    return {
+      __type: 'dynamic' as const,
+      model,
+      initial: initialOrControl,
+    };
+  }
+
+  // Store argument: Dynamic reactive feature
+  return {
+    __type: 'reactive' as const,
+    model,
+    $control: initialOrControl,
+  };
+}
 
 /**
  * model - Creates a Model definition from a configuration object.
@@ -21,9 +58,9 @@ import { ValidateConfig } from './collision';
 export function model<
   Props extends Record<string, Definition> = {},
   deps extends Record<string, Definition> = {},
-  Features extends Record<string, Model<any, any, any, any, any>> = {},
+  Features extends Record<string, any> = {},
   Modes extends Record<string, any> = {},
-  Result = {},
+  Result = void,
 >(
   config: ModelConfig<Props, deps, Features, Modes, Result> &
     ValidateConfig<Props, Features, Modes>,
@@ -60,8 +97,15 @@ export function model<
     }
   }
 
-  return {
+  const baseObj = {
     _config: config,
     $descriptor,
-  } as Model<Props, deps, Features, Modes, Result>;
+  };
+
+  // Attach the active() method to the model instance
+  (baseObj as any).active = function(this: Model<any, any, any, any, any>, initialOrControl?: boolean | Store<boolean>) {
+    return createFeatureDefinition(this, initialOrControl);
+  };
+
+  return baseObj as unknown as Model<Props, deps, Features, Modes, Result>;
 }
