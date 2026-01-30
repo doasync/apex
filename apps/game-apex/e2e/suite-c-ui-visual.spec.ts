@@ -7,7 +7,7 @@ test.describe('Suite C: UI/Visual - Mode Appearance', () => {
 
   test('TC-C01: Draw mode should have gray background', async ({ page }) => {
     const visualBox = page.getByTestId('visual-box');
-    
+
     // Initial state is Draw
     const color = await visualBox.evaluate((el) => window.getComputedStyle(el).backgroundColor);
     // 'gray' usually maps to rgb(128, 128, 128)

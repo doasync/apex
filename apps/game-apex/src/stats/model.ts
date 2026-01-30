@@ -3,14 +3,13 @@ import { sample, createEvent } from 'effector';
 import { interval } from 'patronum';
 
 export const StatsModel = model({
-  props: {
+  api: {
     $totalLosingTime: define.store(0),
   },
   deps: {
-    $isLosing: define.derived<boolean>(),
+    $isLosing: define.store(false),
   },
-  impl(props, { deps }) {
-
+  impl: ({ deps, api }) => {
     const start = createEvent();
     const stop = createEvent();
 
@@ -22,23 +21,23 @@ export const StatsModel = model({
 
     sample({
       clock: deps.$isLosing,
-      source: $isRunning,
-      filter: (running: boolean, losing: boolean) => losing && !running,
+      source: { running: $isRunning, losing: deps.$isLosing },
+      filter: ({ running, losing }) => losing && !running,
       target: start,
     });
 
     sample({
       clock: deps.$isLosing,
-      source: $isRunning,
-      filter: (running: boolean, losing: boolean) => !losing && running,
+      source: { running: $isRunning, losing: deps.$isLosing },
+      filter: ({ running, losing }) => !losing && running,
       target: stop,
     });
 
     sample({
       clock: tick,
-      source: props.$totalLosingTime,
+      source: api.$totalLosingTime,
       fn: (time: number) => time + 1,
-      target: props.$totalLosingTime,
+      target: api.$totalLosingTime,
     });
   },
 });

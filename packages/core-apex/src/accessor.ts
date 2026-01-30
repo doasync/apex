@@ -1,7 +1,5 @@
 import { is } from 'effector';
-import type {
-  ModelDescriptor,
-} from './types';
+import type { ModelDescriptor } from './types';
 import {
   INSTANCES,
   CONTROLLERS,
@@ -85,11 +83,7 @@ export class GeneratedAccessor {
   /** @internal Cache for the root managers object */
   private _managersCache?: any;
 
-  constructor(
-    memory: unknown[],
-    baseOffset: number,
-    ctrl?: LifecycleCtrl,
-  ) {
+  constructor(memory: unknown[], baseOffset: number, ctrl?: LifecycleCtrl) {
     this.memory = memory;
     this.baseOffset = baseOffset;
 
@@ -121,24 +115,41 @@ export function defineProp(
   Object.defineProperty(prototype, key, {
     get(this: GeneratedAccessor) {
       const val = this.memory[this.baseOffset + descriptor.offset];
-      if (checkZombie && getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
+      if (
+        checkZombie &&
+        getConstructionDepth() === 0 &&
+        !getAllowZombieAccess() &&
+        !this.ctrl.isActive
+      ) {
         // Allow reading stores even from inactive regions to support cross-mode connections (e.g. combine)
         // But throw if it's not a store (e.g. attempting to trigger an event or call an effect)
         if (!is.store(val)) {
-          throw new Error(`⛔ ZOMBIE ACCESS: Attempted to read non-store prop '${key}' from inactive region '${this.ctrl.name}'.`);
+          throw new Error(
+            `⛔ ZOMBIE ACCESS: Attempted to access non-store prop '${key}' from inactive region '${this.ctrl.name}'.`,
+          );
         }
       }
       if (val === undefined && (descriptor.kind === 'store' || descriptor.kind === 'array')) {
-        console.warn(`[Apex] Accessing uninitialized prop '${key}' at offset ${this.baseOffset + descriptor.offset}`);
+        // console.warn(`[Apex] Accessing uninitialized prop '${key}' at offset ${this.baseOffset + descriptor.offset}`);
       }
       return val;
     },
-    set: descriptor.kind === 'val' ? undefined : function (this: GeneratedAccessor, v: any) {
-      if (checkZombie && getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
-        throw new Error(`⛔ ZOMBIE WRITE: Attempted to write prop '${key}' to inactive region '${this.ctrl.name}'.`);
-      }
-      this.memory[this.baseOffset + descriptor.offset] = v;
-    },
+    set:
+      descriptor.kind === 'val'
+        ? undefined
+        : function (this: GeneratedAccessor, v: any) {
+            if (
+              checkZombie &&
+              getConstructionDepth() === 0 &&
+              !getAllowZombieAccess() &&
+              !this.ctrl.isActive
+            ) {
+              throw new Error(
+                `⛔ ZOMBIE WRITE: Attempted to write prop '${key}' to inactive region '${this.ctrl.name}'.`,
+              );
+            }
+            this.memory[this.baseOffset + descriptor.offset] = v;
+          },
     enumerable: true,
     configurable: true,
   });
@@ -155,12 +166,23 @@ export function defineFeature(
 ): void {
   Object.defineProperty(prototype, key, {
     get(this: GeneratedAccessor) {
-      if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
-        throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access feature '${key}' from inactive region '${this.ctrl.name}'.`);
-      }
       const mem = this.memory as any;
-      const cache = mem[instancesSymbol] as InstancesCache;
       const abs = this.baseOffset + descriptor.offset;
+      const controllers = mem[CONTROLLERS];
+      const featCtrl = controllers?.get(abs);
+
+      if (
+        getConstructionDepth() === 0 &&
+        !getAllowZombieAccess() &&
+        featCtrl &&
+        !featCtrl.isActive
+      ) {
+        throw new Error(
+          `⛔ ZOMBIE ACCESS: Attempted to access feature '${key}' from inactive region '${featCtrl.name}'.`,
+        );
+      }
+
+      const cache = mem[instancesSymbol] as InstancesCache;
 
       let sub = cache.get(abs);
       if (!sub || !(sub instanceof Map)) {
@@ -192,19 +214,32 @@ export function defineModeGroup(
   Object.defineProperty(prototype, groupName, {
     get(this: GeneratedAccessor) {
       if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
-        throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access mode group '${groupName}' from inactive region '${this.ctrl.name}'.`);
+        throw new Error(
+          `⛔ ZOMBIE ACCESS: Attempted to access mode group '${groupName}' from inactive region '${this.ctrl.name}'.`,
+        );
       }
       const gObj: Record<string, GeneratedAccessor> = {};
       for (const caseName in modeDescriptor.cases) {
         const caseDesc = modeDescriptor.cases[caseName];
         Object.defineProperty(gObj, caseName, {
           get: () => {
-            if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
-              throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access mode case '${groupName}.${caseName}' from inactive region '${this.ctrl.name}'.`);
-            }
             const mem = this.memory as any;
-            const cache = mem[instancesSymbol] as InstancesCache;
             const abs = this.baseOffset + caseDesc.offset;
+            const controllers = mem[CONTROLLERS];
+            const caseCtrl = controllers?.get(abs);
+
+            if (
+              getConstructionDepth() === 0 &&
+              !getAllowZombieAccess() &&
+              caseCtrl &&
+              !caseCtrl.isActive
+            ) {
+              throw new Error(
+                `⛔ ZOMBIE ACCESS: Attempted to access mode case '${groupName}.${caseName}' from inactive region '${caseCtrl.name}'.`,
+              );
+            }
+
+            const cache = mem[instancesSymbol] as InstancesCache;
 
             let sub = cache.get(abs);
             if (!sub || !(sub instanceof Map)) {
@@ -236,7 +271,7 @@ export function defineModeGroup(
  */
 function createReadOnlyProxy(target: any): any {
   if (!target || typeof target !== 'object' || is.unit(target)) return target;
-  
+
   return new Proxy(target, {
     get(obj, prop) {
       const value = Reflect.get(obj, prop);
@@ -257,22 +292,21 @@ function createReadOnlyProxy(target: any): any {
 /**
  * Defines the root mode managers property on the accessor prototype.
  */
-export function defineModeManagers(
-  prototype: any,
-  descriptors: ModeManagerDescriptor[],
-): void {
+export function defineModeManagers(prototype: any, descriptors: ModeManagerDescriptor[]): void {
   Object.defineProperty(prototype, 'modes', {
     get(this: any) {
       if (this._modesCache) return this._modesCache;
-      
+
       if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
-        throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access mode managers from inactive region '${this.ctrl.name}'.`);
+        throw new Error(
+          `⛔ ZOMBIE ACCESS: Attempted to access mode managers from inactive region '${this.ctrl.name}'.`,
+        );
       }
-      
+
       const managers = (this.memory as any)[MANAGERS] as ManagersCache;
       const managerApis = managers?.get(this.baseOffset);
       if (!managerApis || !managerApis.modes) return {};
-      
+
       const result: any = {};
       const ctrl = this.ctrl;
 
@@ -292,7 +326,9 @@ export function defineModeManagers(
           Object.defineProperty(groupMgr, caseName, {
             get: () => {
               if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !ctrl.isActive) {
-                throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access mode case manager '${modeDesc.groupName}.${caseName}' from inactive region '${ctrl.name}'.`);
+                throw new Error(
+                  `⛔ ZOMBIE ACCESS: Attempted to access mode case manager '${modeDesc.groupName}.${caseName}' from inactive region '${ctrl.name}'.`,
+                );
               }
               return createReadOnlyProxy(caseManager);
             },
@@ -300,7 +336,7 @@ export function defineModeManagers(
             configurable: true,
           });
         }
-        
+
         result[modeDesc.groupName] = groupMgr;
       }
 
@@ -324,7 +360,9 @@ export function defineFeatureManagers(
       if (this._featuresCache) return this._featuresCache;
 
       if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
-        throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access feature managers from inactive region '${this.ctrl.name}'.`);
+        throw new Error(
+          `⛔ ZOMBIE ACCESS: Attempted to access feature managers from inactive region '${this.ctrl.name}'.`,
+        );
       }
 
       const managers = (this.memory as any)[MANAGERS] as ManagersCache;
@@ -336,18 +374,24 @@ export function defineFeatureManagers(
 
       for (const descriptor of descriptors) {
         const featureManager = managerApis.features[descriptor.key];
-        
+
         if (descriptor.type === 'static') {
           result[descriptor.key] = null;
           continue;
         }
 
-        if (!featureManager) continue;
+        if (!featureManager) {
+          // If manager is not found yet, but we have a descriptor, it means it's dynamic but not initialized?
+          // This can happen if walkLogic hasn't run yet, but it should have.
+          continue;
+        }
 
         Object.defineProperty(result, descriptor.key, {
           get: () => {
             if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !ctrl.isActive) {
-              throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access feature manager '${descriptor.key}' from inactive region '${ctrl.name}'.`);
+              throw new Error(
+                `⛔ ZOMBIE ACCESS: Attempted to access feature manager '${descriptor.key}' from inactive region '${this.ctrl.name}'.`,
+              );
             }
             return createReadOnlyProxy(featureManager);
           },
@@ -377,13 +421,19 @@ export function defineManagersRoot(
       if (this._managersCache) return this._managersCache;
 
       if (getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
-        throw new Error(`⛔ ZOMBIE ACCESS: Attempted to access managers from inactive region '${this.ctrl.name}'.`);
+        throw new Error(
+          `⛔ ZOMBIE ACCESS: Attempted to access managers from inactive region '${this.ctrl.name}'.`,
+        );
       }
 
       const self = this;
       this._managersCache = createReadOnlyProxy({
-        get modes() { return self.modes; },
-        get features() { return self.features; },
+        get modes() {
+          return self.modes;
+        },
+        get features() {
+          return self.features;
+        },
       });
       return this._managersCache;
     },

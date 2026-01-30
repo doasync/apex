@@ -24,8 +24,15 @@ import {
  * @param modeGroup - The mode group configuration to check
  * @returns true if this is a legacy mode group, false otherwise
  */
-function isLegacyModeGroup(modeGroup: unknown): modeGroup is { source: unknown; match?: unknown; cases: unknown } {
-  return typeof modeGroup === 'object' && modeGroup !== null && 'source' in modeGroup && 'cases' in modeGroup;
+function isLegacyModeGroup(
+  modeGroup: unknown,
+): modeGroup is { source: unknown; match?: unknown; cases: unknown } {
+  return (
+    typeof modeGroup === 'object' &&
+    modeGroup !== null &&
+    'source' in modeGroup &&
+    'cases' in modeGroup
+  );
 }
 
 /**
@@ -35,7 +42,11 @@ function isLegacyModeGroup(modeGroup: unknown): modeGroup is { source: unknown; 
  * @returns true if this is a direct Model reference, false otherwise
  */
 function isModelReference(featureDef: unknown): featureDef is { $descriptor?: any; _config?: any } {
-  return typeof featureDef === 'object' && featureDef !== null && ('$descriptor' in featureDef || '_config' in featureDef);
+  return (
+    typeof featureDef === 'object' &&
+    featureDef !== null &&
+    ('$descriptor' in featureDef || '_config' in featureDef)
+  );
 }
 
 /**
@@ -44,7 +55,9 @@ function isModelReference(featureDef: unknown): featureDef is { $descriptor?: an
  * @param modeCase - The mode case to check
  * @returns true if this is a configuration object, false otherwise
  */
-function isModeCaseConfig(modeCase: unknown): modeCase is { model: unknown; props?: unknown; inject?: unknown } {
+function isModeCaseConfig(
+  modeCase: unknown,
+): modeCase is { model: unknown; props?: unknown; inject?: unknown } {
   return typeof modeCase === 'object' && modeCase !== null && 'model' in modeCase;
 }
 
@@ -207,11 +220,11 @@ function analyzeFeature(
 /**
  * analyzeModel - Performs AOT (Ahead-Of-Time) analysis of a model configuration.
  *
- * This function calculates memory offsets for props, features, and modes,
+ * This function calculates memory offsets for API, features, and modes,
  * and generates an accessor class with properties defined on its prototype.
  *
  * The generated descriptor contains:
- * - Props: Direct property access with offset and initial value
+ * - API: Direct property access with offset and initial value
  * - Features: Nested model accessors with their own offsets
  * - Modes: Mode groups with case-specific accessors
  * - Manager Metadata: For generating manager APIs at runtime
@@ -229,10 +242,10 @@ function analyzeFeature(
  * @param config - The model configuration to analyze
  * @returns A ModelDescriptor containing offset information and the AccessorClass
  */
-export function analyzeModel(
-  config: ModelConfig<any, any, any, any, any>,
-): ModelDescriptor {
-  let offset = 0;
+export function analyzeModel(config: ModelConfig<any, any, any, any, any>): ModelDescriptor {
+  // We start offset at 1 to ensure every model instance has a unique base offset
+  // for region tracking (CONTROLLERS/MANAGERS maps), even if it has no properties.
+  let offset = 1;
   const props: Record<string, any> = {};
   const features: Record<string, any> = {};
   const modes: Record<string, any> = {};
@@ -246,32 +259,41 @@ export function analyzeModel(
     for (const key in config.deps) {
       const def = config.deps[key];
       if (!def || typeof def !== 'object') {
-        throw new Error(`[Apex] Invalid dep definition for '${key}'. Expected a Definition object.`);
+        throw new Error(
+          `[Apex] Invalid dep definition for '${key}'. Expected a Definition object.`,
+        );
       }
       props[key] = {
         kind: def.kind,
         offset: offset++,
         initial: (def as any).default ?? (def as any).value,
         isDep: true,
+        optional: (def as any).optional || false,
+        direction: (def as any).direction,
       };
     }
   }
 
-  // Analyze props - calculate offsets and store initial values
-  if (config.props) {
-    for (const key in config.props) {
+  // Analyze API - calculate offsets and store initial values
+  const api = config.api || (config as any).props;
+  if (api) {
+    for (const key in api) {
       if (props[key]) {
-         // If already defined in deps, skip but we might want to validate consistency
-         continue;
+        // If already defined in deps, skip but we might want to validate consistency
+        continue;
       }
-      const def = config.props[key];
+      const def = api[key];
       if (!def || typeof def !== 'object') {
-        throw new Error(`[Apex] Invalid prop definition for '${key}'. Expected a Definition object.`);
+        throw new Error(
+          `[Apex] Invalid API definition for '${key}'. Expected a Definition object.`,
+        );
       }
       props[key] = {
         kind: def.kind,
         offset: offset++,
         initial: (def as any).default ?? (def as any).value,
+        optional: (def as any).optional || false,
+        direction: (def as any).direction,
       };
     }
   }
@@ -281,7 +303,11 @@ export function analyzeModel(
   if (config.features) {
     for (const key in config.features) {
       const featureDef = config.features[key];
-      const { features: feat, newOffset, managerMetadata } = analyzeFeature(key, featureDef, offset);
+      const {
+        features: feat,
+        newOffset,
+        managerMetadata,
+      } = analyzeFeature(key, featureDef, offset);
       Object.assign(features, feat);
       offset = newOffset;
       if (managerMetadata) {
@@ -327,15 +353,15 @@ export function analyzeModel(
   }
 
   // Define mode manager API accessors on the prototype (via 'modes' property)
-  const modeDescriptors = modeManagers.map(m => ({
+  const modeDescriptors = modeManagers.map((m) => ({
     groupName: m.groupName,
     cases: m.cases,
   }));
-  
+
   defineModeManagers(ModelAccessor.prototype, modeDescriptors);
 
   // Define feature manager API accessors on the prototype (via 'features' property)
-  const featureDescriptors = featureManagers.map(f => ({
+  const featureDescriptors = featureManagers.map((f) => ({
     key: f.key,
     type: f.type,
   }));

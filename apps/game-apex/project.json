@@ -1,0 +1,16 @@
+{
+  "name": "game-apex",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/game-apex/src",
+  "projectType": "application",
+  "targets": {
+    "lint": {
+      "executor": "@nrwl/linter:eslint",
+      "outputs": ["{options.outputFile}"],
+      "options": {
+        "lintFilePatterns": ["apps/game-apex/**/*.{ts,tsx}"]
+      }
+    }
+  },
+  "tags": []
+}

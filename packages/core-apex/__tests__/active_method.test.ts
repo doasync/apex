@@ -12,15 +12,15 @@ import { model, define } from '../index';
 
 // Test Models
 const InternalLogic = model({
-  props: { $active: define.store(true) },
+  api: { $active: define.store(true) },
 });
 
 const Logger = model({
-  props: { $messages: define.store<string[]>([]) },
+  api: { $messages: define.store<string[]>([]) },
 });
 
 const Analytics = model({
-  props: { $events: define.store<number>(0) },
+  api: { $events: define.store<number>(0) },
 });
 
 describe('Model.active() helper method', () => {
@@ -218,14 +218,14 @@ describe('Integration with Model Factory', () => {
   it('should maintain compatibility with existing model features', () => {
     // Verify that implementation doesn't break existing code
     const TestModel = model({
-      props: { $count: define.store(0) },
+      api: { $count: define.store(0) },
       features: {
         feature1: InternalLogic, // Static feature
       },
     });
 
     expect(TestModel._config.features?.feature1).toBe(InternalLogic);
-    expect(TestModel.$descriptor.totalSize).toBe(2);
+    expect(TestModel.$descriptor.totalSize).toBe(4);
   });
 });
 
@@ -236,9 +236,9 @@ describe('Integration with Model Factory', () => {
 describe('Example Usage from API Proposal', () => {
   it('should match the example from proposal', () => {
     // Example models
-    const Brain = model({ props: { $activity: define.store(0) } });
-    const LoggerFeature = model({ props: { $logs: define.store<string[]>([]) } });
-    const AnalyticsFeature = model({ props: { $events: define.store(0) } });
+    const Brain = model({ api: { $activity: define.store(0) } });
+    const LoggerFeature = model({ api: { $logs: define.store<string[]>([]) } });
+    const AnalyticsFeature = model({ api: { $events: define.store(0) } });
 
     // External control store for analytics
     const $analyticsEnabled = createStore(false);

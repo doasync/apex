@@ -31,10 +31,24 @@ describe('Apex Models Master Suite', () => {
   // =================================================================
   describe('1. Definitions API', () => {
     it('should create correct store definitions', () => {
-      expect(define.store(10)).toEqual({ kind: 'store', default: 10 });
+      expect(define.store(10)).toEqual({ kind: 'store', default: 10, direction: 'in' });
+    });
+    it('should create correct storeWritable definitions', () => {
+      expect(define.storeWritable(10)).toEqual({
+        kind: 'storeWritable',
+        default: 10,
+        direction: 'bi',
+      });
     });
     it('should create correct event definitions', () => {
-      expect(define.event<number>()).toEqual({ kind: 'event' });
+      expect(define.event<number>()).toEqual({ kind: 'event', direction: 'in' });
+    });
+    it('should create correct eventCallable definitions', () => {
+      expect(define.eventCallable<number>()).toEqual({
+        kind: 'eventCallable',
+        direction: 'out',
+        _payload: undefined,
+      });
     });
     it('should create correct value definitions', () => {
       expect(define.val('static')).toEqual({ kind: 'val', value: 'static' });
@@ -43,10 +57,27 @@ describe('Apex Models Master Suite', () => {
       expect(define.derived<boolean>()).toEqual({ kind: 'derived' });
     });
     it('should create correct effect definitions', () => {
-      expect(define.effect<string, number>()).toEqual({ kind: 'effect' });
+      expect(define.effect<string, number>()).toEqual({ kind: 'effect', direction: 'in' });
+    });
+    it('should create correct effectCallable definitions', () => {
+      expect(define.effectCallable<string, number>()).toEqual({
+        kind: 'effectCallable',
+        direction: 'out',
+        _p: undefined,
+        _d: undefined,
+        _f: undefined,
+      });
     });
     it('should create correct array definitions', () => {
       expect(define.array([1, 2])).toEqual({ kind: 'array', default: [1, 2] });
+    });
+    it('should support optional() wrapper', () => {
+      expect(define.optional(define.store(0))).toEqual({
+        kind: 'store',
+        default: 0,
+        direction: 'in',
+        optional: true,
+      });
     });
   });
 
@@ -54,32 +85,41 @@ describe('Apex Models Master Suite', () => {
   // 2. MODEL ANALYSIS & DESCRIPTORS
   // =================================================================
   describe('2. Model Analysis & Descriptors', () => {
-    it('should calculate correct offsets for flat props', () => {
+    it('should calculate correct offsets for flat api', () => {
       const M = model({
-        props: {
+        api: {
           $a: define.store(1),
           $b: define.store(2),
           v: define.val(3),
         },
       });
       const desc = M.$descriptor;
-      expect(desc.props.$a.offset).toBe(0);
-      expect(desc.props.$b.offset).toBe(1);
-      expect(desc.props.v.offset).toBe(2);
-      expect(desc.totalSize).toBe(3);
+      expect(desc.props.$a.offset).toBe(1);
+      expect(desc.props.$b.offset).toBe(2);
+      expect(desc.props.v.offset).toBe(3);
+      expect(desc.totalSize).toBe(4);
+    });
+
+    it('should still support legacy "props" for analysis', () => {
+      const M = model({
+        props: {
+          $a: define.store(1),
+        },
+      } as any);
+      expect(M.$descriptor.props.$a).toBeDefined();
     });
 
     it('should calculate correct offsets for nested features', () => {
-      const Child = model({ props: { $c: define.store(0) } });
+      const Child = model({ api: { $c: define.store(0) } });
       const Parent = model({
-        props: { $p: define.store(0) },
+        api: { $p: define.store(0) },
         features: { f1: Child, f2: Child },
       });
       const desc = Parent.$descriptor;
-      expect(desc.props.$p.offset).toBe(0);
-      expect(desc.features.f1.offset).toBe(1);
-      expect(desc.features.f2.offset).toBe(2);
-      expect(desc.totalSize).toBe(3);
+      expect(desc.props.$p.offset).toBe(1);
+      expect(desc.features.f1.offset).toBe(2);
+      expect(desc.features.f2.offset).toBe(4);
+      expect(desc.totalSize).toBe(6);
     });
   });
 
@@ -88,24 +128,24 @@ describe('Apex Models Master Suite', () => {
   // =================================================================
   describe('3. Accessor Integrity', () => {
     it('should provide getters and setters for props', () => {
-      const M = model({ props: { $s: define.store(0), v: define.val(1) } });
+      const M = model({ api: { $s: define.store(0), v: define.val(1) } });
       const desc = M.$descriptor;
-      const mem: any[] = [null, 1];
+      const mem: any[] = [null, null, 1];
       const inst = new desc.AccessorClass(mem, 0);
 
       expect(inst.$s).toBe(null);
       inst.$s = 'unit';
-      expect(mem[0]).toBe('unit');
+      expect(mem[1]).toBe('unit');
       expect(inst.v).toBe(1);
 
       try {
         inst.v = 2;
       } catch (e) {}
-      expect(mem[1]).toBe(1);
+      expect(mem[2]).toBe(1);
     });
 
     it('should cache feature instances', () => {
-      const Child = model({ props: { $c: define.store(0) } });
+      const Child = model({ api: { $c: define.store(0) } });
       const M = model({ features: { f: Child } });
       const instance = create(M);
       expect(instance.f).toBe(instance.f);
@@ -122,7 +162,7 @@ describe('Apex Models Master Suite', () => {
     });
 
     it('should redefine default definitions', () => {
-      const Base = model({ props: { $s: define.store(0) } });
+      const Base = model({ api: { $s: define.store(0) } });
       const Redefined = redefine(Base, { $s: define.store(100) });
       const inst = create(Redefined);
       expect(inst.$s.getState()).toBe(100);
@@ -135,7 +175,7 @@ describe('Apex Models Master Suite', () => {
   describe('5. Factory & Hydration', () => {
     it('should hydrate with existing units', () => {
       const $external = createStore(500);
-      const M = model({ props: { $s: define.store(0) } });
+      const M = model({ api: { $s: define.store(0) } });
       const inst = create(M, override<any>({ $s: $external }));
       expect(inst.$s[RAW_UNIT] || inst.$s).toBe($external);
     });
@@ -145,7 +185,7 @@ describe('Apex Models Master Suite', () => {
       let capturedCtx = null;
       const M = model({
         deps: { fx: define.effect<void, string>() },
-        impl: (_, { deps }) => {
+        impl: ({ deps }) => {
           capturedCtx = deps;
           return {};
         },
@@ -160,24 +200,24 @@ describe('Apex Models Master Suite', () => {
   // =================================================================
   describe('6. Modes Lifecycle', () => {
     const ModeA = model({
-      props: { $count: define.store(0), tick: define.event<void>() },
-      impl: (scope) => {
+      api: { $count: define.store(0), tick: define.event<void>() },
+      impl: ({ api }) => {
         sample({
-          clock: scope.tick,
-          source: scope.$count,
+          clock: api.tick,
+          source: api.$count,
           fn: (c) => c + 1,
-          target: scope.$count,
+          target: api.$count,
         });
       },
     });
     const Switcher = model({
-      props: { $mode: define.store('A') },
+      api: { $mode: define.store('A') },
       modes: {
         group: {
           source: (s: any) => s.$mode,
           cases: {
             A: ModeA,
-            B: model({ props: { $dummy: define.store(0) } }),
+            B: model({ api: { $dummy: define.store(0) } }),
           },
         },
       },
@@ -215,13 +255,13 @@ describe('Apex Models Master Suite', () => {
 
     it('should handle static value sources immediately', () => {
       const StaticSourceModel = model({
-        props: {},
+        api: {},
         modes: {
           group: {
             source: () => 'active', // Returning a value, not a store
             cases: {
-              active: model({ props: { $val: define.store(1) } }),
-              inactive: model({ props: { $val: define.store(0) } }),
+              active: model({ api: { $val: define.store(1) } }),
+              inactive: model({ api: { $val: define.store(0) } }),
             },
           },
         },
@@ -238,19 +278,19 @@ describe('Apex Models Master Suite', () => {
   // 7. COLLISION SYSTEM
   // =================================================================
   describe('7. Collision System', () => {
-    it('should detect Props vs Features collision', () => {
+    it('should detect API vs Features collision', () => {
       expect(() =>
         model({
-          props: { core: define.store(0) },
+          api: { core: define.store(0) },
           features: { core: model({}) },
         }),
       ).toThrow("⛔ CONFIG ERROR: Prop name 'core' collides with a Feature name.");
     });
 
-    it('should detect Props vs Modes collision', () => {
+    it('should detect API vs Modes collision', () => {
       expect(() =>
         model({
-          props: { core: define.store(0) },
+          api: { core: define.store(0) },
           modes: { core: { source: () => null, cases: {} } },
         }),
       ).toThrow("⛔ CONFIG ERROR: Prop name 'core' collides with a Mode Group name.");
@@ -267,7 +307,7 @@ describe('Apex Models Master Suite', () => {
 
     it('should allow valid non-colliding configuration', () => {
       const M = model({
-        props: { p: define.store(0) },
+        api: { p: define.store(0) },
         features: { f: model({}) },
         modes: { m: { source: () => null, cases: {} } },
       });
@@ -281,13 +321,13 @@ describe('Apex Models Master Suite', () => {
   describe('8. Deep Fractal Integration', () => {
     it('should work across deep structures', async () => {
       const Leaf = model({
-        props: { $val: define.store(0), inc: define.event<void>() },
-        impl: (scope) => {
+        api: { $val: define.store(0), inc: define.event<void>() },
+        impl: ({ api }) => {
           sample({
-            clock: scope.inc,
-            source: scope.$val,
+            clock: api.inc,
+            source: api.$val,
             fn: (v) => v + 1,
-            target: scope.$val,
+            target: api.$val,
           });
         },
       });
@@ -308,12 +348,12 @@ describe('Apex Models Master Suite', () => {
   describe('9. Zombie Protection', () => {
     it('should throw on imperative access to dead regions', async () => {
       const M = model({
-        props: { $flying: define.store(true) },
+        api: { $flying: define.store(true) },
         modes: {
           op: {
             source: (s: any) => s.$flying,
             cases: {
-              true: model({ props: { $alt: define.store(100) } }),
+              true: model({ api: { $alt: define.store(100) } }),
               false: model({}),
             },
           },
@@ -346,16 +386,16 @@ describe('Apex Models Master Suite', () => {
       const externalSpy = vi.fn();
 
       const M = model({
-        props: { $active: define.store(true) },
+        api: { $active: define.store(true) },
         modes: {
           m: {
             source: (s: any) => s.$active,
             cases: {
               true: model({
-                props: { ev: define.event<void>() },
-                impl: (scope) => {
+                api: { ev: define.event<void>() },
+                impl: ({ api }) => {
                   sample({
-                    clock: scope.ev,
+                    clock: api.ev,
                     target: createEffect(internalSpy),
                   });
                 },
@@ -400,13 +440,13 @@ describe('Apex Models Master Suite', () => {
 
     it('should handle "ghost" modes that have never been entered', async () => {
       const M = model({
-        props: { $status: define.store('') }, // Matches no case
+        api: { $status: define.store('') }, // Matches no case
         modes: {
           m: {
             source: (s: any) => s.$status,
             cases: {
-              online: model({ props: { $val: define.store(1) } }),
-              offline: model({ props: { $val: define.store(0) } }),
+              online: model({ api: { $val: define.store(1) } }),
+              offline: model({ api: { $val: define.store(0) } }),
             },
           },
         },
@@ -438,39 +478,39 @@ describe('Apex Models Master Suite', () => {
   describe('10. Scenario: Apex Monster', () => {
     // --- Definitions ---
     const InternalLogic = model({
-      props: {
+      api: {
         $value: define.store(0),
         $value2: define.store(0),
         $value3: define.store(0),
         update: define.event<number>(),
       },
-      impl: (scope) => {
+      impl: ({ api }) => {
         return {
-          $isPositive: scope.$value.map((v: number) => v > 0),
+          $isPositive: api.$value.map((v: number) => v > 0),
           hiddenInternal: 'secret',
         };
       },
     });
 
     const Logger = model({
-      props: {
+      api: {
         logFx: define.effect<string, void>(),
       },
       impl: () => ({ lastLog: createStore('') }),
     });
 
     const CombatMode = model({
-      props: { $dps: define.store(100), attack: define.event() },
+      api: { $dps: define.store(100), attack: define.event() },
       impl: () => ({ $isAggressive: createStore(true) }),
     });
 
     const SocialMode = model({
-      props: { $charisma: define.store(10), talk: define.event<string>() },
+      api: { $charisma: define.store(10), talk: define.event<string>() },
       impl: () => ({ $isFriendly: createStore(true) }),
     });
 
     const ApexMonster = model({
-      props: {
+      api: {
         // Primitives
         $name: define.store('Godzilla'),
         $tags: define.array<string>(['kaiju', 'atomic']),
@@ -500,10 +540,10 @@ describe('Apex Models Master Suite', () => {
         },
       },
 
-      impl: (scope) => {
+      impl: ({ api }) => {
         return {
           // Monster Public API
-          $isDead: scope.brain.$value.map((v: number) => v <= -100),
+          $isDead: api.brain.$value.map((v: number) => v <= -100),
           action: createEvent(),
         };
       },
@@ -546,20 +586,7 @@ describe('Apex Models Master Suite', () => {
 
       // 4. Mode Pathing
       // King Kong is not matched by specific strings 'aggressive' or 'passive'
-      // Wait, 'cases' keys are 'aggressive' and 'passive'.
-      // ApexMonster implementation says:
-      /*
-        modes: {
-          behavior: {
-             source: props => props.$name
-             cases: { aggressive, passive }
-          }
-        }
-      */
-      // Unlike manual matching, this uses value matching.
-      // So if $name is 'aggressive', it enters 'aggressive'.
       // We set $name to 'King Kong', so neither case matches.
-      // Wait, let's update $name to trigger modes.
 
       // Initially 'King Kong' matches nothing -> both modes are zombies
       expect(() => instance.behavior.aggressive.$dps).toThrow('⛔ ZOMBIE ACCESS');
@@ -667,7 +694,7 @@ describe('Apex Models Master Suite', () => {
   describe('11. Scenario: Boeing Pilot', () => {
     // --- Definitions ---
     const PersonFeature = model({
-      props: {
+      api: {
         $name: define.store('Anonymous'),
         $wallet: define.store(0),
         employer: define.val('Unknown'),
@@ -675,45 +702,45 @@ describe('Apex Models Master Suite', () => {
     });
 
     const PilotFeature = model({
-      props: {
+      api: {
         $totalFlights: define.store(0),
         incFlights: define.event(),
       },
-      impl: (scope) => {
+      impl: ({ api }) => {
         sample({
-          clock: scope.incFlights,
-          source: scope.$totalFlights,
+          clock: api.incFlights,
+          source: api.$totalFlights,
           fn: (total: number) => total + 1,
-          target: scope.$totalFlights,
+          target: api.$totalFlights,
         });
       },
     });
 
     const FlightMode = model({
-      props: {
+      api: {
         $altitude: define.store(0),
         land: define.event<void>(),
       },
-      impl: (scope) => {
+      impl: ({ api }) => {
         return {
-          $isAtCruise: scope.$altitude.map((a: number) => a > 10000),
+          $isAtCruise: api.$altitude.map((a: number) => a > 10000),
         };
       },
     });
 
     const GroundMode = model({
-      props: {
+      api: {
         $fuelLevel: define.store(100),
         refuel: define.event<number>(),
         takeOff: define.event<void>(),
         getPaid: define.event<void>(),
       },
-      impl: (scope) => {
+      impl: ({ api }) => {
         sample({
-          clock: scope.refuel,
-          source: scope.$fuelLevel,
+          clock: api.refuel,
+          source: api.$fuelLevel,
           fn: (level: number, add: number) => Math.min(level + add, 100),
-          target: scope.$fuelLevel,
+          target: api.$fuelLevel,
         });
       },
     });
@@ -723,7 +750,7 @@ describe('Apex Models Master Suite', () => {
         printer: define.effect<string, void>(),
         $flyRate: define.store(500),
       },
-      props: {
+      api: {
         $isFlying: define.store(false),
         reportStatus: define.event<void>(),
       },
@@ -743,26 +770,26 @@ describe('Apex Models Master Suite', () => {
           cases: { flight: FlightMode, ground: GroundMode },
         },
       },
-      impl: (scope: any, { deps }: any) => {
+      impl: ({ deps, api }: any) => {
         const $pendingPayout = createStore(0);
 
         // Ground: Take off -> Switch to Flight
         sample({
-          clock: scope.operation.ground.takeOff,
+          clock: api.operation.ground.takeOff,
           fn: () => true,
-          target: [scope.$isFlying, scope.pilot.incFlights],
+          target: [api.$isFlying, api.pilot.incFlights],
         });
 
         // Flight: Land -> Switch to Ground
         sample({
-          clock: scope.operation.flight.land,
+          clock: api.operation.flight.land,
           fn: () => false,
-          target: scope.$isFlying,
+          target: api.$isFlying,
         });
 
         // Accumulate Pay
         sample({
-          clock: scope.pilot.incFlights,
+          clock: api.pilot.incFlights,
           source: { current: $pendingPayout, rate: deps.$flyRate },
           fn: ({ current, rate }: any) => current + rate,
           target: $pendingPayout,
@@ -770,32 +797,32 @@ describe('Apex Models Master Suite', () => {
 
         // Get Paid on Ground
         sample({
-          clock: scope.operation.ground.getPaid,
-          source: { wallet: scope.person.$wallet, accrued: $pendingPayout },
+          clock: api.operation.ground.getPaid,
+          source: { wallet: api.person.$wallet, accrued: $pendingPayout },
           fn: ({ wallet, accrued }: any) => wallet + accrued,
-          target: scope.person.$wallet,
+          target: api.person.$wallet,
         });
 
         sample({
-          clock: scope.operation.ground.getPaid,
+          clock: api.operation.ground.getPaid,
           target: $pendingPayout.reinit,
         });
 
         // Status Reporting
         sample({
-          clock: scope.reportStatus,
+          clock: api.reportStatus,
           source: {
-            isFlying: scope.$isFlying,
-            name: scope.person.$name,
+            isFlying: api.$isFlying,
+            name: api.person.$name,
             payout: $pendingPayout,
-            altitude: scope.operation.flight.$altitude,
-            fuelLevel: scope.operation.ground.$fuelLevel,
+            altitude: api.operation.flight.$altitude,
+            fuelLevel: api.operation.ground.$fuelLevel,
           },
           fn: (state: any) => {
             const report = state.isFlying
               ? `In Flight at ${state.altitude}m`
               : `On Ground (Fuel: ${state.fuelLevel}%)`;
-            return `Report for ${state.name} (${scope.person.employer}): ${report}. Pending Pay: ${state.payout}$`;
+            return `Report for ${state.name} (${api.person.employer}): ${report}. Pending Pay: ${state.payout}$`;
           },
           target: deps.printer,
         });
@@ -815,7 +842,7 @@ describe('Apex Models Master Suite', () => {
           printer: loggerFx,
           $flyRate: createStore(1500),
         },
-        props: {
+        features: {
           person: {
             $name: createStore('Captain Maverick'),
           },
@@ -844,8 +871,6 @@ describe('Apex Models Master Suite', () => {
 
       // Check Flight stats
       expect(scope.getState(captainPilot.pilot.$totalFlights)).toBe(1);
-      // Payout should have accrued (1500 rate)
-      // We can't access $pendingPayout directly as it's not exposed, but we can verify via report
 
       // Set Altitude
       await allSettled(captainPilot.operation.flight.$altitude, {

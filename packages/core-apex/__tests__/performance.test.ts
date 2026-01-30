@@ -216,21 +216,33 @@ describe('3. Linear Execution Verification (O(N) Update Propagation)', () => {
     console.log('\n=== Update Propagation Scaling ===');
 
     for (const count of UPDATE_COUNTS) {
-      const M = model({
-        props: {
-          $source: define.store(0),
-        },
-        impl: (scope: any) => {
-          let current = scope.$source;
-          for (let i = 0; i < count; i++) {
-            current = current.map((v: number) => v + 1);
-          }
-          return { final: current };
-        },
-      });
+      // Build props object dynamically for varying chain lengths
+      const props: any = { $source: define.store(0) };
+      for (let i = 0; i < count; i++) {
+        props[`$step${i}`] = define.store(0);
+      }
+      props.$final = define.store(0);
+
+      const M = model({ props });
 
       const instance: any = create(M);
       const scope = fork();
+
+      // Wire the chain manually using sample
+      let current = instance.$source;
+      for (let i = 0; i < count; i++) {
+        const next = instance[`$step${i}`];
+        sample({
+          clock: current,
+          fn: (v: number) => v + 1,
+          target: next,
+        });
+        current = next;
+      }
+      sample({
+        clock: current,
+        target: instance.$final,
+      });
 
       const ITERATIONS_READ = 1000;
 
@@ -252,25 +264,28 @@ describe('3. Linear Execution Verification (O(N) Update Propagation)', () => {
     console.log('\n=== Sample Chain Linear Execution ===');
 
     for (const length of CHAIN_LENGTHS) {
-      const M = model({
-        props: {
-          $source: define.store(0),
-          trigger: define.event<number>(),
-        },
-        impl: (scope: any) => {
-          for (let i = 0; i < length; i++) {
-            const next = createStore(0);
-            (sample as any)({
-              clock: scope.$source,
-              fn: (v: number) => v + 1,
-              target: next,
-            });
-          }
-        },
-      });
+      // Build props object dynamically for varying chain lengths
+      const props: any = { $source: define.store(0) };
+      for (let i = 0; i < length; i++) {
+        props[`$link${i}`] = define.store(0);
+      }
+
+      const M = model({ props });
 
       const instance: any = create(M);
       const scope = fork();
+
+      // Wire the chain using sample - this is done outside impl
+      let current = instance.$source;
+      for (let i = 0; i < length; i++) {
+        const next = instance[`$link${i}`];
+        sample({
+          clock: current,
+          fn: (v: number) => v + 1,
+          target: next,
+        });
+        current = next;
+      }
 
       const SAMPLE_ITERATIONS = 50;
 

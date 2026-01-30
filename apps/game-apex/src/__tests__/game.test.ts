@@ -5,7 +5,7 @@ import { GameModel } from '../game/model';
 
 /**
  * Tests for Game Apex core logic using the new API.
- * 
+ *
  * Note: Following the Kinetic Manifesto, we treat the model as a logic engine.
  * We stimulate the engine via events and observe the resulting state changes.
  */
@@ -67,8 +67,8 @@ describe('Game Apex Logic (New API)', () => {
       await allSettled(game.updateScore, { scope, params: -10 });
 
       const intensity = scope.getState(game.state.losing.$intensity);
-      // With new multiplier (1.11): intensity = |score| * 1.11 = 10 * 1.11 = 11.1
-      expect(intensity).toBeCloseTo(11.1, 2);
+      // With multiplier (5): intensity = |score| * 5 = 10 * 5 = 50
+      expect(intensity).toBeCloseTo(50, 2);
     });
 
     it('should recalculate intensity when injected score changes', async () => {
@@ -77,8 +77,8 @@ describe('Game Apex Logic (New API)', () => {
 
       await allSettled(game.updateScore, { scope, params: -10 });
       await allSettled(game.updateScore, { scope, params: -20 });
-      // With new multiplier (1.11): intensity = |score| * 1.11 = 20 * 1.11 = 22.2
-      expect(scope.getState(game.state.losing.$intensity)).toBeCloseTo(22.2, 2);
+      // With multiplier (5): intensity = |score| * 5 = 20 * 5 = 100
+      expect(scope.getState(game.state.losing.$intensity)).toBeCloseTo(100, 2);
     });
   });
 

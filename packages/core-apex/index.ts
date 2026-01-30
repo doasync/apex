@@ -5,11 +5,7 @@
 
 // Model Definition & Configuration
 export { model } from './src/model';
-export type {
-  Model,
-  ModelConfig,
-  ModelDescriptor,
-} from './src/types';
+export type { Model, ModelConfig, ModelDescriptor, ImplContext } from './src/types';
 
 // Definition Construction
 export { define } from './src/definitions';
@@ -27,6 +23,21 @@ export { redefine } from './src/redefine';
 
 // Lifecycle & low-level Utilities
 export { unsafeZombieAccess, RAW_UNIT } from './src/lifecycle';
+
+// Definition Types
+export type {
+  PortDirection,
+  DefStoreWritable,
+  DefEventCallable,
+  DefEffectCallable,
+  DefOptional,
+} from './src/types';
+
+// Action Helper
+export { action } from './src/action';
+
+// No-op Utilities
+export { createNoopUnit } from './src/noop';
 
 // Types
 export type { DeepPartial, InferInstance } from './src/types';

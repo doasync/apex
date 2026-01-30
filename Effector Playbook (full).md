@@ -14,15 +14,15 @@ Effector is not a "state management library" in the way Redux, MobX, or Zustand 
 
 #### 1.1 The Inversion of Control
 
-In the imperative world (standard React, plain JS), you tell the computer *how* to do things, step by step, usually inside an event handler:
+In the imperative world (standard React, plain JS), you tell the computer _how_ to do things, step by step, usually inside an event handler:
 
-> *"When the user clicks the button, read the input value. Then, check if it's valid. If it is, start a loader. Then, fetch the API. Then, save the result..."*
+> _"When the user clicks the button, read the input value. Then, check if it's valid. If it is, start a loader. Then, fetch the API. Then, save the result..."_
 
 This is fragile. If you need to trigger this flow from somewhere else (e.g., a keyboard shortcut), you have to duplicate the logic or wrap it in a hook that is hard to test.
 
-In the Effector (Declarative/Functional Reactive Programming) world, you define the *relationships* between events and reality. You construct a pipeline, a topology of data:
+In the Effector (Declarative/Functional Reactive Programming) world, you define the _relationships_ between events and reality. You construct a pipeline, a topology of data:
 
-> *"The Input Store is the source. The Button Click is the clock. When the clock ticks, sample the source. Filter by validity. Target the API Effect."*
+> _"The Input Store is the source. The Button Click is the clock. When the clock ticks, sample the source. Filter by validity. Target the API Effect."_
 
 You are building a circuit board. You wire the connections once during the application boot. Then, you let the electricity (data) flow through it. You don't manage the flow manually; the circuit manages it based on the laws of physics you defined.
 
@@ -30,13 +30,13 @@ You are building a circuit board. You wire the connections once during the appli
 
 Stop thinking in "updates." Start thinking in "reactions."
 
-In a legacy mindset, you think: *"I need to update the user store."* This leads to imperative setters exposed everywhere.
-In a Kinetic mindset, you think: *"What **caused** this change? Is it a User Login? A Token Refresh? A Profile Update?"*
+In a legacy mindset, you think: _"I need to update the user store."_ This leads to imperative setters exposed everywhere.
+In a Kinetic mindset, you think: _"What **caused** this change? Is it a User Login? A Token Refresh? A Profile Update?"_
 
 We do not manually set values. We **react** to signals.
 
-*   We do NOT say: `setUser(data)`.
-*   We say: `fetchProfileFx.doneData` **is connected to** `$user`.
+- We do NOT say: `setUser(data)`.
+- We say: `fetchProfileFx.doneData` **is connected to** `$user`.
 
 This seems like semantics. It is not. It is the difference between spaghetti code and a **Directed Acyclic Graph (DAG)**. In a DAG, you can trace the lineage of every piece of data. You know exactly where it came from. There is no hidden mutation. There is no `this.state =`. There is only **Cause** and **Effect**.
 
@@ -48,10 +48,11 @@ This works for a Hello World. It fails in production. It fails in Micro-Frontend
 
 In a real, scalable architecture—the kind we are building in this playbook—we don't just dump variables in the global scope. We build **Models**. We use **Factories** (via `@withease/factories`).
 
-A "Model" is a self-contained graph of logic. It describes how a specific feature *works*, not just what data it *holds*.
-*   The "Login Feature" is a model.
-*   The "User Session" is a model.
-*   The "Product List" is a model.
+A "Model" is a self-contained graph of logic. It describes how a specific feature _works_, not just what data it _holds_.
+
+- The "Login Feature" is a model.
+- The "User Session" is a model.
+- The "Product List" is a model.
 
 These models communicate through explicit public APIs (Events and Stores). They do not reach into each other's guts to mutate state.
 
@@ -71,15 +72,15 @@ If you hide the wiring, you hide the bugs. In this playbook, we embrace the "exp
 Based on the latest directives from the Core team and modern architectural standards, the following concepts are **DEAD**:
 
 1.  **`guard`**: This was the old way to stop a signal based on a condition. It has been fully absorbed by `sample`. Using `guard` now just signals that you haven't read the changelog since 2021.
-    *   **Replacement:** Use `sample({ filter: ... })`.
-2.  **Imperative `.getState()`**: Reading a store value imperatively inside a thunk or event handler is a race condition waiting to happen. It reads the value at the *wrong time* (execution time vs. trigger time).
-    *   **Replacement:** Always use `sample` with `source: $store`. Let the engine handle the timing/synchronicity.
+    - **Replacement:** Use `sample({ filter: ... })`.
+2.  **Imperative `.getState()`**: Reading a store value imperatively inside a thunk or event handler is a race condition waiting to happen. It reads the value at the _wrong time_ (execution time vs. trigger time).
+    - **Replacement:** Always use `sample` with `source: $store`. Let the engine handle the timing/synchronicity.
 3.  **`.watch`**: You used this to "do things" when an event fired. "I'll just log here," or "I'll just route here." Stop. `.watch` breaks the reactive chain. It is a side effect that the graph doesn't see.
-    *   **Replacement:** Use `effector/inspect` for logging. Use `sample` + `Effect` for side effects.
+    - **Replacement:** Use `effector/inspect` for logging. Use `sample` + `Effect` for side effects.
 4.  **`createDomain`**: It was an attempt to group units. It failed. It adds overhead, leaks memory if not careful, and provides "magic" hooks (`onCreateStore`) that make logic hard to trace.
-    *   **Replacement:** Use factories/models to group units logically via file structure. Use Scope for isolation.
+    - **Replacement:** Use factories/models to group units logically via file structure. Use Scope for isolation.
 5.  **`forward`**: A redundant artifact. It simply connects an event to a target. `sample` does this better and allows for future expansion (adding source/filter) without rewriting the operator.
-    *   **Replacement:** Use `sample({ clock: source, target: destination })`.
+    - **Replacement:** Use `sample({ clock: source, target: destination })`.
 
 ---
 
@@ -93,10 +94,11 @@ Everything else in Effector is just glue to hold these three together.
 
 #### 2.1 Events: The Impulse
 
-An `Event` is a declaration of intent. It is a signal that something *happened*.
+An `Event` is a declaration of intent. It is a signal that something _happened_.
 It has no state. It does not hold data over time. It fires, carries a payload, and vanishes into the void. Think of it like a pistol shot—you hear the bang, you see the bullet, and then it's over.
 
 **Syntax:**
+
 ```typescript
 import { createEvent } from 'effector';
 
@@ -108,17 +110,17 @@ const emailChanged = createEvent<string>();
 ```
 
 **The Mental Model:**
-Do not name events as commands (`updateEmail`). Name them as occurrences (`emailChanged`). A command implies you know what will happen. An occurrence implies you are just broadcasting news. The *logic* decides what happens next, not the event itself.
+Do not name events as commands (`updateEmail`). Name them as occurrences (`emailChanged`). A command implies you know what will happen. An occurrence implies you are just broadcasting news. The _logic_ decides what happens next, not the event itself.
 
 **Transformation:**
 Events are cheap. You can create derived events from other events using `.map()`, `.filter()` or `.prepend()`.
 
 ```typescript
 // Transforming the payload: Pure logic only.
-const emailNormalized = emailChanged.map(email => email.trim().toLowerCase());
+const emailNormalized = emailChanged.map((email) => email.trim().toLowerCase());
 ```
 
-*Note:* `emailNormalized` triggers whenever `emailChanged` triggers, but with a cleaned-up payload. Pure functions only inside `.map`. No side effects.
+_Note:_ `emailNormalized` triggers whenever `emailChanged` triggers, but with a cleaned-up payload. Pure functions only inside `.map`. No side effects.
 
 #### 2.2 Stores: The Memory
 
@@ -126,6 +128,7 @@ A `Store` is a container for a value that changes over time. It is your "State."
 Unlike Redux, we do not have one giant God-Object. We have **Atomic Stores**. Small, focused units of state that represent one specific thing.
 
 **Syntax:**
+
 ```typescript
 import { createStore } from 'effector';
 
@@ -134,7 +137,7 @@ const $email = createStore<string>('');
 const $counter = createStore(0);
 ```
 
-*The `$` prefix:* This is Hungarian notation. It is optional, but if you don't use it, you are making your life harder. `$name` tells your brain immediately: "This is a reactive store, not a static string."
+_The `$` prefix:_ This is Hungarian notation. It is optional, but if you don't use it, you are making your life harder. `$name` tells your brain immediately: "This is a reactive store, not a static string."
 
 **The Golden Rule of Mutation:**
 You **cannot** mutate a store imperatively. You will not find a `$email.setValue('test')` method. This is by design. If you could change stores from anywhere, your app would be unmanageable chaos.
@@ -161,7 +164,7 @@ const formClosed = createEvent();
 // Explicit, readable, clean.
 sample({
   clock: formClosed,
-  target: $email.reinit
+  target: $email.reinit,
 });
 ```
 
@@ -169,25 +172,28 @@ sample({
 Do not manually sync stores. If Store B depends on Store A, map it.
 
 ```typescript
-const $isValid = $email.map(email => email.includes('@'));
+const $isValid = $email.map((email) => email.includes('@'));
 ```
+
 `$isValid` is not a separate state you have to manage. It is a shadow of `$email`. It is always consistent.
 
 **The Atomic Database (Normalization)**
-Beginners often create Atomic Stores containing massive arrays (`createStore<User[]>`). This is an anti-pattern. If you update User #5, you create a new reference for the whole array, triggering re-renders for *all* list items.
+Beginners often create Atomic Stores containing massive arrays (`createStore<User[]>`). This is an anti-pattern. If you update User #5, you create a new reference for the whole array, triggering re-renders for _all_ list items.
 
 **The Rule:** Normalize your entities.
+
 1.  `$userIds`: `Store<string[]>` (The order/list).
 2.  `$usersById`: `Store<Record<string, User>>` (The data dictionary).
 
-**Why:** When User 5 updates their name, you update *one* key in the `$usersById` record. The `$userIds` store remains referentially equal. Only the specific row component subscribed to User 5 will re-render. This is the companion pattern to `useStoreMap`.
+**Why:** When User 5 updates their name, you update _one_ key in the `$usersById` record. The `$userIds` store remains referentially equal. Only the specific row component subscribed to User 5 will re-render. This is the companion pattern to `useStoreMap`.
 
 #### 2.3 Effects: The Work
 
 This is where Effector leaves the competition in the dust.
-An `Effect` is a container for a side effect—usually an async operation like an API call. But it is not *just* a function. It is a reactive entity with built-in state.
+An `Effect` is a container for a side effect—usually an async operation like an API call. But it is not _just_ a function. It is a reactive entity with built-in state.
 
 **Syntax:**
+
 ```typescript
 import { createEffect } from 'effector';
 
@@ -201,8 +207,8 @@ const saveUserFx = createEffect(async (user: User) => {
 Every time you create an effect, Effector gives you free logic units attached to it. You don't need to write them. They just exist.
 
 1.  **`saveUserFx.pending`**: A `Store<boolean>`. `true` when the effect is running. Bind this directly to your spinner.
-2.  **`saveUserFx.doneData`**: An `Event` that fires with the *result* on success.
-3.  **`saveUserFx.failData`**: An `Event` that fires with the *error* on failure.
+2.  **`saveUserFx.doneData`**: An `Event` that fires with the _result_ on success.
+3.  **`saveUserFx.failData`**: An `Event` that fires with the _error_ on failure.
 4.  **`saveUserFx.inFlight`**: A `Store<number>`. How many requests are currently active?
 
 **Why this changes the game:**
@@ -221,14 +227,15 @@ $error.on(saveUserFx.failData, (_, error) => error.message);
 $error.reset(saveUserFx.done); // Clear error on success
 ```
 
-Clean. Readable. No `try/catch` blocks inside your components. The Effect *is* the `try/catch`.
+Clean. Readable. No `try/catch` blocks inside your components. The Effect _is_ the `try/catch`.
 
 #### 2.4 The Graph (Internal Mechanics)
 
 It is crucial to understand that Effector builds a **Graph** at startup. When you write `sample`, you are creating a link (a Node) in memory.
 When an event fires, Effector performs a **Topological Sort** of the graph. It calculates the execution order of all dependencies.
-*   React uses a "Two-Phase Commit" (Render -> Commit).
-*   Effector uses a "Push-Pull" model. It pushes data through pure functions and pulls data from stores only when necessary.
+
+- React uses a "Two-Phase Commit" (Render -> Commit).
+- Effector uses a "Push-Pull" model. It pushes data through pure functions and pulls data from stores only when necessary.
 
 This guarantees consistency. If Event A triggers Store B and Store C, and Store D depends on both B and C, Effector ensures D updates exactly once, with the final values of B and C.
 
@@ -264,29 +271,34 @@ Let's break down the mechanics.
 
 **1. The `clock` (The Trigger)**
 This is what starts the reaction. It can be a user click (Event), a server response (Effect.done), or a value changing ($store).
-*   If you pass an array `[eventA, eventB]`, the sample fires if *any* of them triggers.
+
+- If you pass an array `[eventA, eventB]`, the sample fires if _any_ of them triggers.
 
 **2. The `source` (The Context)**
-This is the data you need *at the moment* the clock ticks.
+This is the data you need _at the moment_ the clock ticks.
 Crucially, `sample` resolves the `source` **at the exact instant the clock fires**. This eliminates race conditions. You are not reading "current state" arbitrarily; you are grabbing the state exactly when the trigger happens.
-*   If you omit `source`, the `clock`'s payload becomes the data.
+
+- If you omit `source`, the `clock`'s payload becomes the data.
 
 **3. The `filter` (The Guard)**
 The bouncer. If this function returns `false`, the signal stops dead. It never reaches the target.
-*   It can be a boolean store: `$isValid`.
-*   It can be a function receiving `(sourceData, clockData)`.
+
+- It can be a boolean store: `$isValid`.
+- It can be a function receiving `(sourceData, clockData)`.
 
 **4. The `fn` (The Transformation)**
 The place for pure logic. Prepare the data for the target.
-*   It receives `(sourceData, clockData)`.
-*   It must be **PURE**. No side effects here. Just math.
+
+- It receives `(sourceData, clockData)`.
+- It must be **PURE**. No side effects here. Just math.
 
 **5. The `target` (The Effect)**
 Where the result goes.
-*   If `target` is a Store, it updates the store.
-*   If `target` is an Effect, it calls the effect.
-*   If `target` is an Event, it triggers the event.
-*   **Target is optional.** If you omit it, `sample` returns a *new Unit* (usually an Event) that fires whenever the logic completes. This is powerful for creating "Derived Events."
+
+- If `target` is a Store, it updates the store.
+- If `target` is an Effect, it calls the effect.
+- If `target` is an Event, it triggers the event.
+- **Target is optional.** If you omit it, `sample` returns a _new Unit_ (usually an Event) that fires whenever the logic completes. This is powerful for creating "Derived Events."
 
 #### 3.2 The Race Condition Killer
 
@@ -307,13 +319,14 @@ Here is the Kinetic `sample` equivalent. It is atomic.
 ```typescript
 // KINETIC PRECISION 💎
 sample({
-  clock: checkoutPressed,        // Trigger
-  source: {                      // Grab THESE values RIGHT NOW
+  clock: checkoutPressed, // Trigger
+  source: {
+    // Grab THESE values RIGHT NOW
     cart: $cartItems,
-    user: $currentUser
+    user: $currentUser,
   },
-  filter: $isAuthorized,         // Only if authorized
-  target: buyFx                  // Execute
+  filter: $isAuthorized, // Only if authorized
+  target: buyFx, // Execute
 });
 ```
 
@@ -329,41 +342,41 @@ sample({
   clock: formSubmitted,
   source: $formData,
   filter: validateForm, // pure function
-  target: formValidReceived
+  target: formValidReceived,
 });
 
 // Step 2: Send API request if valid
 sample({
   clock: formValidReceived,
-  target: submitApiFx
+  target: submitApiFx,
 });
 
 // Step 3: Notification on success
 sample({
   clock: submitApiFx.done,
-  fn: () => "Success!",
-  target: showNotification
+  fn: () => 'Success!',
+  target: showNotification,
 });
 ```
 
-*Wait, why not put it all in one function?*
+_Wait, why not put it all in one function?_
 Because each step is distinct. Step 1 is validation logic. Step 2 is network logic. Step 3 is UI logic. Separating them means you can test Step 1 without mocking an API. You can trigger `formValidReceived` manually in a test to skip validation and test the network layer.
 
 #### 3.4 Handling Arguments: The `fn` Signature
 
 The `fn` argument is the common stumbling block. Remember the order: **(Source, Clock)**.
 
-> *Mnemonic:* **S.C.** (Source, Clock). You look at the Source (Context) first, then the Clock (Trigger).
+> _Mnemonic:_ **S.C.** (Source, Clock). You look at the Source (Context) first, then the Clock (Trigger).
 
 ```typescript
 sample({
   clock: buttonClicked, // payload: MouseEvent
-  source: $username,    // payload: string
+  source: $username, // payload: string
   fn: (name, event) => {
     // name is 'Johny', event is MouseEvent
     return { name, timestamp: event.timeStamp };
   },
-  target: analyticsFx
+  target: analyticsFx,
 });
 ```
 
@@ -376,10 +389,11 @@ Circular dependencies crash Metro bundlers and Webpack.
 
 **The Fix:**
 Keep your links **unidirectional**.
+
 1.  **Events/Stores/Effects** definition at the top.
 2.  **`sample`** calls at the bottom.
 
-Better yet, use the **model** file structure we'll discuss in Chapter 6 (Factories). But for now, just remember: declare your units *before* you wire them.
+Better yet, use the **model** file structure we'll discuss in Chapter 6 (Factories). But for now, just remember: declare your units _before_ you wire them.
 
 ---
 
@@ -387,7 +401,7 @@ Better yet, use the **model** file structure we'll discuss in Chapter 6 (Factori
 
 TypeScript is not just a linter; it is your contract. If your Effector code compiles but crashes at runtime because `undefined` slipped through, you failed.
 
-Effector's type inference is generally world-class, but `sample` has a blind spot. It knows what comes *in*, but when you use `filter` to block data, TypeScript doesn't inherently know that the data coming *out* is now safer.
+Effector's type inference is generally world-class, but `sample` has a blind spot. It knows what comes _in_, but when you use `filter` to block data, TypeScript doesn't inherently know that the data coming _out_ is now safer.
 
 We need to fix this manually. We need **Precision**.
 
@@ -396,7 +410,10 @@ We need to fix this manually. We need **Precision**.
 Look at this scenario. You have a store that can be a User or `null`.
 
 ```typescript
-interface User { id: string; name: string }
+interface User {
+  id: string;
+  name: string;
+}
 const $currentUser = createStore<User | null>(null);
 
 const buttonClicked = createEvent();
@@ -406,22 +423,23 @@ sample({
   source: $currentUser,
   // Logic: Only proceed if user exists
   filter: (user) => user !== null,
-  target: deleteUserFx
+  target: deleteUserFx,
 });
 ```
 
 **The Compilation Error:**
 TypeScript screams at `target: deleteUserFx`.
 Why?
-*   `$currentUser` is `User | null`.
-*   `deleteUserFx` expects `User`.
-*   TypeScript sees the `filter`, but for the `sample` return type, it is conservative. It thinks `null` might still pass through because a generic boolean function doesn't modify the *type* of its argument.
+
+- `$currentUser` is `User | null`.
+- `deleteUserFx` expects `User`.
+- TypeScript sees the `filter`, but for the `sample` return type, it is conservative. It thinks `null` might still pass through because a generic boolean function doesn't modify the _type_ of its argument.
 
 You are forcing a square peg (Maybe User) into a round hole (User).
 
 #### 4.2 The Solution: Type Predicates (User-Defined Type Guards)
 
-To shut TypeScript up *correctly*, we don't cast (`as User` is for cowards). We teach TypeScript about our filter logic using a **Type Predicate**.
+To shut TypeScript up _correctly_, we don't cast (`as User` is for cowards). We teach TypeScript about our filter logic using a **Type Predicate**.
 
 A predicate is a function return type that looks like: `arg is Type`.
 
@@ -431,15 +449,16 @@ sample({
   clock: buttonClicked,
   source: $currentUser,
   filter: (user): user is User => user !== null,
-  target: deleteUserFx
+  target: deleteUserFx,
 });
 ```
 
 Now the pipeline is green.
+
 1.  Source is `User | null`.
 2.  Filter proves it is `User`.
 3.  Target receives `User`.
-Precision achieved.
+    Precision achieved.
 
 #### 4.3 `assert` Pattern for Invariants
 
@@ -454,7 +473,7 @@ sample({
   clock: doCriticalAction,
   source: $state,
   filter: (state) => !state.isValid,
-  target: logErrorFx // Or some alert system
+  target: logErrorFx, // Or some alert system
 });
 ```
 
@@ -466,7 +485,7 @@ import { not } from 'patronum';
 sample({
   clock: submit,
   filter: not($isLoading), // Cleaner than arrows
-  target: saveFx
+  target: saveFx,
 });
 ```
 
@@ -497,21 +516,21 @@ But sometimes, you want to decouple the types.
 ```typescript
 const rawInputChanged = createEvent<string>();
 // TS knows this is `number` now
-const ageChanged = rawInputChanged.map(str => parseInt(str)); 
+const ageChanged = rawInputChanged.map((str) => parseInt(str));
 ```
 
 **The Trap:** If `rawInputChanged` emits "hello", `ageChanged` emits `NaN`. TypeScript says it's a `number`.
 TypeScript lies. `NaN` is technically a number, but logically garbage.
 
-**The Fix:** Validation logic should happen *before* state mapping.
+**The Fix:** Validation logic should happen _before_ state mapping.
 
 ```typescript
 sample({
   clock: rawInputChanged,
   fn: parseInt,
   // Only allow valid numbers through
-  filter: (n) => !Number.isNaN(n), 
-  target: $age
+  filter: (n) => !Number.isNaN(n),
+  target: $age,
 });
 ```
 
@@ -549,7 +568,7 @@ const internalTick = createEvent();
 
 return {
   // Consumer can watch this, but cannot fire it.
-  tickOccurred: internalTick as Event<void> 
+  tickOccurred: internalTick as Event<void>,
 };
 ```
 
@@ -560,9 +579,9 @@ return {
 Linear logic is easy. "Button clicked -> Fetch Data" is kindergarten stuff.
 Real enterprise logic branches. It forks. It loops. It converges.
 
-> * User logs in. Is he an Admin? -> Go to Admin Dashboard.
-> * User logs in. Is he a regular user? -> Go to Home Feed.
-> * User logs in. Is his password expired? -> Go to Reset Password screen.
+> - User logs in. Is he an Admin? -> Go to Admin Dashboard.
+> - User logs in. Is he a regular user? -> Go to Home Feed.
+> - User logs in. Is his password expired? -> Go to Reset Password screen.
 
 In legacy code, you solve this with a giant spaghetti `if/else` block inside a thunk or a watcher. In Effector, we treat logic flow like a railway system. We use **Switches** (`split`) and **Funnels** (`merge`).
 
@@ -570,9 +589,10 @@ In legacy code, you solve this with a giant spaghetti `if/else` block inside a t
 
 `split` allows you to take one event stream and divide it into multiple, mutually exclusive streams based on conditions.
 
-There are two ways to use `split`. We will focus on the **declarative routing** variant, because it returns *events* that you can continue to use in your graph.
+There are two ways to use `split`. We will focus on the **declarative routing** variant, because it returns _events_ that you can continue to use in your graph.
 
 **Syntax:**
+
 ```typescript
 import { split, createEvent } from 'effector';
 
@@ -583,14 +603,15 @@ const { userMessage, sysMessage, errorMessage } = split(messageReceived, {
   userMessage: (msg) => msg.type === 'user',
   sysMessage: (msg) => msg.type === 'system',
   // Special key '__' acts as 'default' or 'else'
-  errorMessage: (msg) => msg.type === 'error'
+  errorMessage: (msg) => msg.type === 'error',
 });
 ```
 
 **The Architecture of `split`:**
 You now have three new events: `userMessage`, `sysMessage`, and `errorMessage`.
-When `messageReceived` fires, Effector runs the predicates. The *first* one that returns `true` "wins" the payload.
-*   **Crucial Note:** By default, `split` is **exclusive**. Only *one* branch executes. (Unlike `sample` chains which can run in parallel).
+When `messageReceived` fires, Effector runs the predicates. The _first_ one that returns `true` "wins" the payload.
+
+- **Crucial Note:** By default, `split` is **exclusive**. Only _one_ branch executes. (Unlike `sample` chains which can run in parallel).
 
 **Use Case: The Authentication Router**
 
@@ -607,13 +628,13 @@ split({
   source: loginFx.doneData, // The User object
   match: {
     admin: (user) => user.role === 'admin',
-    newbie: (user) => user.loginCount === 0
+    newbie: (user) => user.loginCount === 0,
   },
   cases: {
     admin: toAdminPanel,
     newbie: toOnboarding,
-    __: toUserFeed // The Default
-  }
+    __: toUserFeed, // The Default
+  },
 });
 ```
 
@@ -622,6 +643,7 @@ Now your UI just listens to `toAdminPanel`, `toUserFeed`, etc. The logic is deco
 #### 5.2 The Funnel: `merge`
 
 Sometimes you have the opposite problem. You have 10 different ways to close a modal.
+
 1.  User clicks "X".
 2.  User presses "Escape".
 3.  The form submits successfully.
@@ -630,6 +652,7 @@ Sometimes you have the opposite problem. You have 10 different ways to close a m
 You do not want to write 4 separate `sample` calls to `$modal.reinit`. You want to **merge** the intents.
 
 **Syntax:**
+
 ```typescript
 import { merge } from 'effector';
 
@@ -638,11 +661,7 @@ const escapePressed = createEvent();
 const formSaved = saveFx.done;
 
 // The Funnel
-const closeModal = merge([
-  closeClicked,
-  escapePressed,
-  formSaved
-]);
+const closeModal = merge([closeClicked, escapePressed, formSaved]);
 
 // Single logic point
 $isOpen.reset(closeModal);
@@ -653,10 +672,7 @@ $isOpen.reset(closeModal);
 If the events don't match, map them to `void` first:
 
 ```typescript
-const genericReset = merge([
-  eventA.map(() => {}),
-  eventB.map(() => {})
-]);
+const genericReset = merge([eventA.map(() => {}), eventB.map(() => {})]);
 ```
 
 #### 5.3 The Anti-Pattern: The God Store
@@ -664,6 +680,7 @@ const genericReset = merge([
 I see this constantly in refactored Redux apps. You bring the "Single Store" mentality to Effector.
 
 **The Horror:**
+
 ```typescript
 // 🤮 BAD ARCHITECTURE
 const $globalUI = createStore({
@@ -671,11 +688,12 @@ const $globalUI = createStore({
   modalType: null,
   activeTab: 'home',
   sidebarExpanded: true,
-  theme: 'dark'
+  theme: 'dark',
 });
 ```
 
 Why is this bad?
+
 1.  **Performance:** If I toggle the Sidebar, I re-trigger the checks for the Modal and the Tab. `useUnit` has to do more work (or use selectors).
 2.  **Coupling:** The Sidebar Logic is now physically tied to the Modal Logic. You can't separate them into files easily.
 3.  **Updates:** Updating a nested object is annoying (`...state, modal: ...`).
@@ -683,6 +701,7 @@ Why is this bad?
 **The Solution: Atomicity & Combinatorics**
 
 Break it down.
+
 ```typescript
 const $isModalOpen = createStore(false);
 const $modalType = createStore<ModalType | null>(null);
@@ -697,7 +716,7 @@ Do not create a flag store for this. **Derive it.**
 const $isSettingsOpen = combine(
   $isModalOpen,
   $modalType,
-  (isOpen, type) => isOpen && type === 'settings'
+  (isOpen, type) => isOpen && type === 'settings',
 );
 ```
 
@@ -718,7 +737,6 @@ A `split` driven model.
 Sample the state first, then split the data.
 
 ```typescript
-
 // Get the current step when Next is clicked
 split({
   clock: nextClicked,
@@ -726,17 +744,18 @@ split({
   match: {
     toStep2: (step) => step === 1,
     toStep3: (step) => step === 2,
-    submit:  (step) => step === 3
+    submit: (step) => step === 3,
   },
   cases: {
     toStep2: targetStep2Fx, // side effects per step
     toStep3: targetStep3Fx,
-    submit: submitWizardFx
-  }
+    submit: submitWizardFx,
+  },
 });
 ```
 
 This is readable.
+
 1. Event fires.
 2. Logic reads state.
 3. Switch routes the action.
@@ -748,25 +767,27 @@ This is readable.
 ### Chapter 6: The Factory Revolution
 
 This is the tipping point.
-Everything you read in Parts I and II allows you to build a *Singleton Application*. A simple dashboard where there is only one user, one set of posts, and one notification center.
+Everything you read in Parts I and II allows you to build a _Singleton Application_. A simple dashboard where there is only one user, one set of posts, and one notification center.
 
 But the enterprise is not a singleton.
-*   You have **Multiple Popups** of the same type.
-*   You have **Dynamic Forms** (adding lines to an invoice).
-*   You have **Widgets** that appear multiple times on a dashboard.
-*   You have **Lists of complex items** (e.g., a Feed where every Post has its own comment draft, like/unlike logic, and image carousel).
 
-If you build these using global variables (`export const $postLike = ...`), you are doomed. Every Post component will subscribe to the *same* store. Liking one post will "like" all of them instantly.
+- You have **Multiple Popups** of the same type.
+- You have **Dynamic Forms** (adding lines to an invoice).
+- You have **Widgets** that appear multiple times on a dashboard.
+- You have **Lists of complex items** (e.g., a Feed where every Post has its own comment draft, like/unlike logic, and image carousel).
+
+If you build these using global variables (`export const $postLike = ...`), you are doomed. Every Post component will subscribe to the _same_ store. Liking one post will "like" all of them instantly.
 
 You need instances. You need **Factories**.
 
 #### 6.1 The "Global State" Trap vs. The Factory Pattern
 
 **The Singleton (Wrong for Scalable UIs):**
+
 ```typescript
 // feature/counter/model.ts
 export const increment = createEvent();
-export const $count = createStore(0).on(increment, c => c + 1);
+export const $count = createStore(0).on(increment, (c) => c + 1);
 
 // Inside React... <Counter />
 // Uses the global export. Fine for ONE counter.
@@ -774,7 +795,7 @@ export const $count = createStore(0).on(increment, c => c + 1);
 ```
 
 **The Factory (Correct):**
-A Factory is simply a function that *returns* a set of connected units (a "Model").
+A Factory is simply a function that _returns_ a set of connected units (a "Model").
 
 ```typescript
 // feature/counter/factory.ts
@@ -789,9 +810,9 @@ interface CounterModel {
 export function createCounterModel(initialValue: number = 0): CounterModel {
   const increment = createEvent();
   const $count = createStore(initialValue);
-  
+
   // Wire internal logic locally!
-  $count.on(increment, c => c + 1);
+  $count.on(increment, (c) => c + 1);
 
   // Return the interface
   return { increment, $count };
@@ -803,8 +824,9 @@ Now, every time you call `createCounterModel()`, you get a fresh, isolated unive
 #### 6.2 The `modelFactory` from `@withease/factories`
 
 Writing factory functions manually works, but it has pitfalls:
-1.  **Serialization:** How do you send the state of *100 different instances* from Server to Client? SIDs are tricky here.
-2.  **Context:** How does React know which specific instance of a model belongs to *this* component?
+
+1.  **Serialization:** How do you send the state of _100 different instances_ from Server to Client? SIDs are tricky here.
+2.  **Context:** How does React know which specific instance of a model belongs to _this_ component?
 
 We use **`@withease/factories`** to solve this effortlessly. This library wraps the pattern and handles the plumbing.
 
@@ -817,15 +839,15 @@ import { modelFactory } from '@withease/factories';
 export const createTimerModel = modelFactory((startValue: number) => {
   const tick = createEvent();
   const reset = createEvent();
-  
+
   const $seconds = createStore(startValue)
-    .on(tick, s => s + 1)
+    .on(tick, (s) => s + 1)
     .reset(reset);
 
-  return { 
-    $seconds, 
-    tick, 
-    reset 
+  return {
+    $seconds,
+    tick,
+    reset,
   };
 });
 ```
@@ -848,9 +870,9 @@ export const WidgetTimer = ({ start }: { start: number }) => {
   // Creates the model once per Mount.
   // cleans it up on Unmount automatically.
   const model = useModel(createTimerModel, start);
-  
+
   const seconds = useUnit(model.$seconds);
-  
+
   return <div>{seconds}</div>;
 }
 ```
@@ -867,7 +889,7 @@ You usually don't need a heavy factory for every list item if the item logic is 
 
 #### 6.4 Shared Instances (Singletons via Factories)
 
-Wait, what if I *want* a singleton? What if I want a `SessionModel` that is unique for the whole app, but I still want to use the Factory pattern for consistency and testing?
+Wait, what if I _want_ a singleton? What if I want a `SessionModel` that is unique for the whole app, but I still want to use the Factory pattern for consistency and testing?
 
 You just invoke it at the root level!
 
@@ -879,13 +901,14 @@ export const sessionModel = createSessionModel(); // Global Instance
 Wait! **Don't do this if you need SSR.**
 In SSR, "Global" means "Shared across all users on the server node." That is a security vulnerability (The Data Leak).
 
-For SSR, even your "Singletons" must be created *inside* the Server Request Scope. We will tackle this deep topic in Chapter 14. But for now, know this: **Global Variables are banned in modern Effector architecture.** Everything must come from a Factory or be Scope-bound.
+For SSR, even your "Singletons" must be created _inside_ the Server Request Scope. We will tackle this deep topic in Chapter 14. But for now, know this: **Global Variables are banned in modern Effector architecture.** Everything must come from a Factory or be Scope-bound.
 
 #### 6.5 Naming & Structure Standard
 
 When building scalable apps, naming is key. Adhere to **Feature-Sliced Design (FSD)** naming inside your models.
 
 **Structure of a `model.ts`:**
+
 1.  **Inputs (Public API):** `clicked`, `submitted`, `propChanged`.
 2.  **Outputs (Public API):** `$data`, `$status`.
 3.  **Internals (Private):** Logic hidden inside the factory scope.
@@ -897,10 +920,10 @@ export function createLoginForm() {
   const submit = createEvent();
   const $username = createStore('');
   const $password = createStore('');
-  
+
   // --- LOGIC ---
   const validateFx = createEffect(() => { ... });
-  
+
   sample({
     clock: submit,
     source: { u: $username, p: $password },
@@ -925,7 +948,7 @@ The consumer only sees the returned object. The logic (`validateFx`, the `sample
 We explained how to build isolated models. But how do two isolated models talk to each other without creating a "God Parent" or circular dependencies?
 
 **The Pattern:**
-Create a dedicated "Integration" file (e.g., `features/auth-to-profile.ts` or `app/links.ts`). Use `sample` to wire the *public output events* of one model to the *public input events* of another.
+Create a dedicated "Integration" file (e.g., `features/auth-to-profile.ts` or `app/links.ts`). Use `sample` to wire the _public output events_ of one model to the _public input events_ of another.
 
 ```typescript
 // features/integrations.ts
@@ -936,7 +959,7 @@ import { notificationsModel } from '@/features/notifications';
 sample({
   clock: sessionModel.sessionExpired,
   fn: () => ({ message: 'Session timed out', type: 'error' }),
-  target: notificationsModel.showNotification
+  target: notificationsModel.showNotification,
 });
 ```
 
@@ -949,8 +972,8 @@ sample({
 Stop. Put your hands behind your head and step away from the keyboard.
 
 I know what you are thinking.
-*"I need a debounce. I'll just write a quick wrapper with `setTimeout` inside an Effect."*
-*"I need to check if ANY of these five requests are loading. I'll create a combine store and perform boolean algebra manually."*
+_"I need a debounce. I'll just write a quick wrapper with `setTimeout` inside an Effect."_
+_"I need to check if ANY of these five requests are loading. I'll create a combine store and perform boolean algebra manually."_
 
 **No.**
 
@@ -966,25 +989,28 @@ Here are the heavy hitters you will use in 90% of your factories.
 **The Problem:** You have a "Save" button. It needs to be disabled if `saveUserFx` is running OR if `uploadAvatarFx` is running OR if the `reauthFx` background process is active.
 
 **The Amateur Solution:**
+
 ```typescript
 const $isBusy = combine(
   saveUserFx.pending,
   uploadAvatarFx.pending,
   reauthFx.pending,
-  (a, b, c) => a || b || c
+  (a, b, c) => a || b || c,
 );
 ```
 
 **The Patronum Solution:**
+
 ```typescript
 import { pending } from 'patronum';
 
 // Boolean store that is true if ANY of the provided effects are running.
 const $isSaving = pending({
   effects: [saveUserFx, uploadAvatarFx, reauthFx],
-  of: true // (Optional) can check specific domain/scope too
+  of: true, // (Optional) can check specific domain/scope too
 });
 ```
+
 It’s clean. It reads like English. It handles the edge cases where an effect might be called multiple times.
 
 #### 7.2 Finite State Machines: `status`
@@ -1007,18 +1033,24 @@ const $saveStatus = status({ effect: saveFx });
 ```
 
 **Usage in UI (The Power Move):**
+
 ```tsx
 const SaveButton = () => {
   const status = useUnit($saveStatus);
 
   switch (status) {
-    case 'pending': return <Spinner />;
-    case 'fail':    return <RetryButton />;
-    case 'done':    return <SuccessCheckmark />;
-    default:        return <Button>Save</Button>;
+    case 'pending':
+      return <Spinner />;
+    case 'fail':
+      return <RetryButton />;
+    case 'done':
+      return <SuccessCheckmark />;
+    default:
+      return <Button>Save</Button>;
   }
-}
+};
 ```
+
 You can no longer render the "Loading" spinner and the "Error" message simultaneously. The state space is mathematically constrained to valid values only.
 
 #### 7.3 Flow Control: `debounce` & `delay`
@@ -1036,12 +1068,12 @@ const searchInputChanged = createEvent<string>();
 // Returns a new Event
 const searchDebounced = debounce({
   source: searchInputChanged,
-  timeout: 300
+  timeout: 300,
 });
 
 sample({
   clock: searchDebounced,
-  target: searchApiFx
+  target: searchApiFx,
 });
 ```
 
@@ -1056,12 +1088,12 @@ const notificationShown = createEvent();
 
 const hideNotification = delay({
   source: notificationShown,
-  timeout: 5000
+  timeout: 5000,
 });
 
 sample({
   clock: hideNotification,
-  target: $notification.reinit
+  target: $notification.reinit,
 });
 ```
 
@@ -1077,10 +1109,11 @@ import { condition } from 'patronum';
 condition({
   source: formSubmitted,
   if: $isFormValid, // Predicate (Store or Fn)
-  then: saveFx,     // Execute if true
-  else: showErrorFx // Execute if false
+  then: saveFx, // Execute if true
+  else: showErrorFx, // Execute if false
 });
 ```
+
 It replaces two `sample` calls. Use it for readability.
 
 #### 7.5 Object Mapping: `spread`
@@ -1089,6 +1122,7 @@ It replaces two `sample` calls. Use it for readability.
 
 **The Amateur Solution:**
 A massive watcher or separate `.on` handlers.
+
 ```typescript
 const $name = createStore('');
 const $age = createStore(0);
@@ -1110,11 +1144,12 @@ sample({
   target: spread({
     targets: {
       name: $name,
-      age: $age
-    }
-  })
+      age: $age,
+    },
+  }),
 });
 ```
+
 This operator effectively performs "Destructuring Assignment" into stores. It ensures all stores update in the same tick.
 
 #### 7.6 Logical Gates: `and`, `not`
@@ -1128,18 +1163,20 @@ import { not, and } from 'patronum';
 sample({
   clock: submitClicked,
   // Only submit if user is logged in AND not currently loading
-  filter: and($isLoggedIn, not($isLoading)), 
-  target: submitFx
+  filter: and($isLoggedIn, not($isLoading)),
+  target: submitFx,
 });
 ```
+
 This is significantly cleaner than:
 `filter: combine($isLoggedIn, $isLoading, (auth, load) => auth && !load)`
 
 #### 7.7 The Atomic Barrier: `combineEvents`
 
-**The Problem:** You have a transaction that requires multiple independent user actions to complete, and the order doesn't matter, but **all** actions must happen *fresh* for every transaction.
-*   Example: To send a secure payment, the user must click "Send" AND verify a Biometric check.
-*   Example: To submit a protected form, the user must click "Submit" AND solve a Captcha.
+**The Problem:** You have a transaction that requires multiple independent user actions to complete, and the order doesn't matter, but **all** actions must happen _fresh_ for every transaction.
+
+- Example: To send a secure payment, the user must click "Send" AND verify a Biometric check.
+- Example: To submit a protected form, the user must click "Submit" AND solve a Captcha.
 
 **The Amateur Solution:**
 Boilerplate stores (`$isClicked`, `$isVerified`) that you have to manually reset to `false` after every submission.
@@ -1157,18 +1194,19 @@ const captchaVerified = createEvent<string>();
 const authorizedSubmission = combineEvents({
   events: {
     submission: submitClicked,
-    token: captchaVerified
-  }
+    token: captchaVerified,
+  },
 });
 
 sample({
   clock: authorizedSubmission,
-  target: sendDataFx
+  target: sendDataFx,
 });
 ```
 
 **Architectural Behavior (The "Lock-Step" Rule):**
 Unlike `combine` or `sample`, this operator does not hold state.
+
 1.  User clicks Submit. (Waiting for Captcha...)
 2.  User solves Captcha. -> **Barrier Fails. `authorizedSubmission` fires.**
 3.  User clicks Submit again. -> **Nothing happens.** (Waiting for Captcha...)
@@ -1186,16 +1224,18 @@ So you have `createEffect`. You think you're done. You write an async function, 
 Congratulations, you have built a toy.
 
 In the real world, the Network is your enemy.
-*   **The user clicks twice.** Do you send two requests? Do you race them? Do you cancel the first one?
-*   **The user switches tabs.** The data is stale. Do you refresh it automatically?
-*   **The component mounts twice.** Do you ignore the second request if the first is running (deduplication)?
-*   **The backend lies.** It says it returns a string, but sends `null`. Your app crashes.
+
+- **The user clicks twice.** Do you send two requests? Do you race them? Do you cancel the first one?
+- **The user switches tabs.** The data is stale. Do you refresh it automatically?
+- **The component mounts twice.** Do you ignore the second request if the first is running (deduplication)?
+- **The backend lies.** It says it returns a string, but sends `null`. Your app crashes.
 
 If you solve these problems manually inside `createEffect`, you are writing your own `React Query`. Stop it. Effector has **`farfetched`**. It is the heavy artillery of data synchronization.
 
 #### 8.1 The Mental Model: Remote State
 
 `farfetched` introduces two concepts borrowed from the modern data-fetching zeitgeist (like TanStack Query) but integrated deeply into the Effector graph:
+
 1.  **Queries:** For **reading** data. (Idempotent, cacheable).
 2.  **Mutations:** For **writing** data. (Side-effects, cache breakers).
 
@@ -1215,7 +1255,7 @@ const UserSchema = z.object({ id: z.string(), name: z.string() });
 export const usersQuery = createQuery({
   // The Name (for Debugging)
   name: 'usersQuery',
-  
+
   // The Handler: Pure async logic
   handler: async (limit: number) => {
     const res = await api.get(`/users?limit=${limit}`);
@@ -1232,14 +1272,15 @@ export const usersQuery = createQuery({
 ```
 
 **What you get for free:**
-*   `usersQuery.start(params)`: The event to trigger the fetch.
-*   `usersQuery.$data`: The store holding the last successful result.
-*   `usersQuery.$pending`: The boolean loader.
-*   `usersQuery.$error`: The error state (including validation errors).
-*   `usersQuery.reset`: Clear everything.
+
+- `usersQuery.start(params)`: The event to trigger the fetch.
+- `usersQuery.$data`: The store holding the last successful result.
+- `usersQuery.$pending`: The boolean loader.
+- `usersQuery.$error`: The error state (including validation errors).
+- `usersQuery.reset`: Clear everything.
 
 **Race Condition Handling:**
-By default, `farfetched` handles the "ABA problem". If you request with params A, then B, and A returns *after* B, `farfetched` ignores the stale A response. You don't write logic for this. It just works.
+By default, `farfetched` handles the "ABA problem". If you request with params A, then B, and A returns _after_ B, `farfetched` ignores the stale A response. You don't write logic for this. It just works.
 
 #### 8.3 Reactivity & Caching
 
@@ -1250,18 +1291,20 @@ The true power is how you trigger it. You don't call it inside `useEffect`. You 
 sample({
   clock: UsersPageGate.open,
   fn: () => ({ limit: 10 }),
-  target: usersQuery.start
+  target: usersQuery.start,
 });
 
 // Stale-While-Revalidate pattern? Easy.
 const usersQuery = createQuery({
   // ... configuration ...
-  staleAfter: '5m' // 5 minutes
+  staleAfter: '5m', // 5 minutes
 });
 ```
+
 When `usersQuery.start` is called, `farfetched` checks its internal cache.
-*   If data is fresh: Do nothing (or return cache).
-*   If data is stale: Fetch in background, update `$data`.
+
+- If data is fresh: Do nothing (or return cache).
+- If data is stale: Fetch in background, update `$data`.
 
 #### 8.4 The Contract: Defensive Coding
 
@@ -1282,7 +1325,7 @@ import { createMutation } from '@farfetched/core';
 export const deleteUserMutation = createMutation({
   handler: async (id: string) => {
     await api.delete(`/users/${id}`);
-  }
+  },
 });
 ```
 
@@ -1297,13 +1340,13 @@ update(usersQuery, {
     success: ({ query, mutation }) => {
       // Optimistic update?
       if (!query) return { result: [] }; // Handle empty state
-      
+
       // Filter out the deleted user from the query cache immediately
       return {
-        result: query.result.filter(u => u.id !== mutation.params)
+        result: query.result.filter((u) => u.id !== mutation.params),
       };
-    }
-  }
+    },
+  },
 });
 ```
 
@@ -1312,15 +1355,16 @@ Or, the simpler "Brute Force" approach: Refetch the world.
 ```typescript
 sample({
   clock: deleteUserMutation.finished.success,
-  target: usersQuery.start // Re-trigger the fetch
+  target: usersQuery.start, // Re-trigger the fetch
 });
 ```
 
 #### 8.6 Concurrency Control
 
 Race conditions aren't just about stale data; they are about bandwidth and resource management.
-*   **Search:** If I type "Hello", I don't want to send requests for "H", "He", "Hel", "Hell". I want to cancel the previous ones.
-*   **Mutations:** If I click "Save" twice rapidly, I don't want two POST requests.
+
+- **Search:** If I type "Hello", I don't want to send requests for "H", "He", "Hel", "Hell". I want to cancel the previous ones.
+- **Mutations:** If I click "Save" twice rapidly, I don't want two POST requests.
 
 `farfetched` has a dedicated operator for this: **`concurrency`**.
 
@@ -1333,6 +1377,7 @@ concurrency(searchQuery, { strategy: 'TAKE_LATEST' });
 // Mutations: Ignores clicks while one is already running
 concurrency(saveMutation, { strategy: 'TAKE_FIRST' });
 ```
+
 This replaces complex `sample` logic involving `pending` stores and guards. It is declarative traffic control.
 
 #### 8.7 Using it in React
@@ -1345,10 +1390,12 @@ const UserList = () => {
   const { data, pending, start } = useUnit(usersQuery);
 
   if (pending && !data) return <Skeleton />;
-  
+
   return (
     <ul>
-      {data?.map(u => <li key={u.id}>{u.name}</li>)}
+      {data?.map((u) => (
+        <li key={u.id}>{u.name}</li>
+      ))}
     </ul>
   );
 };
@@ -1356,7 +1403,7 @@ const UserList = () => {
 
 #### 8.8 Integration with Factories
 
-When using factories (Chapter 6), `farfetched` fits perfectly. You create the query *inside* the factory.
+When using factories (Chapter 6), `farfetched` fits perfectly. You create the query _inside_ the factory.
 
 ```typescript
 // feature/user/model.ts
@@ -1365,25 +1412,26 @@ export const createActiveUsersModel = modelFactory(() => {
 
   // ... wiring ...
 
-  return { 
-    $users: query.$data, 
+  return {
+    $users: query.$data,
     $isLoading: query.$pending,
     refresh: query.start
   };
 });
 ```
+
 This ensures every instance of your widget has its own independent data fetching pipeline, deduplicated locally.
 
 #### 8.9 The "Time Travel" Pattern (Optimistic Updates)
 
-Users hate waiting. If they click "Like", the heart should turn red *instantly*. If the server fails 500ms later, it should turn back to grey and show an error.
+Users hate waiting. If they click "Like", the heart should turn red _instantly_. If the server fails 500ms later, it should turn back to grey and show an error.
 
 This is **Optimistic UI**. In `farfetched`, you implement this by manipulating the cache manually via `update`.
 
 ```typescript
 // 1. The Mutation
 const likePostMutation = createMutation({
-  handler: (postId) => api.like(postId)
+  handler: (postId) => api.like(postId),
 });
 
 // 2. The Optimistic Update
@@ -1393,17 +1441,17 @@ update(postQuery, {
     success: ({ query, mutation }) => {
       // Current state
       const post = query.result;
-      
+
       // Return the "Future" state
       return {
         result: {
           ...post,
           liked: true,
-          likesCount: post.likesCount + 1
-        }
+          likesCount: post.likesCount + 1,
+        },
       };
-    }
-  }
+    },
+  },
 });
 
 // 3. The Rollback (If it fails)
@@ -1414,10 +1462,10 @@ update(postQuery, {
       // Force a refetch to get the true server state
       // OR manually revert the math if you are brave
       return {
-        refetch: true 
+        refetch: true,
       };
-    }
-  }
+    },
+  },
 });
 ```
 
@@ -1435,7 +1483,7 @@ If your data fetching depends on a React component mounting, you are already too
 
 In the Effector Playbook, **The URL is just another Store.** It is the source of truth for "Where are we?" and "What is the context?". It drives the application, not the View.
 
-We use **`atomic-router`**. It decouples the router from React. It allows you to trigger logic *before* the View even knows the page has changed.
+We use **`atomic-router`**. It decouples the router from React. It allows you to trigger logic _before_ the View even knows the page has changed.
 
 #### 9.1 The Philosophy: Routes as Units
 
@@ -1486,10 +1534,11 @@ This is where we crush the standard React pattern.
 Don't fetch data when the component mounts. Fetch data when the **Route Opens**.
 
 Every route object has lifecycle events:
-*   `route.opened`: Fires when entering the route (or page reload). **The primary trigger.**
-*   `route.updated`: Fires when params change (e.g., `/user/1` to `/user/2`).
-*   `route.$params`: A store containing the current parameters.
-*   `route.$query`: A store containing `?search=xyz`.
+
+- `route.opened`: Fires when entering the route (or page reload). **The primary trigger.**
+- `route.updated`: Fires when params change (e.g., `/user/1` to `/user/2`).
+- `route.$params`: A store containing the current parameters.
+- `route.$query`: A store containing `?search=xyz`.
 
 **The Kinetic Pattern:**
 
@@ -1501,7 +1550,7 @@ import { fetchUserProfileFx } from '@/features/user';
 sample({
   clock: profileRoute.opened,
   fn: ({ params }) => params.userId,
-  target: fetchUserProfileFx
+  target: fetchUserProfileFx,
 });
 ```
 
@@ -1525,8 +1574,8 @@ import { $isAuthenticated } from '@/features/session';
 redirect({
   clock: settingsRoute.opened,
   filter: (isAuth) => !isAuth,
-  source: $isAuthenticated, 
-  route: loginRoute
+  source: $isAuthenticated,
+  route: loginRoute,
 });
 ```
 
@@ -1537,7 +1586,7 @@ sample({
   clock: settingsRoute.opened,
   source: $isAuthenticated,
   filter: (isAuth) => !isAuth,
-  target: loginRoute.open
+  target: loginRoute.open,
 });
 ```
 
@@ -1553,13 +1602,13 @@ Use the router's units as targets.
 // Navigating programmatically
 sample({
   clock: loginForm.submitted,
-  target: loginFx
+  target: loginFx,
 });
 
 sample({
   clock: loginFx.done,
   // target can be a Route! It has an .open method (Unit)
-  target: homeRoute.open 
+  target: homeRoute.open,
 });
 ```
 
@@ -1570,7 +1619,7 @@ You can also use the low-level `router.push` or `router.replace` as effects if y
 sample({
   clock: userSelected, // payload: { id: 'u1' }
   fn: (user) => ({ userId: user.id }),
-  target: profileRoute.open
+  target: profileRoute.open,
 });
 ```
 
@@ -1607,7 +1656,7 @@ sample({
   clock: usersRoute.updated,
   source: usersRoute.$query,
   fn: (query) => query.search ?? '',
-  target: searchModel.$searchTerm
+  target: searchModel.$searchTerm,
 });
 
 // Write (Control Protocol)
@@ -1622,12 +1671,13 @@ sample({
   source: usersRoute.$params,
   fn: (params, search) => ({
     params,
-    query: { search }
+    query: { search },
   }),
-  target: usersRoute.open // Pushes new state
+  target: usersRoute.open, // Pushes new state
 });
 ```
-*Architecture Tip:* Treat the URL as the **Source of Truth** for filters. If the user changes a filter in the UI, update the URL. Then let the `route.updated` event trigger the `farfetched` query. Do not do both. Unidirectional Flow: `UI -> URL -> Store -> Fetch`.
+
+_Architecture Tip:_ Treat the URL as the **Source of Truth** for filters. If the user changes a filter in the UI, update the URL. Then let the `route.updated` event trigger the `farfetched` query. Do not do both. Unidirectional Flow: `UI -> URL -> Store -> Fetch`.
 
 ---
 
@@ -1647,6 +1697,7 @@ Manually writing `localStorage.setItem` inside an Effect and `JSON.parse(localSt
 `effector-storage` is the synchronization engine. It binds a Store to a storage medium (Local, Session, Async).
 
 **The Basic Bind:**
+
 ```typescript
 import { persist } from 'effector-storage/local';
 
@@ -1655,9 +1706,10 @@ const $theme = createStore<'light' | 'dark'>('light');
 // Magic: automatically hydrates on start, updates storage on change.
 persist({
   store: $theme,
-  key: 'ui-theme'
+  key: 'ui-theme',
 });
 ```
+
 When your app boots, `$theme` will implicitly initialize with "dark" if that’s what was in `localStorage`. You don't need `createEvent` or `appStarted` triggers. It is transparent.
 
 **Advanced Sync (Adapters):**
@@ -1670,7 +1722,7 @@ persist({
   store: $authToken,
   key: 'auth_token',
   serialize: (t) => t, // Optional raw
-  deserialize: (s) => s
+  deserialize: (s) => s,
 });
 ```
 
@@ -1678,6 +1730,7 @@ persist({
 In Next.js App Router (RSC), `effector-storage` typically runs on the client. If your HTML comes from the server with "Light Mode" (default) but LocalStorage has "Dark Mode", you will get a React hydration mismatch error ("Text content does not match").
 
 **The Fix:**
+
 1.  **Lazy Components:** Wrap the part of the UI dependent on persistent state in a component that only renders after mount (`ClientOnly`).
 2.  **`skipHydration`:** Use an adapter that supports skipping the initial hydration tick, or simply accept that persistent UI preferences are a client-side enhancement.
 
@@ -1690,6 +1743,7 @@ These events are global side effects. They need to be Units in your graph so you
 
 **Network Status:**
 Stop showing a "Save" button if the user is offline.
+
 ```typescript
 import { network } from '@withease/web-api';
 
@@ -1699,11 +1753,11 @@ const $isOnline = network.$online; // Store<boolean>
 sample({
   clock: savePressed,
   filter: $isOnline, // Only allow if online
-  target: saveFx
+  target: saveFx,
 });
 
 // Or, reactive UI blocking
-const $isOffline = $isOnline.map(x => !x);
+const $isOffline = $isOnline.map((x) => !x);
 ```
 
 **Tab Visibility (The "Welcome Back" Refresh):**
@@ -1715,13 +1769,13 @@ import { visibility } from '@withease/web-api';
 // Create a trigger for "User just came back"
 const userReturned = sample({
   clock: visibility.visible,
-  filter: visibility.$visible
+  filter: visibility.$visible,
 });
 
 // Refresh the main feed
 sample({
   clock: userReturned,
-  target: mainFeedQuery.start
+  target: mainFeedQuery.start,
 });
 ```
 
@@ -1734,9 +1788,10 @@ import { page } from '@withease/web-api';
 // Sync unsaved changes boolean to the warning
 sample({
   source: $hasUnsavedChanges,
-  target: page.$preventUnload
+  target: page.$preventUnload,
 });
 ```
+
 It is elegant. No imperative `window.onbeforeunload = ...`.
 
 #### 10.3 Keyboard Control: `effector-hotkey`
@@ -1747,6 +1802,7 @@ Handling `document.addEventListener('keydown')` is a nightmare of key codes, mod
 Use **`effector-hotkey`**.
 
 **Binding Keys to Events:**
+
 ```typescript
 import { hotkey } from 'effector-hotkey';
 
@@ -1756,26 +1812,27 @@ const savePressed = createEvent();
 hotkey({
   key: 'mod+s',
   target: savePressed,
-  preventDefault: true // Stop browser 'Save Page As'
+  preventDefault: true, // Stop browser 'Save Page As'
 });
 
 // Complex combinations
 hotkey({
   key: 'shift+n',
-  target: newItemCreated
+  target: newItemCreated,
 });
 ```
 
 **Scope-Aware Hotkeys:**
-Hotkeys often depend on context. "Enter" submits the form *only* if the Modal is open.
+Hotkeys often depend on context. "Enter" submits the form _only_ if the Modal is open.
 
 ```typescript
 hotkey({
   key: 'Enter',
   filter: $isModalOpen,
-  target: submitModalFx
+  target: submitModalFx,
 });
 ```
+
 This clean declarative mapping makes your "Input Layer" visible. You can see all shortcuts in one file (or co-located with their features), rather than burying them in component lifecycle methods.
 
 #### 10.4 The "System Gate" Pattern
@@ -1791,7 +1848,7 @@ sample({
   clock: appStarted,
   target: [
     // Setup listeners, initial fetches, etc.
-  ]
+  ],
 });
 
 // Link global listeners to internal logic
@@ -1810,9 +1867,10 @@ Most React developers solve this with `react-i18next` and the `useTranslation` h
 **That is not enough.**
 
 Hooks only exist inside the View. But what happens when your **Logic** needs to generate a text?
-*   What if a backend error needs to be mapped to a user-friendly message *before* it's stored in `$errorMessage`?
-*   What if you need to update the `document.title` dynamically based on the current page and state?
-*   What if you send a notification via a pure function?
+
+- What if a backend error needs to be mapped to a user-friendly message _before_ it's stored in `$errorMessage`?
+- What if you need to update the `document.title` dynamically based on the current page and state?
+- What if you send a notification via a pure function?
 
 You cannot call `useTranslation` inside `sample`. You need the translation engine available in the Graph.
 We use **`@withease/i18next`**.
@@ -1845,7 +1903,7 @@ Now you have `i18n.$t` and `i18n.$language` available as units.
 
 #### 11.2 Translating inside Logic
 
-This is the killer feature. You want to store a human-readable error message, but the error came from an Effect, and you need to translate it immediately based on the *current* language.
+This is the killer feature. You want to store a human-readable error message, but the error came from an Effect, and you need to translate it immediately based on the _current_ language.
 
 **The Logic Translation Pattern:**
 
@@ -1856,17 +1914,17 @@ import { showErrorFx } from '@/shared/notifications';
 // Handle API failures
 sample({
   clock: saveUserFx.failData, // Error object
-  source: i18n.$t,            // The translation function
+  source: i18n.$t, // The translation function
   fn: (t, error) => {
     // Map error code to translation key
     // "error.404" -> "User not found"
     return t(`errors.${error.code}`, { defaultValue: t('errors.unknown') });
   },
-  target: showErrorFx // Calls the toaster with a localized string
+  target: showErrorFx, // Calls the toaster with a localized string
 });
 ```
 
-The `$t` store updates whenever the language changes. If the user switches language, the *next* sample will use the new language automatically.
+The `$t` store updates whenever the language changes. If the user switches language, the _next_ sample will use the new language automatically.
 
 #### 11.3 Dynamic Titles and Meta
 
@@ -1874,20 +1932,15 @@ Stop using `react-helmet` inside your components. It splits your logic.
 Combine your Page Route, your Data, and your Language to produce the Title.
 
 ```typescript
-const $pageTitle = combine(
-  profileRoute.$params,
-  $userProfile,
-  i18n.$t,
-  (params, user, t) => {
-    if (!user) return t('pages.profile.loading');
-    return t('pages.profile.title', { name: user.name });
-  }
-);
+const $pageTitle = combine(profileRoute.$params, $userProfile, i18n.$t, (params, user, t) => {
+  if (!user) return t('pages.profile.loading');
+  return t('pages.profile.title', { name: user.name });
+});
 
 // Bind to document title (using @withease/web-api or custom effect)
 sample({
   source: $pageTitle,
-  target: updateTitleFx
+  target: updateTitleFx,
 });
 ```
 
@@ -1907,11 +1960,12 @@ const { changeLanguage } = useUnit({
 
 #### 11.5 React integration
 
-Inside your components, you *can* use the generated `$t` store via `useUnit`, but frankly, for pure static rendering (labels on buttons), the standard `useTranslation` hook from `react-i18next` is often more optimized for VDOM updates (Suspense support, etc.).
+Inside your components, you _can_ use the generated `$t` store via `useUnit`, but frankly, for pure static rendering (labels on buttons), the standard `useTranslation` hook from `react-i18next` is often more optimized for VDOM updates (Suspense support, etc.).
 
 **Recommendation:**
-*   **Logic / Toasts / Titles:** Use `@withease/i18next` (`$t` in sample).
-*   **Static JSX Text:** Use `useTranslation` (Standard React).
+
+- **Logic / Toasts / Titles:** Use `@withease/i18next` (`$t` in sample).
+- **Static JSX Text:** Use `useTranslation` (Standard React).
 
 Do not be a purist. Use the right tool for the layer. If the text lives in the Graph (Stores), use `@withease`. If the text lives in the DOM (JSX), use React.
 
@@ -1939,6 +1993,7 @@ Since Effector 23, there is only one hook you need to know: **`useUnit`**.
 It binds your component to the Scope (for SSR compatibility) and extracts the values you need.
 
 **Syntax:**
+
 ```tsx
 import { useUnit } from 'effector-react';
 import { $user, submitClicked, loginFx } from './model';
@@ -1948,7 +2003,7 @@ const UserProfile = () => {
   const { user, onSubmit, isLoading } = useUnit({
     user: $user,
     onSubmit: submitClicked,
-    isLoading: loginFx.pending
+    isLoading: loginFx.pending,
   });
 
   return (
@@ -1961,6 +2016,7 @@ const UserProfile = () => {
 ```
 
 **Why this works:**
+
 1.  **Batching:** It subscribes to updates. If `isLoading` and `user` update in the same tick, React renders **once**.
 2.  **Scope Binding:** This is critical. The `onSubmit` function returned by `useUnit` is bound to the current Scope (Server Request or Test). If you just imported `submitClicked` directly and called it, you would break SSR/Testing isolation. **ALWAYS call events via `useUnit`.**
 3.  **Ref Stability:** The functions (`onSubmit`) remain referentially stable across renders, so `memo` components below don't re-render unnecessarily.
@@ -1974,26 +2030,35 @@ React is notoriously bad at rendering large lists. If you use standard `.map()`:
 const items = useUnit($items); // Array<Item>
 return (
   <div>
-    {items.map(item => <Row key={item.id} item={item} />)}
+    {items.map((item) => (
+      <Row key={item.id} item={item} />
+    ))}
   </div>
 );
 ```
-Every time *one* item changes (e.g., `item[5].active` becomes `true`), the `$items` store reference changes (immutability). `useUnit` forces the *Parent Component* to re-render. React then has to diff the entire list.
+
+Every time _one_ item changes (e.g., `item[5].active` becomes `true`), the `$items` store reference changes (immutability). `useUnit` forces the _Parent Component_ to re-render. React then has to diff the entire list.
 
 **The Kinetic Solution: `useList`**
 
-`useList` tells Effector to manage the DOM list directly. It memoizes the updates. The Parent component does *not* re-render when a child changes.
+`useList` tells Effector to manage the DOM list directly. It memoizes the updates. The Parent component does _not_ re-render when a child changes.
 
 ```tsx
 import { useList } from 'effector-react';
 
 const ItemList = () => {
-  return useList($items, (item, index) => (
-    // Only THIS callback runs for the updated item
-    <div className="row">
-      {item.name}
-    </div>
-  ), { keys: [/* optional deps */] });
+  return useList(
+    $items,
+    (item, index) => (
+      // Only THIS callback runs for the updated item
+      <div className="row">{item.name}</div>
+    ),
+    {
+      keys: [
+        /* optional deps */
+      ],
+    },
+  );
 };
 ```
 
@@ -2004,21 +2069,21 @@ If your items are complex, combine `useList` with specific atomic queries inside
 // Use IDs in the list
 const ItemList = () => {
   return useList($itemIds, (id) => <ComplexRow id={id} />);
-}
+};
 
 // Subscribe to specific item data in the child
 const ComplexRow = ({ id }: { id: string }) => {
-  const item = useUnit($itemsDictionary); 
+  const item = useUnit($itemsDictionary);
   // ... this is still suboptimal. See next section.
 };
 ```
 
 #### 12.3 Fine-Grained Selection: `useStoreMap`
 
-In the example above, if `ComplexRow` subscribes to the whole `$itemsDictionary`, every row re-renders when *any* row updates.
+In the example above, if `ComplexRow` subscribes to the whole `$itemsDictionary`, every row re-renders when _any_ row updates.
 We need to subscribe strictly to `state[id]`.
 
-Use **`useStoreMap`**. It runs a selector and *only* triggers a re-render if the *result* of that selector changes.
+Use **`useStoreMap`**. It runs a selector and _only_ triggers a re-render if the _result_ of that selector changes.
 
 ```tsx
 import { useStoreMap } from 'effector-react';
@@ -2028,7 +2093,7 @@ const ComplexRow = ({ id }: { id: string }) => {
   const item = useStoreMap({
     store: $itemsDictionary,
     keys: [id], // If 'id' prop changes, re-run selector
-    fn: (items, [id]) => items[id]
+    fn: (items, [id]) => items[id],
   });
 
   return <div>{item.name}</div>;
@@ -2036,7 +2101,7 @@ const ComplexRow = ({ id }: { id: string }) => {
 ```
 
 **The New Way (Model Factory):**
-If using Factories (Chapter 6), you don't even need `useStoreMap`. You pass the *instance store* to the component.
+If using Factories (Chapter 6), you don't even need `useStoreMap`. You pass the _instance store_ to the component.
 
 ```tsx
 // With factories, each row has its own isolated store.
@@ -2045,12 +2110,13 @@ const Row = ({ model }: { model: ItemModel }) => {
   return ...
 }
 ```
+
 This is the ultimate performance pattern.
 
 #### 12.4 React 18 Concurrent Features
 
 Effector is fully compatible with React 18's concurrency.
-Because Effector state lives *outside* React, it needs to sync carefully. `useUnit` uses `useSyncExternalStore` under the hood. This guarantees no "tearing" (visual inconsistencies) during concurrent rendering transitions.
+Because Effector state lives _outside_ React, it needs to sync carefully. `useUnit` uses `useSyncExternalStore` under the hood. This guarantees no "tearing" (visual inconsistencies) during concurrent rendering transitions.
 
 You don't need to do anything. It just works.
 
@@ -2062,30 +2128,28 @@ Does it have a `useCallback` that calculates data?
 
 **Delete them.**
 
-*   **Problem:** "I need to fetch data when the user changes the filter dropdown."
-*   **React-Brain:**
-    ```tsx
-    // 🤮 TRASH
-    useEffect(() => {
-       fetch(filter);
-    }, [filter]);
-    ```
-*   **Kinetic-Brain:**
-    *   The `onChange` of the dropdown triggers an Event (`filterChanged`).
-    *   The Logic Graph handles the rest: `sample({ clock: filterChanged, target: fetchFx })`.
-    *   The component simply renders the `<select>` and binds `onChange`.
+- **Problem:** "I need to fetch data when the user changes the filter dropdown."
+- **React-Brain:**
+  ```tsx
+  // 🤮 TRASH
+  useEffect(() => {
+    fetch(filter);
+  }, [filter]);
+  ```
+- **Kinetic-Brain:**
+  - The `onChange` of the dropdown triggers an Event (`filterChanged`).
+  - The Logic Graph handles the rest: `sample({ clock: filterChanged, target: fetchFx })`.
+  - The component simply renders the `<select>` and binds `onChange`.
 
 ```tsx
 // 💎 DIAMOND
 const Filter = () => {
-  const { filter, onFilterChange } = useUnit({ 
-    filter: $filter, 
-    onFilterChange: filterChanged 
+  const { filter, onFilterChange } = useUnit({
+    filter: $filter,
+    onFilterChange: filterChanged,
   });
 
-  return (
-    <select value={filter} onChange={e => onFilterChange(e.target.value)} />
-  );
+  return <select value={filter} onChange={(e) => onFilterChange(e.target.value)} />;
 };
 ```
 
@@ -2093,12 +2157,13 @@ This component is now purely representational. You can test the fetching logic w
 
 #### 12.6 The Gate Pattern (Mounting Logic)
 
-I told you to delete `useEffect`. But sometimes you *need* a signal that says "This component has appeared on the screen."
+I told you to delete `useEffect`. But sometimes you _need_ a signal that says "This component has appeared on the screen."
 
 Effector provides **`createGate`** (via `effector-react`).
 A Gate is a component that acts as a bridge between React lifecycle and Effector events.
 
 **Syntax:**
+
 ```typescript
 import { createGate } from 'effector-react';
 
@@ -2119,23 +2184,24 @@ Now you have specific events for mounting/unmounting and props updates.
 // In model.ts
 sample({
   clock: ProfileGate.open, // Component Mounted
-  target: fetchProfileFx
+  target: fetchProfileFx,
 });
 
 sample({
   clock: ProfileGate.state, // Props changed (id changed)
-  target: fetchProfileFx
+  target: fetchProfileFx,
 });
 
 sample({
   clock: ProfileGate.close, // Component Unmounted
-  target: clearProfileStore
+  target: clearProfileStore,
 });
 ```
 
 **Why is this better than `useEffect`?**
+
 1.  **Testability:** You can trigger `ProfileGate.open()` in a test environment without rendering React.
-2.  **Separation:** The View doesn't know *what* happens on mount. It just reports *that* it mounted.
+2.  **Separation:** The View doesn't know _what_ happens on mount. It just reports _that_ it mounted.
 
 ---
 
@@ -2154,15 +2220,20 @@ Imagine a `<Button>` component. It expects `onClick` and `disabled`.
 You have `$isFormInvalid` store and a `submit` event.
 
 **The Hook Way (Coupled):**
+
 ```tsx
 const SubmitButton = () => {
-  const { submit, invalid } = useUnit({ 
-    submit: submitForm, 
-    invalid: $isFormInvalid 
+  const { submit, invalid } = useUnit({
+    submit: submitForm,
+    invalid: $isFormInvalid,
   });
-  
-  return <Button onClick={submit} disabled={invalid}>Save</Button>;
-}
+
+  return (
+    <Button onClick={submit} disabled={invalid}>
+      Save
+    </Button>
+  );
+};
 ```
 
 **The Reflect Way (Decoupled):**
@@ -2177,8 +2248,8 @@ export const SubmitButton = reflect({
   bind: {
     onClick: submitForm,
     disabled: $isFormInvalid,
-    children: 'Save' // Static props work too
-  }
+    children: 'Save', // Static props work too
+  },
 });
 ```
 
@@ -2202,10 +2273,11 @@ export const StatusIcon = variant({
     fail: () => <Icon name="error" color="red" />,
     done: () => <Icon name="check" color="green" />,
     // Default fallback
-    default: () => null 
-  }
+    default: () => null,
+  },
 });
 ```
+
 This is beautiful. The rendering logic is defined as a mapping table. No leaky ternary operators in your JSX.
 
 #### 13.3 Optimized Lists: `list`
@@ -2223,10 +2295,10 @@ export const UserGrid = list({
   view: UserCard,
   bind: {
     // Maps the array item (id) to the prop 'userId' of the child
-    userId: (id) => id 
+    userId: (id) => id,
   },
   // Map index to prop (optional)
-  mapIndex: { index: 'listIndex' } 
+  mapIndex: { index: 'listIndex' },
 });
 ```
 
@@ -2243,26 +2315,27 @@ const UserGreeting = reflect({
   bind: {
     // Normal store binding
     value: $userName,
-    
+
     // Hook binding!
     className: () => {
       const theme = useTheme(); // React Hook
       return theme.isDark ? 'text-white' : 'text-black';
-    }
-  }
+    },
+  },
 });
 ```
 
 #### 13.5 Why go this far?
 
-You might ask: *"Is this over-engineering? Hooks work fine."*
+You might ask: _"Is this over-engineering? Hooks work fine."_
 
 For small apps? Yes, maybe.
 For large Enterprise Design Systems? No.
 
 **The Benefits:**
+
 1.  **Strict Layering:** UI Components (pure) in `/ui`. Logic (stores) in `/model`. Reflection (binding) in `/view`.
-2.  **Storybook Freedom:** Your `/ui` components have *zero* dependency on Effector. You can drop them into Storybook easily. To test the `SubmitButton`, you import the *Generic* `Button` in Storybook, not the tied one.
+2.  **Storybook Freedom:** Your `/ui` components have _zero_ dependency on Effector. You can drop them into Storybook easily. To test the `SubmitButton`, you import the _Generic_ `Button` in Storybook, not the tied one.
 3.  **Visual Refactoring:** If the designer says "Change the Button to a Link", you change the `view` property in `reflect`. The wiring remains identical.
 
 **The "Atomic" Rule:**
@@ -2278,7 +2351,7 @@ Most state libraries fall apart in a server environment. Global variables persis
 
 Effector was built with a nuclear bunker mentality. It solved these problems years before Next.js 13 made them famous.
 
-To master SSR, you must understand one thing: **The Node.js process is a long-lived zombie.** It does not die after a request. Your state *must* live in short-lived containers called **Scopes**, or you will leak data.
+To master SSR, you must understand one thing: **The Node.js process is a long-lived zombie.** It does not die after a request. Your state _must_ live in short-lived containers called **Scopes**, or you will leak data.
 
 #### 14.1 The Scope: Containerizing State
 
@@ -2287,10 +2360,11 @@ On the server, "Global State" is catastrophic. If you write `$user = createStore
 
 Effector solves this with `fork` and `Scope`.
 
-*   **Global Definition:** You define the *structure* of your stores globally (the "Blueprint").
-*   **Scoped Instance:** You create an *instance* of that structure for each request (the "Building").
+- **Global Definition:** You define the _structure_ of your stores globally (the "Blueprint").
+- **Scoped Instance:** You create an _instance_ of that structure for each request (the "Building").
 
 **Server Code (Generic concept):**
+
 ```typescript
 import { fork, allSettled, serialize } from 'effector';
 import { appStarted } from './app';
@@ -2300,14 +2374,14 @@ async function handleRequest(req, res) {
   const scope = fork({
     values: {
       // You can pre-seed stores here (e.g. cookies)
-      [$token]: req.cookies.token
-    }
+      [$token]: req.cookies.token,
+    },
   });
 
   // 2. Trigger the startup event inside the scope
-  await allSettled(appStarted, { 
+  await allSettled(appStarted, {
     scope,
-    params: { path: req.url }
+    params: { path: req.url },
   });
 
   // 3. Serialize the final state
@@ -2317,13 +2391,14 @@ async function handleRequest(req, res) {
   res.send(renderHtml(stateJson));
 }
 ```
+
 **`fork()`**: Creates the bubble. All stores inside this scope are copies. They do not touch the global variables.
-**`allSettled()`**: The magic awaiter. It triggers an event *in that scope* and waits for all resulting effects and logic chains to finish.
+**`allSettled()`**: The magic awaiter. It triggers an event _in that scope_ and waits for all resulting effects and logic chains to finish.
 
 #### 14.2 The App Router Era (Next.js 14+)
 
 In the "Pages Router" days (`getServerSideProps`), we used `effector-next`.
-In the "App Router" (RSC) era, the paradigm shifts. React Server Components *cannot* have interactivity or state hooks (`useUnit`). They are stateless templates.
+In the "App Router" (RSC) era, the paradigm shifts. React Server Components _cannot_ have interactivity or state hooks (`useUnit`). They are stateless templates.
 
 The architecture becomes: **Server fetches -> Hydrates Client -> Client Logic runs.**
 
@@ -2341,27 +2416,23 @@ import { Provider } from 'effector-react';
 import { useMemo } from 'react';
 
 // Use an initializer function
-export function EffectorNextProvider({ 
-  values, 
-  children 
-}: { 
-  values: any, 
-  children: React.ReactNode 
+export function EffectorNextProvider({
+  values,
+  children,
+}: {
+  values: any;
+  children: React.ReactNode;
 }) {
   const scope = useMemo(() => fork({ values }), [values]);
-  
-  return (
-    <Provider value={scope}>
-      {children}
-    </Provider>
-  );
+
+  return <Provider value={scope}>{children}</Provider>;
 }
 ```
 
 **2. The Server Page (RSC):**
-The server component fetches initial data *however it wants* (direct DB calls, `fetch`, or even triggering Effector logic if you really want to wrap logic), and passes it to the client.
+The server component fetches initial data _however it wants_ (direct DB calls, `fetch`, or even triggering Effector logic if you really want to wrap logic), and passes it to the client.
 
-*Kinetic Pattern (The Hybrid):* Use Effector strictly on the Client for Logic, use Next.js for initial data transport.
+_Kinetic Pattern (The Hybrid):_ Use Effector strictly on the Client for Logic, use Next.js for initial data transport.
 
 ```tsx
 // app/page.tsx (Server Component)
@@ -2370,10 +2441,10 @@ import { $user } from '@/models/user';
 
 async function Page() {
   const userData = await db.getUser();
-  
+
   // Hydrate the store "values" map
   const values = {
-    [$user.sid]: userData // You need SIDs for this manual mapping
+    [$user.sid]: userData, // You need SIDs for this manual mapping
   };
 
   return (
@@ -2390,7 +2461,7 @@ You should serialize using a helper that matches SIDs automatically if you run l
 
 #### 14.3 Next.js: Running Logic on the Server
 
-Sometimes you don't just want to pass data. You want to execute *logic* (permissions, complex filtering) on the server using your shared Effector models.
+Sometimes you don't just want to pass data. You want to execute _logic_ (permissions, complex filtering) on the server using your shared Effector models.
 
 You can still use `fork/allSettled` in a Server Component!
 
@@ -2401,17 +2472,17 @@ import { profileOpened } from '@/features/profile';
 
 async function ProfilePage() {
   const scope = fork();
-  
+
   // Run your shared business logic on the server!
   await allSettled(profileOpened, { scope });
-  
+
   // Snapshot the result
   // OPTIMIZATION: Only serialize what is needed!
   // Don't send the entire state of the universe to the client.
   // Mark internal stores with { serialize: 'ignore' } in their definition,
   // or use the `ignore` option here if supported by your version.
   const values = serialize(scope);
-  
+
   return (
     <EffectorNextProvider values={values}>
       <ProfileView />
@@ -2419,16 +2490,19 @@ async function ProfilePage() {
   );
 }
 ```
+
 This is the **Holy Grail**.
-1.  **Code Reuse:** The `profileOpened` event runs the *same* logic on Server and Client.
+
+1.  **Code Reuse:** The `profileOpened` event runs the _same_ logic on Server and Client.
 2.  **No Flicker:** The UI hydrates with the data already present (`$data` store is populated).
 
 #### 14.4 The "Client Boundary" Trap
 
 Do not execute `allSettled` for events that use browser APIs (like `localStorage` or `window.scrollTo`).
 Effector works in Node, but `window` does not.
-*   **Fix:** Use `if (typeof window !== 'undefined')` checks in your effects, or use libraries like `@withease/web-api` which safely no-op on the server.
-*   **Effects on Server:** If an effect makes an API call (`axios`, `fetch`), ensure the authentication token is passed correctly. On the client, it might be in a generic header hook. On the server, it must be extracted from the request context and injected via `scope`.
+
+- **Fix:** Use `if (typeof window !== 'undefined')` checks in your effects, or use libraries like `@withease/web-api` which safely no-op on the server.
+- **Effects on Server:** If an effect makes an API call (`axios`, `fetch`), ensure the authentication token is passed correctly. On the client, it might be in a generic header hook. On the server, it must be extracted from the request context and injected via `scope`.
 
 #### 14.5 Hydration Mismatch
 
@@ -2437,7 +2511,7 @@ Server renders: `<div>Time: 12:00</div>`
 Client renders: `<div>Time: 12:01</div>` (because 1 second passed).
 React yells.
 
-In Effector, ensure that time-dependent stores are seeded with a fixed value during hydration, or mark those components as client-only (using `useEffect` to show the time *after* mount).
+In Effector, ensure that time-dependent stores are seeded with a fixed value during hydration, or mark those components as client-only (using `useEffect` to show the time _after_ mount).
 
 #### 14.6 Scope Loss in Async Closures
 
@@ -2451,6 +2525,7 @@ someEffect.use(async () => {
   }, 1000);
 });
 ```
+
 On the server, context tracking relies on Node.js mechanisms. Breaking the promise chain can detach the execution from the Scope.
 **Solution:** Always await standard Promises. If using callbacks, utilize `scopeBind` (rarely needed if using `effector-react` correctly).
 
@@ -2462,7 +2537,7 @@ On the server, context tracking relies on Node.js mechanisms. Breaking the promi
 
 You’ve built the engine. It’s powerful, it’s fast, but eventually, smoke is going to come out of the exhaust. Some event isn't firing, or a store is getting a value you didn't expect.
 
-Junior developers start littering their code with `console.log` inside `.watch()` calls. 
+Junior developers start littering their code with `console.log` inside `.watch()` calls.
 **Stop.**
 
 You’ve been paying attention, right? I told you `.watch` is dead. I told you `console.log` is a sign of weakness. Every log you manually type is a line of code you’ll have to delete later. It’s garbage that obscures the beauty of the graph.
@@ -2488,19 +2563,21 @@ debug($user, loginFx, loginForm.submit);
 **The Kinetic Pattern:**
 Do not leave `debug` in your code. It is a temporary sensor.
 When `loginFx` fires, `debug` will log:
-*   The parameters passed to the effect.
-*   The successful result (done).
-*   The error (fail).
-It shows you the entire lifecycle of the async operation in your console with zero boilerplate. When you're done, delete the line. Your model remains clean.
+
+- The parameters passed to the effect.
+- The successful result (done).
+- The error (fail).
+  It shows you the entire lifecycle of the async operation in your console with zero boilerplate. When you're done, delete the line. Your model remains clean.
 
 #### 15.2 The God-View: `inspect`
 
-This is the newest, most advanced addition to the Effector toolkit (available since v23). 
+This is the newest, most advanced addition to the Effector toolkit (available since v23).
 The **Inspect API** allows you to hook into the runtime's internal message bus. It’s like putting a wiretap on every single unit in your application.
 
 This isn't for "quick logs." This is for building your own **DevTools**, analytics tracers, or deep performance monitors.
 
 **Syntax:**
+
 ```typescript
 import { inspect } from 'effector';
 
@@ -2508,16 +2585,16 @@ inspect({
   fn: (declaration) => {
     // This function runs for EVERY update in the graph
     const { type, name, kind, value, meta } = declaration;
-    
+
     if (type === 'update' && kind === 'store') {
-       console.log(`Store [${name}] changed to:`, value);
+      console.log(`Store [${name}] changed to:`, value);
     }
-    
+
     if (type === 'trace') {
-       // Deep causality information
-       console.log('Action trace:', declaration.trace);
+      // Deep causality information
+      console.log('Action trace:', declaration.trace);
     }
-  }
+  },
 });
 ```
 
@@ -2526,7 +2603,7 @@ You can set up a "Debug Mode" in your app that, when enabled, exports the entire
 
 #### 15.3 Causality Audit: `debug_traces`
 
-The hardest question in a reactive graph is: *"I see that Store X updated to 'False'. But **WHO** triggered the chain that led to this change?"*
+The hardest question in a reactive graph is: _"I see that Store X updated to 'False'. But **WHO** triggered the chain that led to this change?"_
 
 In standard React, you’re lost in a stack trace of anonymous hook updates.
 In Effector, you use **Traces**.
@@ -2541,21 +2618,23 @@ inspect({
   fn: (decl) => {
     // This logs the entire path from the Clock to the Target
     console.log('Trace to failure:', debug_traces(decl));
-  }
+  },
 });
 ```
 
 **What is a "Trace"?**
-It is a logical sequence of events. 
+It is a logical sequence of events.
+
 > `buttonClicked` -> `sample (clock)` -> `fetchFx (call)` -> `fetchFx.fail` -> `criticalFailure`
 
 `debug_traces` reconstructs this map for you. You don't see a call stack of JS functions; you see a **Logic Path**. This is why we call Effector "declarative"—the path exists in the code's structure, and these tools simply reveal it to you.
 
 #### 15.4 Tooling: The Browser Extension
 
-If you're using the Babel/SWC plugins, your units have **SIDs**. These stable IDs allow browser extensions to recognize your units across refreshes. 
+If you're using the Babel/SWC plugins, your units have **SIDs**. These stable IDs allow browser extensions to recognize your units across refreshes.
 
 There are community-driven tools like **Effector Inspector** (and various Amur variants) that provide a GUI inside your browser. You can:
+
 1.  **View all Stores:** Search by name and see current values.
 2.  **Manually Trigger Events:** Simulate a "Submit" or a "Server Error" by clicking a button in the DevTools UI.
 3.  **Trace Updates:** See a real-time "matrix" stream of everything happening in the graph.
@@ -2565,8 +2644,9 @@ There are community-driven tools like **Effector Inspector** (and various Amur v
 This is where traditional loggers fail. On a server, you have 100 scopes running at once. If you just log a store value, which user's store are you seeing?
 
 The `inspect` and `debug` tools are **Scope-aware**.
-*   When running under a `Scope` (in a test or on a server), these tools will show you the value relative to the current execution context. 
-*   This allows you to debug "Concurrent Request Leaks." If you see Store A updating in a trace that should only belong to Request B, you’ve found your bug.
+
+- When running under a `Scope` (in a test or on a server), these tools will show you the value relative to the current execution context.
+- This allows you to debug "Concurrent Request Leaks." If you see Store A updating in a trace that should only belong to Request B, you’ve found your bug.
 
 #### 15.6 The "Sanity Check" Log
 
@@ -2626,13 +2706,13 @@ You **must** have the Babel or SWC plugin enabled in your test runner (Vitest/Je
 export default defineConfig({
   plugins: [
     // Ensure effector-swc-plugin or babel-plugin is active here!
-  ]
+  ],
 });
 ```
 
 #### 17.2 Anatomy of a Kinetic Test
 
-Let’s be meticulous. We’re testing a "Login Flow." 
+Let’s be meticulous. We’re testing a "Login Flow."
 Logic: User submits -> API call starts (Pending=true) -> Success -> User stored & Route changed.
 
 ```typescript
@@ -2644,18 +2724,18 @@ test('login should succeed with valid credentials', async () => {
   const scope = fork({
     handlers: [
       // MOCK THE EXTERNAL WORLD HERE
-      [loginModel.loginFx, async ({ email }) => ({ id: '1', name: 'Johny' })]
+      [loginModel.loginFx, async ({ email }) => ({ id: '1', name: 'Johny' })],
     ],
     values: [
       // SEED INITIAL STATE (if needed)
-      [loginModel.$email, 'test@kinetic.io']
-    ]
+      [loginModel.$email, 'test@kinetic.io'],
+    ],
   });
 
   // 2. STIMULATE: Fire the event IN THE SCOPE
   // We don't call submitClicked(). We call allSettled().
-  await allSettled(loginModel.submitClicked, { 
-    scope 
+  await allSettled(loginModel.submitClicked, {
+    scope,
   });
 
   // 3. ASSERT: Inspect the final state of the machine
@@ -2672,14 +2752,12 @@ Standard JS promises only tell you when one thing finishes. `allSettled` tells y
 Don't mock your internal stores. Don't mock your `sample` logic.
 You only mock the **Edges**. The Edges are the `Effects` that talk to things outside the Effector graph (API, Cookies, LocalStorage).
 
-*   **Mocking APIs:** Use the `handlers` array in `fork`. This is the cleanest dependency injection in the industry. It's type-safe. It's local.
-*   **Testing Errors:** Want to see how your app handles a 500 error? Force the mock to throw.
+- **Mocking APIs:** Use the `handlers` array in `fork`. This is the cleanest dependency injection in the industry. It's type-safe. It's local.
+- **Testing Errors:** Want to see how your app handles a 500 error? Force the mock to throw.
 
 ```typescript
 const scope = fork({
-  handlers: [
-    [loginFx, () => Promise.reject(new Error('Internal Server Error'))]
-  ]
+  handlers: [[loginFx, () => Promise.reject(new Error('Internal Server Error'))]],
 });
 
 await allSettled(submitClicked, { scope });
@@ -2695,18 +2773,21 @@ Effector is the ultimate tool for handling concurrency, but you have to prove it
 ```typescript
 test('should handle race conditions (last request wins)', async () => {
   let callCount = 0;
-  
+
   const scope = fork({
     handlers: [
-      [fetchDataFx, async () => {
-        callCount++;
-        if (callCount === 1) {
-          await delay(100); // First call takes long
-          return 'First Data';
-        }
-        return 'Second Data'; // Second call is fast
-      }]
-    ]
+      [
+        fetchDataFx,
+        async () => {
+          callCount++;
+          if (callCount === 1) {
+            await delay(100); // First call takes long
+            return 'First Data';
+          }
+          return 'Second Data'; // Second call is fast
+        },
+      ],
+    ],
   });
 
   // Start two triggers in parallel
@@ -2715,7 +2796,7 @@ test('should handle race conditions (last request wins)', async () => {
 
   await Promise.all([p1, p2]);
 
-  // If your model uses Farfetched or correct samples, 
+  // If your model uses Farfetched or correct samples,
   // the state should reflect the LATEST data.
   expect(scope.getState($data)).toBe('Second Data');
 });
@@ -2725,7 +2806,7 @@ test('should handle race conditions (last request wins)', async () => {
 
 When you use `@withease/factories` (Chapter 6), you aren't testing global units. You’re testing **Generation Logic**.
 
-To test a factory, you invoke the factory function and then target its *instance-specific* units inside `allSettled`.
+To test a factory, you invoke the factory function and then target its _instance-specific_ units inside `allSettled`.
 
 ```typescript
 import { createCounterModel } from './counter.factory';
@@ -2753,7 +2834,7 @@ Don't mount a `BrowserRouter` to test if a redirect happens. Test the route's st
 ```typescript
 test('redirects to login when unauthorized', async () => {
   const scope = fork({
-    values: [[$isAuthenticated, false]] // User is not logged in
+    values: [[$isAuthenticated, false]], // User is not logged in
   });
 
   await allSettled(settingsRoute.opened, { scope });
@@ -2767,21 +2848,21 @@ test('redirects to login when unauthorized', async () => {
 
 #### 17.7 Persistence & Timers (The "Real World")
 
-Testing time-based logic (debounce/delay from Chapter 7) usually sucks. You have to use `vi.useFakeTimers()`. 
+Testing time-based logic (debounce/delay from Chapter 7) usually sucks. You have to use `vi.useFakeTimers()`.
 With Effector + Patronum, this is straightforward, provided you **wait** for the timer within the scope.
 
 ```typescript
 test('debounced search should only fire once', async () => {
   vi.useFakeTimers();
   const scope = fork({
-    handlers: [[searchFx, vi.fn()]]
+    handlers: [[searchFx, vi.fn()]],
   });
 
   allSettled(searchChanged, { scope, params: 'f' });
   allSettled(searchChanged, { scope, params: 'fo' });
   allSettled(searchChanged, { scope, params: 'foo' });
 
-  vi.runAllTimers(); 
+  vi.runAllTimers();
   // allSettled will catch the resulting events triggered by timers
   await delay(0); // Tick the microtask queue
 
@@ -2790,7 +2871,8 @@ test('debounced search should only fire once', async () => {
   expect(apiCallCount).toBe(1);
 });
 ```
-*Note: Actually, mocking the Effect handler via `vi.fn()` inside `fork`'s handlers is the professional way. You then inspect that specific vitest mock.*
+
+_Note: Actually, mocking the Effect handler via `vi.fn()` inside `fork`'s handlers is the professional way. You then inspect that specific vitest mock._
 
 #### 17.8 Checklist for a 100% Quality Model
 
@@ -2805,7 +2887,7 @@ If you want to be "Meticulous," you don't just test success. For every Model, yo
 
 #### 17.9 A Word on Integration Testing
 
-At the end of the day, you can run your *entire app logic* in one test file. 
+At the end of the day, you can run your _entire app logic_ in one test file.
 You can `fork()` the whole root of the application, provide a few mock handlers for the network, and simulate a whole session:
 `Auth -> Redirect -> Fetch Feed -> Click Like -> Log Out`.
 
@@ -2818,35 +2900,36 @@ You are likely not starting greenfield. You are looking at a messy Redux or Cont
 1.  **The Freeze:** Stop adding new features to the legacy code. If you touch a legacy component, you must refactor it.
 2.  **The Parallel Model:** Create a `model.ts` file next to your legacy component. Build the Effector logic there. It should not be connected to the View yet.
 3.  **The Bridge:** Inside your legacy component, use `useUnit` to subscribe to the new model.
-    *   *Before:* `dispatch(legacyAction())`
-    *   *After:* `const { submit } = useUnit(model); ... onClick={submit}`
+    - _Before:_ `dispatch(legacyAction())`
+    - _After:_ `const { submit } = useUnit(model); ... onClick={submit}`
 4.  **The Strangler Fig:** Move logic line-by-line from `useEffect` / `thunks` into `sample` chains in your model. The component code should shrink.
 5.  **The Kill:** Once the `useEffect` is empty and the Redux selector is gone, delete the legacy state slices.
 
 ### CONCLUSION: AN ARCHITECTURAL VERDICT
 
-If you have followed this Playbook, you are no longer a "frontend dev." You are a **Systems Architect**. 
+If you have followed this Playbook, you are no longer a "frontend dev." You are a **Systems Architect**.
 
-You understand that **State** is the memory of your app, **Events** are its nervous impulses, and **Effects** are its hands. You have used `sample` to weave these into a logical tapestry that exists independently of any UI library. 
+You understand that **State** is the memory of your app, **Events** are its nervous impulses, and **Effects** are its hands. You have used `sample` to weave these into a logical tapestry that exists independently of any UI library.
 
 You’ve mastered:
-*   **Atomic Reactivity** (Core)
-*   **Transaction Consistency** (Sample)
-*   **Abstraction and Scaling** (Factories)
-*   **Network Resilience** (Farfetched)
-*   **Navigational Purity** (Atomic Router)
-*   **Total Isolation** (Scope/SSR)
-*   **Absolute Auditability** (Inspect/Test)
+
+- **Atomic Reactivity** (Core)
+- **Transaction Consistency** (Sample)
+- **Abstraction and Scaling** (Factories)
+- **Network Resilience** (Farfetched)
+- **Navigational Purity** (Atomic Router)
+- **Total Isolation** (Scope/SSR)
+- **Absolute Auditability** (Inspect/Test)
 
 The code you write now isn't "React code." It’s a pure mathematical description of your business. It is fast, it is testable, and it is bulletproof.
 
-Now, stop reading. The simulation is over. 
+Now, stop reading. The simulation is over.
 
-Go into your codebase. Find the messy `useEffect` hooks. Find the fragile `global` variables. Find the thunks full of `try/catch` and `.getState()`. 
+Go into your codebase. Find the messy `useEffect` hooks. Find the fragile `global` variables. Find the thunks full of `try/catch` and `.getState()`.
 
-**Tear them apart.** 
+**Tear them apart.**
 
-Build your Kinetic Engine. Wire it correctly. And watch it work with the cold, ruthless efficiency of a machine designed by a professional. 
+Build your Kinetic Engine. Wire it correctly. And watch it work with the cold, ruthless efficiency of a machine designed by a professional.
 
 Stay tactical. Stay authentic. Keep your logic out of the view.
 

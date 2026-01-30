@@ -1,4 +1,4 @@
-import type { Store, Event, Effect, StoreWritable, EventCallable } from 'effector';
+import type { Store, Event, Effect, StoreWritable, EventCallable, Unit } from 'effector';
 import type { Generic, ApplyReplacement } from './mapper';
 
 export { T_MARKER, Generic, ApplyReplacement } from './mapper';
@@ -7,24 +7,50 @@ export { T_MARKER, Generic, ApplyReplacement } from './mapper';
 // 1. DEFINITIONS (INSTRUCTION SET)
 // ============================================================================
 
-export type DefStore<T> = { kind: 'store'; default: T };
-export type DefEvent<T> = { kind: 'event'; _payload?: T };
-export type DefVal<T> = { kind: 'val'; value: T };
-export type DefDerived<T> = { kind: 'derived'; _type?: T };
+export type PortDirection = 'in' | 'out' | 'bi';
+
+// Store types - read-only and two-way ports
+export type DefStore<T> = { kind: 'store'; default: T; direction: 'in' };
+export type DefStoreWritable<T> = { kind: 'storeWritable'; default: T; direction: 'bi' };
+
+// Event types - observer and emitter ports
+export type DefEvent<T> = { kind: 'event'; _payload?: T; direction: 'in' };
+export type DefEventCallable<T> = { kind: 'eventCallable'; _payload?: T; direction: 'out' };
+
+// Effect types - watcher and requestor ports
 export type DefEffect<P, D, F = Error> = {
   kind: 'effect';
   _p?: P;
   _d?: D;
   _f?: F;
+  direction: 'in';
 };
+export type DefEffectCallable<P, D, F = Error> = {
+  kind: 'effectCallable';
+  _p?: P;
+  _d?: D;
+  _f?: F;
+  direction: 'out';
+};
+
+// Static value types (no direction)
+export type DefVal<T> = { kind: 'val'; value: T };
+export type DefDerived<T> = { kind: 'derived'; _type?: T };
 export type DefArray<T> = { kind: 'array'; default: T[] };
 
+// Optional definition wrapper
+export type DefOptional<T extends Definition> = T & { optional: true };
+
+// Definition union type
 export type Definition =
   | DefStore<unknown>
+  | DefStoreWritable<unknown>
   | DefEvent<unknown>
+  | DefEventCallable<unknown>
   | DefVal<unknown>
   | DefDerived<unknown>
   | DefEffect<unknown, unknown, unknown>
+  | DefEffectCallable<unknown, unknown, unknown>
   | DefArray<unknown>;
 
 // ============================================================================
@@ -35,7 +61,7 @@ export type Definition =
  * ModeCase - Represents a single mode case in the new flat mode API.
  * Can be either:
  * 1. A simple Model reference (shorthand)
- * 2. A configuration object with model, optional props override, and inject function
+ * 2. A configuration object with model and optional props override
  *
  * @example
  * // Shorthand: Simple Model
@@ -46,17 +72,21 @@ export type Definition =
  *   losing: {
  *     model: losingModel,
  *     props: { $multiplier: define.store(0.2) },
- *     inject: (scope) => ({ $score: scope.$score }),
  *   }
  * }
+ *
+ * @deprecated Use the mode manager's inject() method inside impl instead.
+ * The old inject property in mode case config is deprecated in favor of calling
+ * modes.{groupName}.{caseName}.inject() in the impl function.
  */
-export type ModeCase<
-  ModelType extends Model<any, any, any, any, any>,
-> = ModelType | {
-    model: ModelType;
-    props?: Partial<Definition>;
-    inject?: (scope: any) => Partial<any>;
-  };
+export type ModeCase<ModelType extends Model<any, any, any, any, any>> =
+  | ModelType
+  | {
+      model: ModelType;
+      props?: Partial<Definition>;
+      /** @deprecated Use modes.{groupName}.{caseName}.inject() in impl instead */
+      inject?: (scope: any) => Partial<any>;
+    };
 
 /**
  * ModeGroup - New flat structure for mode groups.
@@ -72,9 +102,10 @@ export type ModeCase<
  *   }
  * }
  */
-export type ModeGroup<
-  ParentProps = Record<string, Definition>,
-> = Record<string, ModeCase<Model<any, any, any, any, any>>>;
+export type ModeGroup<ParentProps = Record<string, Definition>> = Record<
+  string,
+  ModeCase<Model<any, any, any, any, any>>
+>;
 
 /**
  * SingleModeManager - Manager API for a single mode case.
@@ -89,6 +120,8 @@ export type SingleModeManager = {
   exit: EventCallable<void>;
   /** Event triggered when mode active state changes */
   changed: Event<{ from: boolean; to: boolean }>;
+  /** Inject dependencies into this mode case from parent scope */
+  inject?: (deps: Record<string, Unit<any>>) => void;
 };
 
 /**
@@ -97,9 +130,7 @@ export type SingleModeManager = {
  *
  * @template Cases - Record of case names to their respective Model types
  */
-export type ModeGroupManager<
-  Cases extends Record<string, any>,
-> = {
+export type ModeGroupManager<Cases extends Record<string, any>> = {
   /** Currently active mode name (or null if idle) - writable for manual control */
   $current: StoreWritable<string | null>;
   /** Reactive store indicating if no mode is currently active */
@@ -119,6 +150,7 @@ export type FeatureManager = {
   disable?: Event<void>;
   toggle?: Event<void>;
   changed: Event<{ from: boolean; to: boolean }>;
+  inject?: (deps: Record<string, Unit<any>>) => void;
 };
 
 /**
@@ -130,6 +162,7 @@ export type ManualFeatureManager = {
   disable: EventCallable<void>;
   toggle: EventCallable<void>;
   changed: Event<{ from: boolean; to: boolean }>;
+  inject: (deps: Record<string, Unit<any>>) => void;
 };
 
 /**
@@ -192,9 +225,7 @@ export type ImplEnvironment<
   deps: Deps;
   /** Access to mode group managers */
   modes: {
-    [K in keyof Modes]: ModeGroupManager<
-      Modes[K] extends Record<string, any> ? Modes[K] : never
-    >;
+    [K in keyof Modes]: ModeGroupManager<Modes[K] extends Record<string, any> ? Modes[K] : never>;
   };
   /** Access to feature managers (only for dynamic/reactive features) */
   features: {
@@ -206,31 +237,122 @@ export type ImplEnvironment<
   };
 };
 
+/**
+ * ImplContext - The single context object passed to `impl`.
+ * Provides access to:
+ * - deps: Inputs/Dependencies (ReadOnly views unless Writable defined)
+ * - api: Outputs/State (Full access even if defined as ReadOnly for public)
+ * - modes: ModeManager<Api>
+ * - features: FeatureManager<Api>
+ * - mounted: Event<void> - Fires when the model implementation executes
+ *
+ * @template Props - API definitions
+ * @template Deps - Dependencies that must be injected
+ * @template Features - Feature definitions
+ * @template Modes - Mode group definitions
+ */
+export type ImplContext<
+  Props extends Record<string, Definition> = any,
+  Deps extends Record<string, Definition> = any,
+  Features extends Record<string, FeatureDefinition> = Record<string, FeatureDefinition>,
+  Modes extends Record<string, ModeGroup> = Record<string, ModeGroup>,
+> = {
+  /** Inputs/Dependencies (ReadOnly views unless Writable defined) */
+  deps: ResolveShape<Deps, 'public'>;
+  /** Outputs/State (Full access even if defined as ReadOnly for public) */
+  api: ResolveShape<Props, 'impl'>;
+  /** Access to mode group managers */
+  modes: {
+    [K in keyof Modes]: ModeGroupManager<Modes[K] extends Record<string, any> ? Modes[K] : never>;
+  };
+  /** Access to feature managers (only for dynamic/reactive features) */
+  features: {
+    [K in keyof Features]: Features[K] extends { __type: 'dynamic' }
+      ? ManualFeatureManager
+      : Features[K] extends { __type: 'reactive' }
+        ? ReactiveFeatureManager
+        : never;
+  };
+  /** Event that fires when the model implementation executes */
+  mounted: Event<void>;
+};
+
 // ============================================================================
 // 3. TYPE RESOLUTION (VIRTUAL MEMORY)
 // ============================================================================
 
 type NonNull<T> = T extends null | undefined ? never : T;
 
-export type ResolveUnit<D> = D extends { kind: 'store'; default: infer T }
-  ? StoreWritable<T>
-  : D extends { kind: 'derived'; _type?: infer T }
-    ? Store<T>
-    : D extends { kind: 'event'; _payload?: infer T }
-      ? EventCallable<T>
-      : D extends { kind: 'effect'; _p?: infer P; _d?: infer D; _f?: infer F }
-        ? Effect<P, D, F>
-        : D extends { kind: 'val'; value: infer T }
-          ? T
-          : D extends { kind: 'array'; default: infer T }
-            ? StoreWritable<T extends any[] ? T : any[]>
-            : D;
+/**
+ * AccessContext - Determines what type access level is needed
+ * - 'public': Returns types as defined (Store for 'in', StoreWritable for 'bi', etc.)
+ * - 'impl': Returns full access types (StoreWritable for all stores, EventCallable for all events)
+ */
+export type AccessContext = 'public' | 'impl';
 
-export type ResolveShape<S> = { [K in keyof S]: ResolveUnit<S[K]> };
+/**
+ * ResolveUnit - Resolves a Definition to its Effector Unit type.
+ *
+ * @template D - The Definition type to resolve
+ * @template C - The AccessContext ('public' or 'impl')
+ *
+ * When C is 'public' (default):
+ * - store → Store<T> (read-only, as defined)
+ * - storeWritable → StoreWritable<T> (writable, as defined)
+ * - event → Event<T> (read-only, as defined)
+ * - eventCallable → EventCallable<T> (callable, as defined)
+ *
+ * When C is 'impl':
+ * - store → StoreWritable<T> (impl has full access to its own stores)
+ * - storeWritable → StoreWritable<T> (writable, as defined)
+ * - event → EventCallable<T> (impl can trigger its own events)
+ * - eventCallable → EventCallable<T> (callable, as defined)
+ */
+export type ResolveUnit<D, C extends AccessContext = 'public'> = D extends {
+  kind: 'store';
+  default: infer T;
+  direction: 'in';
+}
+  ? C extends 'impl'
+    ? StoreWritable<T>
+    : Store<T>
+  : D extends { kind: 'storeWritable'; default: infer T; direction: 'bi' }
+    ? StoreWritable<T>
+    : D extends { kind: 'event'; _payload?: infer T; direction: 'in' }
+      ? C extends 'impl'
+        ? EventCallable<T>
+        : Event<T>
+      : D extends { kind: 'eventCallable'; _payload?: infer T; direction: 'out' }
+        ? EventCallable<T>
+        : D extends { kind: 'effect'; _p?: infer P; _d?: infer D; _f?: infer F; direction: 'in' }
+          ? Effect<P, D, F>
+          : D extends {
+                kind: 'effectCallable';
+                _p?: infer P;
+                _d?: infer D;
+                _f?: infer F;
+                direction: 'out';
+              }
+            ? Effect<P, D, F>
+            : D extends { kind: 'val'; value: infer T }
+              ? T
+              : D extends { kind: 'derived'; _type?: infer T }
+                ? Store<T>
+                : D extends { kind: 'array'; default: infer T }
+                  ? StoreWritable<T extends any[] ? T : any[]>
+                  : D;
 
-type Flat<T> = T extends object
-    ? { [K in keyof T]: T[K] }
-    : T;
+/**
+ * ResolveShape - Resolves a record of Definitions to their Effector Unit types.
+ *
+ * @template S - The shape (record of Definitions)
+ * @template C - The AccessContext ('public' or 'impl')
+ */
+export type ResolveShape<S, C extends AccessContext = 'public'> = {
+  [K in keyof S]: ResolveUnit<S[K], C>;
+};
+
+type Flat<T> = T extends object ? { [K in keyof T]: T[K] } : T;
 
 /**
  * InferInstance - Infers the runtime instance type from a Model.
@@ -241,7 +363,7 @@ type Flat<T> = T extends object
  * - Manager API access (via ImplEnvironment in impl)
  *
  * The instance provides access to:
- * 1. Props (resolved definitions)
+ * 1. API (resolved definitions)
  * 2. Features (their instances)
  * 3. Modes (case instances)
  * 4. Result (from impl)
@@ -252,15 +374,18 @@ export type InferInstance<M> =
         ResolveShape<P> & {
           [K in keyof F]: F[K] extends Model<any, any, any, any, any>
             ? InferInstance<F[K]>
-            : F[K] extends { __type: 'dynamic' | 'reactive'; model: infer FM extends Model<any, any, any, any, any> }
+            : F[K] extends {
+                  __type: 'dynamic' | 'reactive';
+                  model: infer FM extends Model<any, any, any, any, any>;
+                }
               ? InferInstance<FM>
               : never;
         } & {
           [G in keyof Mo]: Mo[G] extends Record<string, any>
             ? {
                 [K in keyof Mo[G]]: Mo[G][K] extends {
-                    model: infer CM extends Model<any, any, any, any, any>;
-                  }
+                  model: infer CM extends Model<any, any, any, any, any>;
+                }
                   ? InferInstance<CM>
                   : Mo[G][K] extends Model<any, any, any, any, any>
                     ? InferInstance<Mo[G][K]>
@@ -270,9 +395,7 @@ export type InferInstance<M> =
         } & {
           /** Access to mode group managers */
           modes: {
-            [K in keyof Mo]: ModeGroupManager<
-              Mo[K] extends Record<string, any> ? Mo[K] : never
-            >;
+            [K in keyof Mo]: ModeGroupManager<Mo[K] extends Record<string, any> ? Mo[K] : never>;
           };
           /** Access to feature managers (only for dynamic/reactive features) */
           features: {
@@ -287,9 +410,7 @@ export type InferInstance<M> =
           /** Access to all managers from a single root */
           managers: {
             modes: {
-              [K in keyof Mo]: ModeGroupManager<
-                Mo[K] extends Record<string, any> ? Mo[K] : never
-              >;
+              [K in keyof Mo]: ModeGroupManager<Mo[K] extends Record<string, any> ? Mo[K] : never>;
             };
             features: {
               [K in keyof F]: F[K] extends { __type: 'dynamic' }
@@ -316,9 +437,7 @@ export type LegacyModeGroup<
   SourceValue,
   CaseKeys extends string,
 > = {
-  source: (
-    scope: ParentProps,
-  ) => Store<SourceValue> | StoreWritable<SourceValue> | SourceValue;
+  source: (scope: ParentProps) => Store<SourceValue> | StoreWritable<SourceValue> | SourceValue;
   match?: (value: SourceValue) => CaseKeys;
   cases: { [Key in CaseKeys]: Model<any, any, any, any, any> };
 };
@@ -330,7 +449,7 @@ export type LegacyModeGroup<
 /**
  * Model - The core model type representing a composable state machine.
  *
- * @template Props - Props definitions (stores, events, effects, etc.)
+ * @template Props - API definitions (stores, events, effects, etc.)
  * @template Deps - Dependencies that must be injected
  * @template Features - Feature definitions (static, dynamic, or reactive)
  * @template Modes - Mode group definitions (flat structure)
@@ -406,13 +525,15 @@ export interface Model<
    */
   active(): FeatureDefinition;
   active(initial: boolean): FeatureDefinition & { __type: 'dynamic'; initial: boolean };
-  active($control: Store<boolean>): FeatureDefinition & { __type: 'reactive'; $control: Store<boolean> };
+  active(
+    $control: Store<boolean>,
+  ): FeatureDefinition & { __type: 'reactive'; $control: Store<boolean> };
 }
 
 /**
  * ModelConfig - Configuration object for creating a Model.
  *
- * @template Props - Props definitions
+ * @template Props - API definitions
  * @template Deps - Dependencies to be injected
  * @template Features - Feature definitions
  * @template Modes - Mode group definitions
@@ -425,19 +546,16 @@ export interface ModelConfig<
   Modes extends Record<string, ModeGroup> = any,
   Result = any,
 > {
-  /** Props definitions - stores owned by this model */
-  props?: Props;
+  /** API definitions - stores owned by this model (outputs/public interface) */
+  api?: Props;
   /** Dependencies - values that must be injected */
   deps?: Deps;
   /** Features - static, dynamic, or reactive feature definitions */
   features?: Features;
   /** Modes - flat mode group definitions */
   modes?: Modes;
-  /** Implementation function with access to manager APIs */
-  impl?: (
-    scope: InferInstance<Model<Props, Deps, Features, Modes, void>>,
-    env: ImplEnvironment<Features, Modes, ResolveShape<Deps>>,
-  ) => Result;
+  /** Implementation function with access to context object */
+  impl?: (context: ImplContext<Props, Deps, Features, Modes>) => Result;
 }
 
 // ============================================================================
@@ -475,6 +593,10 @@ export type FeatureManagerMetadata = {
 /**
  * InjectConfig - Metadata about dependency injection in mode cases.
  * This is stored in the ModelDescriptor for use by the factory at runtime.
+ *
+ * @deprecated This is now deprecated in favor of calling mode manager's inject()
+ * method in the impl function. The old inject property in mode case config
+ * should be replaced with direct injection calls: modes.{groupName}.{caseName}.inject(deps)
  */
 export type InjectConfig = {
   /** The mode group name */
@@ -487,11 +609,22 @@ export type InjectConfig = {
 
 /**
  * ModelDescriptor - Internal descriptor used for model instantiation.
- * Contains metadata about props, features, and modes for runtime processing.
+ * Contains metadata about API, features, and modes for runtime processing.
  */
 export interface ModelDescriptor {
-  /** Props definitions with offset information */
-  props: Record<string, { kind: string; offset: number; initial: any; isDep?: boolean }>;
+  /** API definitions with offset information */
+  props: Record<
+    string,
+    {
+      kind: string;
+      offset: number;
+      initial: any;
+      default?: any; // For compatibility with Definition type
+      isDep?: boolean;
+      optional?: boolean;
+      direction?: PortDirection;
+    }
+  >;
   /** Features with offset and descriptor information */
   features: Record<string, { offset: number; descriptor: ModelDescriptor }>;
   /** Modes with cases, offset, and descriptor information */
@@ -551,10 +684,10 @@ export type RequiredInitials<P, Inst> = {
 export type CreateOptions<M extends Model, Inst = InferInstance<M>> = {
   model: M;
   deps?: ResolveShape<M['_config']['deps']>;
-} & (GenericKeys<M['_config']['props']> extends never
+} & (GenericKeys<M['_config']['api']> extends never
   ? { props?: DeepPartial<Inst> }
   : {
-      props: DeepPartial<Inst> & RequiredInitials<M['_config']['props'], Inst>;
+      props: DeepPartial<Inst> & RequiredInitials<M['_config']['api'], Inst>;
     });
 
 export type DeepPartial<T> = {

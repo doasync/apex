@@ -6,6 +6,11 @@ import type {
   DefEffect,
   DefArray,
   Generic,
+  DefStoreWritable,
+  DefEventCallable,
+  DefEffectCallable,
+  DefOptional,
+  Definition,
 } from './types';
 
 /**
@@ -31,14 +36,37 @@ export const define = {
    * @param val - The initial default value for the store.
    * @returns A DefStore<T> definition.
    */
-  store: <T>(val: T): DefStore<T> => ({ kind: 'store', default: val }),
+  store: <T>(val: T): DefStore<T> => ({ kind: 'store', default: val, direction: 'in' }),
+
+  /**
+   * Creates a writable store definition with an initial default value.
+   * @template T - The type of the store's value.
+   * @param val - The initial default value for the store.
+   * @returns A DefStoreWritable<T> definition.
+   */
+  storeWritable: <T>(val: T): DefStoreWritable<T> => ({
+    kind: 'storeWritable',
+    direction: 'bi',
+    default: val,
+  }),
 
   /**
    * Creates an event definition.
    * @template T - The type of the event's payload (defaults to void).
    * @returns A DefEvent<T> definition.
    */
-  event: <T = void>(): DefEvent<T> => ({ kind: 'event' }),
+  event: <T = void>(): DefEvent<T> => ({ kind: 'event', direction: 'in' }),
+
+  /**
+   * Creates an event callable definition (emitter port).
+   * @template T - The type of the event's payload (defaults to void).
+   * @returns A DefEventCallable<T> definition.
+   */
+  eventCallable: <T = void>(): DefEventCallable<T> => ({
+    kind: 'eventCallable',
+    direction: 'out',
+    _payload: undefined as any,
+  }),
 
   /**
    * Creates a value definition with a constant value.
@@ -64,6 +92,22 @@ export const define = {
    */
   effect: <P = any, D = any, F = Error>(): DefEffect<P, D, F> => ({
     kind: 'effect',
+    direction: 'in',
+  }),
+
+  /**
+   * Creates an effect callable definition (requestor port).
+   * @template P - The type of the effect's payload (defaults to any).
+   * @template D - The type of the effect's done data (defaults to any).
+   * @template F - The type of the effect's failure (defaults to Error).
+   * @returns A DefEffectCallable<P, D, F> definition.
+   */
+  effectCallable: <P = any, D = any, F = Error>(): DefEffectCallable<P, D, F> => ({
+    kind: 'effectCallable',
+    direction: 'out',
+    _p: undefined as any,
+    _d: undefined as any,
+    _f: undefined as any,
   }),
 
   /**
@@ -75,5 +119,25 @@ export const define = {
   array: <T>(initial: T[] = []): DefArray<T> => ({
     kind: 'array',
     default: initial,
+  }),
+
+  /**
+   * Marks a port-based definition as optional.
+   * @template T - The definition type to mark as optional.
+   * @param def - The definition to mark as optional.
+   * @returns A DefOptional<T> definition with optional flag set to true.
+   *
+   * @example
+   * ```ts
+   * model({
+   *   props: {
+   *     optionalStore: define.optional(define.store(0)),
+   *   },
+   * })
+   * ```
+   */
+  optional: <T extends Definition>(def: T): DefOptional<T> => ({
+    ...def,
+    optional: true,
   }),
 };

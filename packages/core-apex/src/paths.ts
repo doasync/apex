@@ -113,10 +113,7 @@ export type PathOverrides<T> = {
  * @param flat - A flat object with dot-notation paths as keys
  * @returns A nested deep partial object
  */
-export function override<
-  T,
-  const O extends Record<string, any> = Record<string, any>,
->(
+export function override<T, const O extends Record<string, any> = Record<string, any>>(
   flat: PathOverrides<T> & {
     [K in keyof O]: K extends Path<T> ? PathValue<T, K> : never;
   },

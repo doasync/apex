@@ -62,10 +62,7 @@ export interface LifecycleCtrl {
   deactivate: () => void;
 }
 
-export function createLifecycleCtrl(
-  name: string,
-  initial: boolean,
-): LifecycleCtrl {
+export function createLifecycleCtrl(name: string, initial: boolean): LifecycleCtrl {
   return {
     isActive: initial,
     name,
@@ -102,8 +99,6 @@ export function safeUnit<T extends object>(unit: T, ctrl: LifecycleCtrl): T {
         // This includes 'graphite', 'state', 'updates', etc.
         const stringProp = String(prop);
         if (
-          stringProp === 'graphite' ||
-          stringProp === 'state' ||
           stringProp === 'updates' ||
           stringProp === 'subscription' ||
           stringProp === 'family' ||
@@ -133,11 +128,7 @@ export function safeUnit<T extends object>(unit: T, ctrl: LifecycleCtrl): T {
 // 6. MEMORY STATE MANAGEMENT
 // ============================================================================
 
-export function resetMemoryState(
-  desc: ModelDescriptor,
-  memory: any[],
-  baseOffset: number,
-): void {
+export function resetMemoryState(desc: ModelDescriptor, memory: any[], baseOffset: number): void {
   for (const k in desc.props) {
     const f = desc.props[k];
     if (!f.isDep && (f.kind === 'store' || f.kind === 'array')) {
