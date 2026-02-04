@@ -1,7 +1,356 @@
 import type { Store, Event, Effect, StoreWritable, EventCallable, Unit } from 'effector';
 import type { Generic, ApplyReplacement } from './mapper';
+import type { UnitDefinition, UnitKind, UnitDirection } from './definitions';
 
 export { T_MARKER, Generic, ApplyReplacement } from './mapper';
+export { UnitDefinition, UnitKind, UnitDirection } from './definitions';
+
+// ============================================================================
+// V2.0 TYPE SYSTEM - CONTEXT-BASED TYPE RESOLUTION
+// ============================================================================
+
+/**
+ * AccessContextV2 - Determines what type access level is needed for v2.0 type system.
+ * - 'public': Returns read-only types where appropriate (Store for 'in' stores, Event for 'in' events)
+ * - 'setup': Returns full access types (StoreWritable for stores, EventCallable for events)
+ */
+export type AccessContextV2 = 'public' | 'setup';
+
+/**
+ * TypeMarker - A marker interface for generic type parameters.
+ * Used to define models with generic types that are resolved at instantiation.
+ *
+ * @template T - The generic type to mark
+ *
+ * @example
+ * ```ts
+ * type MyGeneric<T> = TypeMarker<T>;
+ * ```
+ */
+export interface TypeMarker<T> {
+  /** Type marker symbol for identifying generic types */
+  __typeMarker: T;
+}
+
+/**
+ * IsTypeMarker - Type guard to check if a type is a TypeMarker.
+ *
+ * @template T - The type to check
+ *
+ * @example
+ * ```ts
+ * type IsMarked = IsTypeMarker<TypeMarker<string>>; // true
+ * type IsNotMarked = IsTypeMarker<string>; // false
+ * ```
+ */
+export type IsTypeMarker<T> = T extends TypeMarker<any> ? true : false;
+
+/**
+ * IsGeneric - Type guard to check if a type is a Generic marker.
+ *
+ * @template T - The type to check
+ *
+ * @example
+ * ```ts
+ * type IsGen = IsGeneric<Generic<'T'>>; // true
+ * type IsNotGen = IsGeneric<string>; // false
+ * ```
+ */
+export type IsGeneric<T> = T extends Generic<any> ? true : false;
+
+/**
+ * ExtractType - Extracts the primary type parameter from a UnitDefinition.
+ *
+ * @template D - The UnitDefinition to extract from
+ *
+ * @example
+ * ```ts
+ * type Def = UnitDefinition<string>;
+ * type Extracted = ExtractType<Def>; // string
+ * ```
+ */
+export type ExtractType<D extends UnitDefinition<any>> = D extends UnitDefinition<infer T, any, any, any>
+  ? T
+  : never;
+
+/**
+ * ExtractTypes - Extracts all type parameters from a UnitDefinition.
+ * Returns a tuple of [T, P, D, F].
+ *
+ * @template D - The UnitDefinition to extract from
+ *
+ * @example
+ * ```ts
+ * type Def = UnitDefinition<number, string, void, Error>;
+ * type Extracted = ExtractTypes<Def>; // [number, string, void, Error]
+ * ```
+ */
+export type ExtractTypes<D extends UnitDefinition<any>> = D extends UnitDefinition<
+  infer P,
+  infer D1,
+  infer D2,
+  infer F
+>
+  ? [P, D1, D2, F]
+  : never;
+
+/**
+ * ResolveUnitV2 - Resolves a UnitDefinition to its Effector Unit type based on context.
+ *
+ * This is the core type resolution function for the Apex v2.0 type system.
+ * It returns different types based on:
+ * - The unit's kind (store, event, action, effect)
+ * - The unit's direction (in, bi)
+ * - The access context (public vs setup)
+ *
+ * @template D - The UnitDefinition to resolve
+ * @template Ctx - The AccessContextV2 ('public' or 'setup')
+ *
+ * **Store kind - 'in' direction:**
+ * - setup context: StoreWritable<T> (full write access)
+ * - public context: Store<T> (read-only access)
+ *
+ * **Event kind - 'in' direction:**
+ * - setup context: EventCallable<T> (can trigger events)
+ * - public context: Event<T> (can only listen)
+ *
+ * **Action kind - 'bi' direction:**
+ * - Both contexts: EventCallable<T> (always callable)
+ *
+ * **Effect kind - 'bi' direction:**
+ * - Both contexts: Effect<P, D, F> (always callable)
+ *
+ * @example
+ * ```ts
+ * // Store definition
+ * type StoreDef = UnitDefinition<number> & { kind: 'store'; direction: 'in' };
+ * type PublicStore = ResolveUnitV2<StoreDef, 'public'>; // Store<number>
+ * type SetupStore = ResolveUnitV2<StoreDef, 'setup'>; // StoreWritable<number>
+ *
+ * // Event definition
+ * type EventDef = UnitDefinition<string> & { kind: 'event'; direction: 'in' };
+ * type PublicEvent = ResolveUnitV2<EventDef, 'public'>; // Event<string>
+ * type SetupEvent = ResolveUnitV2<EventDef, 'setup'>; // EventCallable<string>
+ * ```
+ */
+export type ResolveUnitV2<
+  D extends UnitDefinition<any>,
+  Ctx extends AccessContextV2 = 'public',
+> = D extends { kind: 'store'; direction: 'in' }
+  ? Ctx extends 'setup'
+    ? StoreWritable<ExtractType<D>>
+    : Store<ExtractType<D>>
+  : D extends { kind: 'event'; direction: 'in' }
+    ? Ctx extends 'setup'
+      ? EventCallable<ExtractType<D>>
+      : Event<ExtractType<D>>
+    : D extends { kind: 'action'; direction: 'bi' }
+      ? EventCallable<ExtractType<D>>
+      : D extends { kind: 'effect'; direction: 'bi' }
+          ? ExtractTypes<D> extends [infer P, infer D1, infer D2, infer F]
+            ? Effect<P, D1, F>
+            : never
+          : never;
+
+/**
+ * AnyModel - Represents a Model with any generic type parameters.
+ * Used for type signatures where specific model parameters are not needed.
+ */
+export type AnyModel = Model<any, any, any, any, any>;
+
+// ============================================================================
+// MODEL MATERIALIZATION TYPES (V2.0)
+// ============================================================================
+
+/**
+ * IsMaterializable - Type guard to check if a type can be materialized.
+ * A type is materializable if it's a UnitDefinition or an AnyModel.
+ *
+ * @template T - The type to check
+ *
+ * @example
+ * ```ts
+ * type IsMat1 = IsMaterializable<UnitDefinition<number>>; // true
+ * type IsMat2 = IsMaterializable<AnyModel>; // true
+ * type IsMat3 = IsMaterializable<string>; // false
+ * ```
+ */
+export type IsMaterializable<T> = T extends UnitDefinition<any> | AnyModel ? true : false;
+
+/**
+ * ResolveShapeV2 - Resolves a model's api object to concrete types.
+ * This v2.0 version handles both UnitDefinition and nested AnyModel.
+ *
+ * For each property in the Api object:
+ * - If it's a UnitDefinition: resolves it using ResolveUnitV2 based on context
+ * - If it's an AnyModel: recursively materializes it
+ * - Otherwise: returns the type as-is
+ *
+ * @template Api - The API object (Record<string, UnitDefinition | AnyModel | any>)
+ * @template Ctx - The AccessContextV2 ('public' or 'setup')
+ *
+ * @example
+ * ```ts
+ * const MyModel = model({
+ *   api: {
+ *     $count: define.store(0),
+ *     increment: define.action<number>(),
+ *     nested: NestedModel,
+ *   },
+ * });
+ *
+ * // In public context (read-only access)
+ * type PublicShape = ResolveShapeV2<typeof MyModel._config.api, 'public'>;
+ * // = { $count: Store<number>, increment: EventCallable<number>, nested: PublicShape<NestedModel> }
+ *
+ * // In setup context (full access)
+ * type SetupShape = ResolveShapeV2<typeof MyModel._config.api, 'setup'>;
+ * // = { $count: StoreWritable<number>, increment: EventCallable<number>, nested: SetupShape<NestedModel> }
+ * ```
+ */
+export type ResolveShapeV2<
+  Api extends Record<string, any>,
+  Ctx extends AccessContextV2 = 'public',
+> = {
+  [K in keyof Api]: Api[K] extends UnitDefinition<any>
+    ? ResolveUnitV2<Api[K], Ctx>
+    : Api[K] extends AnyModel
+      ? Materialize<Api[K], Ctx>
+      : Api[K];
+};
+
+/**
+ * MaterializeOne - Materialize a single value (UnitDefinition or Model).
+ *
+ * @template T - The type to materialize
+ * @template Ctx - The AccessContextV2 ('public' or 'setup')
+ *
+ * @example
+ * ```ts
+ * // Materializing a UnitDefinition
+ * type StorePublic = MaterializeOne<UnitDefinition<number>, 'public'>; // Store<number>
+ * type StoreSetup = MaterializeOne<UnitDefinition<number>, 'setup'>; // StoreWritable<number>
+ *
+ * // Materializing a Model
+ * type ModelPublic = MaterializeOne<MyModel, 'public'>; // Public API of MyModel
+ *
+ * // Non-materializable types pass through
+ * type Plain = MaterializeOne<string, 'public'>; // string
+ * ```
+ */
+export type MaterializeOne<T, Ctx extends AccessContextV2 = 'public'> = T extends UnitDefinition<any>
+  ? ResolveUnitV2<T, Ctx>
+  : T extends AnyModel
+    ? Materialize<T, Ctx>
+    : T;
+
+/**
+ * MaterializeDeps - Resolves a model's deps object to required types.
+ * Similar to ResolveShape but specifically for dependency resolution.
+ *
+ * @template Deps - The deps object (Record<string, UnitDefinition | AnyModel | any>)
+ * @template Ctx - The AccessContextV2 ('public' or 'setup')
+ *
+ * @example
+ * ```ts
+ * const MyModel = model({
+ *   deps: {
+ *     $userId: define.store(''),
+ *     authService: AuthModel,
+ *   },
+ * });
+ *
+ * type DepsPublic = MaterializeDeps<typeof MyModel._config.deps, 'public'>;
+ * // = { $userId: Store<string>, authService: PublicShape<AuthModel> }
+ *
+ * type DepsSetup = MaterializeDeps<typeof MyModel._config.deps, 'setup'>;
+ * // = { $userId: StoreWritable<string>, authService: SetupShape<AuthModel> }
+ * ```
+ */
+export type MaterializeDeps<
+  Deps extends Record<string, any>,
+  Ctx extends AccessContextV2 = 'public',
+> = {
+  [K in keyof Deps]: Deps[K] extends UnitDefinition<any>
+    ? ResolveUnitV2<Deps[K], Ctx>
+    : Deps[K] extends AnyModel
+      ? Materialize<Deps[K], Ctx>
+      : Deps[K];
+};
+
+/**
+ * Materialize - Main materialization type that resolves a Model definition.
+ * Converts a Model into its concrete Effector types based on context.
+ *
+ * This type extracts the API configuration from a Model and resolves all
+ * UnitDefinition and nested Model types to their concrete Effector types.
+ *
+ * @template M - The Model to materialize (AnyModel)
+ * @template Ctx - The AccessContextV2 ('public' or 'setup')
+ *
+ * @example
+ * ```ts
+ * // Simple model materialization
+ * const SimpleModel = model({
+ *   api: {
+ *     $count: define.store(0),
+ *     increment: define.action<number>(),
+ *     reset: define.event(),
+ *   },
+ * });
+ *
+ * // Materialized type in public context (read-only)
+ * type PublicApi = Materialize<typeof SimpleModel, 'public'>;
+ * // = { $count: Store<number>, increment: EventCallable<number>, reset: Event<void> }
+ *
+ * // Materialized type in setup context (full access)
+ * type SetupApi = Materialize<typeof SimpleModel, 'setup'>;
+ * // = { $count: StoreWritable<number>, increment: EventCallable<number>, reset: EventCallable<void> }
+ *
+ * // Nested model materialization
+ * const ParentModel = model({
+ *   api: {
+ *     child: ChildModel,
+ *     $parentData: define.store(null),
+ *   },
+ * });
+ *
+ * type ParentPublic = Materialize<typeof ParentModel, 'public'>;
+ * // = { child: PublicApi<ChildModel>, $parentData: Store<null> }
+ * ```
+ */
+export type Materialize<M extends AnyModel, Ctx extends AccessContextV2 = 'public'> =
+  M extends Model<infer Config, any, any, any, any>
+    ? ResolveShapeV2<Config extends { api: infer Api extends Record<string, any> } ? Api : {}, Ctx>
+    : never;
+
+/**
+ * ModelConfigV2 - Configuration object for creating a Model with v2.0 type system.
+ *
+ * @template Props - API definitions (v2 UnitDefinition types)
+ * @template Deps - Dependencies that must be injected
+ *
+ * @example
+ * ```ts
+ * const config: ModelConfigV2 = {
+ *   api: {
+ *     $count: { kind: 'store', direction: 'in', default: 0 },
+ *     increment: { kind: 'action', direction: 'bi' },
+ *   },
+ *   deps: {
+ *     $userId: { kind: 'store', direction: 'in', default: '' },
+ *   },
+ * };
+ * ```
+ */
+export type ModelConfigV2 = {
+  /** API definitions - stores owned by this model (outputs/public interface) */
+  api?: Record<string, AnyModel | UnitDefinition>;
+  /** Dependencies - values that must be injected */
+  deps?: Record<string, AnyModel | UnitDefinition>;
+  /** Additional configuration properties */
+  [key: string]: any;
+};
 
 // ============================================================================
 // 1. DEFINITIONS (INSTRUCTION SET)
@@ -16,6 +365,7 @@ export type DefStoreWritable<T> = { kind: 'storeWritable'; default: T; direction
 // Event types - observer and emitter ports
 export type DefEvent<T> = { kind: 'event'; _payload?: T; direction: 'in' };
 export type DefEventCallable<T> = { kind: 'eventCallable'; _payload?: T; direction: 'out' };
+export type DefAction<T> = { kind: 'action'; _payload?: T; direction: 'bi' };
 
 // Effect types - watcher and requestor ports
 export type DefEffect<P, D, F = Error> = {
@@ -47,6 +397,7 @@ export type Definition =
   | DefStoreWritable<unknown>
   | DefEvent<unknown>
   | DefEventCallable<unknown>
+  | DefAction<unknown>
   | DefVal<unknown>
   | DefDerived<unknown>
   | DefEffect<unknown, unknown, unknown>
@@ -208,7 +559,7 @@ export type FeatureDefinition =
     };
 
 /**
- * ImplEnvironment - The second argument to `impl` providing manager APIs.
+ * SetupEnvironment - The second argument to `setup` providing manager APIs.
  * Provides access to:
  * - Mode managers for each mode group
  * - Feature managers for dynamic features
@@ -216,7 +567,7 @@ export type FeatureDefinition =
  * @template Features - Feature definition record
  * @template Modes - Mode group definitions
  */
-export type ImplEnvironment<
+export type SetupEnvironment<
   Features extends Record<string, FeatureDefinition> = Record<string, FeatureDefinition>,
   Modes extends Record<string, ModeGroup> = Record<string, ModeGroup>,
   Deps = any,
@@ -238,20 +589,20 @@ export type ImplEnvironment<
 };
 
 /**
- * ImplContext - The single context object passed to `impl`.
+ * SetupContext - The single context object passed to `setup`.
  * Provides access to:
  * - deps: Inputs/Dependencies (ReadOnly views unless Writable defined)
  * - api: Outputs/State (Full access even if defined as ReadOnly for public)
  * - modes: ModeManager<Api>
  * - features: FeatureManager<Api>
- * - mounted: Event<void> - Fires when the model implementation executes
+ * - mounted: Event<void> - Fires when the model setup executes
  *
  * @template Props - API definitions
  * @template Deps - Dependencies that must be injected
  * @template Features - Feature definitions
  * @template Modes - Mode group definitions
  */
-export type ImplContext<
+export type SetupContext<
   Props extends Record<string, Definition> = any,
   Deps extends Record<string, Definition> = any,
   Features extends Record<string, FeatureDefinition> = Record<string, FeatureDefinition>,
@@ -273,7 +624,7 @@ export type ImplContext<
         ? ReactiveFeatureManager
         : never;
   };
-  /** Event that fires when the model implementation executes */
+  /** Event that fires when the model setup executes */
   mounted: Event<void>;
 };
 
@@ -286,15 +637,15 @@ type NonNull<T> = T extends null | undefined ? never : T;
 /**
  * AccessContext - Determines what type access level is needed
  * - 'public': Returns types as defined (Store for 'in', StoreWritable for 'bi', etc.)
- * - 'impl': Returns full access types (StoreWritable for all stores, EventCallable for all events)
+ * - 'setup': Returns full access types (StoreWritable for all stores, EventCallable for all events)
  */
-export type AccessContext = 'public' | 'impl';
+export type AccessContext = 'public' | 'setup';
 
 /**
  * ResolveUnit - Resolves a Definition to its Effector Unit type.
  *
  * @template D - The Definition type to resolve
- * @template C - The AccessContext ('public' or 'impl')
+ * @template C - The AccessContext ('public' or 'setup')
  *
  * When C is 'public' (default):
  * - store → Store<T> (read-only, as defined)
@@ -302,10 +653,10 @@ export type AccessContext = 'public' | 'impl';
  * - event → Event<T> (read-only, as defined)
  * - eventCallable → EventCallable<T> (callable, as defined)
  *
- * When C is 'impl':
- * - store → StoreWritable<T> (impl has full access to its own stores)
+ * When C is 'setup':
+ * - store → StoreWritable<T> (setup has full access to its own stores)
  * - storeWritable → StoreWritable<T> (writable, as defined)
- * - event → EventCallable<T> (impl can trigger its own events)
+ * - event → EventCallable<T> (setup can trigger its own events)
  * - eventCallable → EventCallable<T> (callable, as defined)
  */
 export type ResolveUnit<D, C extends AccessContext = 'public'> = D extends {
@@ -313,13 +664,13 @@ export type ResolveUnit<D, C extends AccessContext = 'public'> = D extends {
   default: infer T;
   direction: 'in';
 }
-  ? C extends 'impl'
+  ? C extends 'setup'
     ? StoreWritable<T>
     : Store<T>
   : D extends { kind: 'storeWritable'; default: infer T; direction: 'bi' }
     ? StoreWritable<T>
     : D extends { kind: 'event'; _payload?: infer T; direction: 'in' }
-      ? C extends 'impl'
+      ? C extends 'setup'
         ? EventCallable<T>
         : Event<T>
       : D extends { kind: 'eventCallable'; _payload?: infer T; direction: 'out' }
@@ -360,13 +711,13 @@ type Flat<T> = T extends object ? { [K in keyof T]: T[K] } : T;
  * Now includes proper handling for:
  * - Features (both static and dynamic)
  * - Mode groups with new flat structure
- * - Manager API access (via ImplEnvironment in impl)
+ * - Manager API access (via SetupEnvironment in setup)
  *
  * The instance provides access to:
  * 1. API (resolved definitions)
  * 2. Features (their instances)
  * 3. Modes (case instances)
- * 4. Result (from impl)
+ * 4. Result (from setup)
  */
 export type InferInstance<M> =
   M extends Model<infer P, any, infer F, infer Mo, infer R>
@@ -537,7 +888,7 @@ export interface Model<
  * @template Deps - Dependencies to be injected
  * @template Features - Feature definitions
  * @template Modes - Mode group definitions
- * @template Result - Return type from impl
+ * @template Result - Return type from setup
  */
 export interface ModelConfig<
   Props extends Record<string, Definition> = any,
@@ -554,8 +905,8 @@ export interface ModelConfig<
   features?: Features;
   /** Modes - flat mode group definitions */
   modes?: Modes;
-  /** Implementation function with access to context object */
-  impl?: (context: ImplContext<Props, Deps, Features, Modes>) => Result;
+  /** Setup function with access to context object */
+  setup?: (context: SetupContext<Props, Deps, Features, Modes>) => Result;
 }
 
 // ============================================================================
@@ -610,19 +961,24 @@ export type InjectConfig = {
 /**
  * ModelDescriptor - Internal descriptor used for model instantiation.
  * Contains metadata about API, features, and modes for runtime processing.
+ *
+ * V2.0 Changes:
+ * - kind is now constrained to UnitKind ('store' | 'event' | 'action' | 'effect')
+ * - isDep, optional, and direction are required fields
+ * - Offsets are calculated sequentially for all properties (deps + api)
  */
 export interface ModelDescriptor {
   /** API definitions with offset information */
   props: Record<
     string,
     {
-      kind: string;
+      kind: UnitKind;
       offset: number;
       initial: any;
       default?: any; // For compatibility with Definition type
-      isDep?: boolean;
-      optional?: boolean;
-      direction?: PortDirection;
+      isDep: boolean;
+      optional: boolean;
+      direction: PortDirection;
     }
   >;
   /** Features with offset and descriptor information */

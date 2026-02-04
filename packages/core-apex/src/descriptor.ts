@@ -292,6 +292,7 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
         kind: def.kind,
         offset: offset++,
         initial: (def as any).default ?? (def as any).value,
+        isDep: false, // API properties are not dependencies
         optional: (def as any).optional || false,
         direction: (def as any).direction,
       };

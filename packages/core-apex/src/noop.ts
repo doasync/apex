@@ -169,6 +169,9 @@ export function createNoopUnit(def: Definition): any {
       return noopEvent();
     case 'eventCallable':
       return noopEventCallable();
+    case 'action':
+      // 'action' kind maps to EventCallable - use noopEventCallable()
+      return noopEventCallable();
     case 'effect':
       return noopEffect();
     case 'effectCallable':

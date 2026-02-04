@@ -1,143 +1,233 @@
-import type {
-  DefStore,
-  DefEvent,
-  DefVal,
-  DefDerived,
-  DefEffect,
-  DefArray,
-  Generic,
-  DefStoreWritable,
-  DefEventCallable,
-  DefEffectCallable,
-  DefOptional,
-  Definition,
-} from './types';
+import type { Generic, T_MARKER } from './mapper';
 
 /**
- * Definition API - Instruction Set
+ * UnitKind - The kind of unit defined in the API.
+ * One of: 'store', 'event', 'action', 'effect'
+ */
+export type UnitKind = 'store' | 'event' | 'action' | 'effect';
+
+/**
+ * UnitDirection - The data flow direction of the unit.
+ * - 'in': Data flows IN to the model; uses sample-based wiring
+ * - 'bi': Bidirectional; uses identity sharing (direct reference assignment)
+ */
+export type UnitDirection = 'in' | 'bi';
+
+/**
+ * StoreConfig - Configuration options for store definitions.
+ */
+export interface StoreConfig<T = unknown> {
+  /** Initial default value for the store */
+  default?: T;
+  /** Optional identifier for the store */
+  id?: string;
+  /** Whether the store is optional (can be omitted) */
+  optional?: boolean;
+}
+
+/**
+ * EventConfig - Configuration options for event definitions.
+ */
+export interface EventConfig {
+  /** Optional identifier for the event */
+  id?: string;
+  /** Whether the event is optional (can be omitted) */
+  optional?: boolean;
+}
+
+/**
+ * EffectConfig - Configuration options for effect definitions.
+ */
+export interface EffectConfig {
+  /** Optional identifier for the effect */
+  id?: string;
+  /** Whether the effect is optional (can be omitted) */
+  optional?: boolean;
+}
+
+/**
+ * UnitDefinition - A definition of a model unit property.
+ * Contains the kind, direction, and optional metadata.
+ */
+export interface UnitDefinition<
+  T = unknown,
+  P = unknown,
+  D = unknown,
+  F = unknown,
+> {
+  /** The kind of unit being defined */
+  kind: UnitKind;
+  /** The data flow direction of the unit */
+  direction: UnitDirection;
+  /** Optional default value (for stores) */
+  default?: T;
+  /** Optional identifier for the unit */
+  id?: string;
+  /** Whether the unit is optional (can be omitted) */
+  optional?: boolean;
+}
+
+/**
+ * TypeMarker - A marker for generic type parameters.
+ * Used to define models with generic types that are resolved at instantiation.
+ */
+export type TypeMarker<ID extends string = 'T'> = Generic<ID>;
+
+/**
+ * Definition API - Apex v2.0 Instruction Set
  *
  * Provides factory functions for creating typed definitions for model properties.
- * These definitions are used to configure model properties, events, values, effects,
- * derived stores, and arrays.
+ * These definitions are used to configure model properties with the new v2.0 specification.
+ *
+ * @example
+ * ```ts
+ * const Counter = model({
+ *   props: {
+ *     $count: define.store(0),
+ *     increment: define.action<number>(),
+ *     reset: define.event(),
+ *     fetchUser: define.effect<number, User>(),
+ *   },
+ * });
+ * ```
  */
 export const define = {
   /**
-   * Creates a generic type marker.
-   * Used to define models with generic types that are resolved at instantiation.
-   * @template ID - The identifier for the generic type (defaults to "T").
-   * @param id - Optional identifier to override the default "T".
-   * @returns A Generic<ID> marker.
-   */
-  type: <ID extends string = 'T'>(id?: ID): Generic<ID> => ({}) as any,
-
-  /**
-   * Creates a store definition with an initial default value.
+   * Creates a store definition.
+   * Stores are unidirectional ('in') - data flows INTO the model.
+   * Public API uses Store<T> (read-only), setup uses StoreWritable<T>.
+   *
    * @template T - The type of the store's value.
-   * @param val - The initial default value for the store.
-   * @returns A DefStore<T> definition.
+   * @param config - Optional configuration (default value, id, optional flag).
+   * @returns A UnitDefinition<T> with kind='store' and direction='in'.
+   *
+   * @example
+   * ```ts
+   * $count: define.store(0),
+   * $name: define.store({ default: 'John' }),
+   * ```
    */
-  store: <T>(val: T): DefStore<T> => ({ kind: 'store', default: val, direction: 'in' }),
-
-  /**
-   * Creates a writable store definition with an initial default value.
-   * @template T - The type of the store's value.
-   * @param val - The initial default value for the store.
-   * @returns A DefStoreWritable<T> definition.
-   */
-  storeWritable: <T>(val: T): DefStoreWritable<T> => ({
-    kind: 'storeWritable',
-    direction: 'bi',
-    default: val,
-  }),
+  store: <T = unknown>(config?: T | StoreConfig<T>): UnitDefinition<T> => {
+    if (config === undefined || config === null) {
+      return { kind: 'store', direction: 'in' };
+    }
+    if (typeof config === 'object' && !Array.isArray(config) && 'default' in config) {
+      return { kind: 'store', direction: 'in', ...config };
+    }
+    return { kind: 'store', direction: 'in', default: config as T };
+  },
 
   /**
    * Creates an event definition.
+   * Events are unidirectional ('in') - data flows INTO the model.
+   * Public API uses Event<T> (listen-only).
+   *
    * @template T - The type of the event's payload (defaults to void).
-   * @returns A DefEvent<T> definition.
+   * @param config - Optional configuration (id, optional flag).
+   * @returns A UnitDefinition<T> with kind='event' and direction='in'.
+   *
+   * @example
+   * ```ts
+   * reset: define.event(),
+   * messageReceived: define.event<string>({ id: 'msg' }),
+   * ```
    */
-  event: <T = void>(): DefEvent<T> => ({ kind: 'event', direction: 'in' }),
-
-  /**
-   * Creates an event callable definition (emitter port).
-   * @template T - The type of the event's payload (defaults to void).
-   * @returns A DefEventCallable<T> definition.
-   */
-  eventCallable: <T = void>(): DefEventCallable<T> => ({
-    kind: 'eventCallable',
-    direction: 'out',
-    _payload: undefined as any,
+  event: <T = void>(config?: EventConfig): UnitDefinition<T> => ({
+    kind: 'event',
+    direction: 'in',
+    ...config,
   }),
 
   /**
-   * Creates a value definition with a constant value.
-   * @template T - The type of the value.
-   * @param val - The constant value.
-   * @returns A DefVal<T> definition.
+   * Creates an action definition.
+   * Actions are bidirectional ('bi') - callable in both public and setup contexts.
+   * Public API uses EventCallable<T>, setup uses EventCallable<T>.
+   * Renamed from the old 'eventCallable' method.
+   *
+   * @template T - The type of the action's payload (defaults to void).
+   * @param config - Optional configuration (id, optional flag).
+   * @returns A UnitDefinition<T> with kind='action' and direction='bi'.
+   *
+   * @example
+   * ```ts
+   * increment: define.action<number>(),
+   * toggle: define.action(),
+   * ```
    */
-  val: <T>(val: T): DefVal<T> => ({ kind: 'val', value: val }),
-
-  /**
-   * Creates a derived store definition.
-   * @template T - The type of the derived store's value.
-   * @returns A DefDerived<T> definition.
-   */
-  derived: <T>(): DefDerived<T> => ({ kind: 'derived' }),
+  action: <T = void>(config?: EventConfig): UnitDefinition<T> => ({
+    kind: 'action',
+    direction: 'bi',
+    ...config,
+  }),
 
   /**
    * Creates an effect definition.
+   * Effects are bidirectional ('bi') - callable in both public and setup contexts.
+   * Public API uses Effect<P,D,F>, setup uses Effect<P,D,F>.
+   * Renamed from the old 'effectCallable' method.
+   *
    * @template P - The type of the effect's payload (defaults to any).
    * @template D - The type of the effect's done data (defaults to any).
    * @template F - The type of the effect's failure (defaults to Error).
-   * @returns A DefEffect<P, D, F> definition.
+   * @param config - Optional configuration (id, optional flag).
+   * @returns A UnitDefinition<P, D, F> with kind='effect' and direction='bi'.
+   *
+   * @example
+   * ```ts
+   * fetchUser: define.effect<number, User>(),
+   * saveData: define.effect<Data, void, Error>({ id: 'save' }),
+   * ```
    */
-  effect: <P = any, D = any, F = Error>(): DefEffect<P, D, F> => ({
+  effect: <P = any, D = any, F = Error>(
+    config?: EffectConfig,
+  ): UnitDefinition<unknown, P, D, F> => ({
     kind: 'effect',
-    direction: 'in',
-  }),
-
-  /**
-   * Creates an effect callable definition (requestor port).
-   * @template P - The type of the effect's payload (defaults to any).
-   * @template D - The type of the effect's done data (defaults to any).
-   * @template F - The type of the effect's failure (defaults to Error).
-   * @returns A DefEffectCallable<P, D, F> definition.
-   */
-  effectCallable: <P = any, D = any, F = Error>(): DefEffectCallable<P, D, F> => ({
-    kind: 'effectCallable',
-    direction: 'out',
-    _p: undefined as any,
-    _d: undefined as any,
-    _f: undefined as any,
-  }),
-
-  /**
-   * Creates an array definition with an initial value.
-   * @template T - The type of elements in the array.
-   * @param initial - The initial array value (defaults to empty array).
-   * @returns A DefArray<T> definition.
-   */
-  array: <T>(initial: T[] = []): DefArray<T> => ({
-    kind: 'array',
-    default: initial,
+    direction: 'bi',
+    ...config,
   }),
 
   /**
    * Marks a port-based definition as optional.
+   * Optional dependencies can be omitted when instantiating a model.
+   *
    * @template T - The definition type to mark as optional.
-   * @param def - The definition to mark as optional.
-   * @returns A DefOptional<T> definition with optional flag set to true.
+   * @param definition - The definition to mark as optional.
+   * @returns The same definition with optional flag set to true.
    *
    * @example
    * ```ts
-   * model({
-   *   props: {
-   *     optionalStore: define.optional(define.store(0)),
-   *   },
-   * })
+   * logger: define.optional(define.effect<LogEntry, void>()),
    * ```
    */
-  optional: <T extends Definition>(def: T): DefOptional<T> => ({
-    ...def,
+  optional: <T extends UnitDefinition>(
+    definition: T,
+  ): T & { optional: true } => ({
+    ...definition,
     optional: true,
   }),
+
+  /**
+   * Creates a generic type marker.
+   * Used to define models with generic types that are resolved at instantiation.
+   *
+   * @template ID - The identifier for the generic type (defaults to "T").
+   * @param id - Optional identifier to override the default "T".
+   * @returns A TypeMarker<ID> (Generic<ID>).
+   *
+   * @example
+   * ```ts
+   * const GenericModel = model({
+   *   props: {
+   *     data: define.store(define.type()),
+   *   },
+   *   generics: ['T'],
+   * });
+   *
+   * const instance = create(GenericModel, { T: string });
+   * ```
+   */
+  type: <ID extends string = 'T'>(id?: ID): TypeMarker<ID> => {
+    const marker: { [T_MARKER]: ID } = { [T_MARKER]: (id || 'T') as ID };
+    return marker as TypeMarker<ID>;
+  },
 };
