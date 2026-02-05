@@ -5,11 +5,7 @@ import { allSettled, fork } from 'effector';
 
 // Mock crypto if needed (though cart might not use it directly, products might)
 const globalObject =
-  typeof globalThis !== 'undefined'
-    ? globalThis
-    : typeof global !== 'undefined'
-      ? global
-      : window;
+  typeof globalThis !== 'undefined' ? globalThis : typeof global !== 'undefined' ? global : window;
 if (!globalObject.crypto) {
   Object.defineProperty(globalObject, 'crypto', {
     value: { randomUUID: () => 'test-uuid' },
@@ -594,9 +590,7 @@ describe('Cart Model', () => {
       await allSettled(model.cartModel.add, { scope, params: item1 });
       await allSettled(model.copyCartToReceipt, { scope, params: undefined });
 
-      const receiptInstances = scope.getState(
-        (model.receiptModel as any).$instances,
-      );
+      const receiptInstances = scope.getState(model.receiptModel.$instances);
       expect(Object.keys(receiptInstances)).toHaveLength(1);
       expect(receiptInstances['item-1']).toBeDefined();
     });
@@ -620,9 +614,7 @@ describe('Cart Model', () => {
         params: { restaurantId: 'restaurant-1' },
       });
 
-      const receiptInstances = scope.getState(
-        (model.receiptModel as any).$instances,
-      );
+      const receiptInstances = scope.getState(model.receiptModel.$instances);
       expect(Object.keys(receiptInstances)).toHaveLength(1);
       expect(receiptInstances['item-1']).toBeDefined();
       expect(receiptInstances['item-2']).toBeUndefined();
@@ -645,9 +637,7 @@ describe('Cart Model', () => {
       await allSettled(model.cartModel.add, { scope, params: item2 });
       await allSettled(model.copyCartToReceipt, { scope, params: undefined });
 
-      const receiptInstances = scope.getState(
-        (model.receiptModel as any).$instances,
-      );
+      const receiptInstances = scope.getState(model.receiptModel.$instances);
       expect(Object.keys(receiptInstances)).toHaveLength(1);
       expect(receiptInstances['item-1']).toBeDefined();
       expect(receiptInstances['item-2']).toBeUndefined();
@@ -669,9 +659,7 @@ describe('Cart Model', () => {
       await allSettled(model.cartModel.add, { scope, params: item1 });
       await allSettled(model.copyCartToReceipt, { scope, params: undefined });
 
-      let receiptInstances = scope.getState(
-        (model.receiptModel as any).$instances,
-      );
+      let receiptInstances = scope.getState(model.receiptModel.$instances);
       expect(Object.keys(receiptInstances)).toHaveLength(1);
       expect(scope.getState(model.$receiptTotalPrice)).toBe(100);
 
@@ -679,7 +667,7 @@ describe('Cart Model', () => {
       await allSettled(model.cartModel.add, { scope, params: item2 });
       await allSettled(model.copyCartToReceipt, { scope, params: undefined });
 
-      receiptInstances = scope.getState((model.receiptModel as any).$instances);
+      receiptInstances = scope.getState(model.receiptModel.$instances);
       // Should have both items from cart
       expect(Object.keys(receiptInstances)).toHaveLength(2);
       expect(scope.getState(model.$receiptTotalPrice)).toBe(150);
@@ -707,9 +695,7 @@ describe('Cart Model', () => {
       await allSettled(model.cartModel.add, { scope, params: item3 });
       await allSettled(model.copyCartToReceipt, { scope, params: undefined });
 
-      const receiptInstances = scope.getState(
-        (model.receiptModel as any).$instances,
-      );
+      const receiptInstances = scope.getState(model.receiptModel.$instances);
       expect(Object.keys(receiptInstances)).toHaveLength(3);
     });
   });
@@ -879,9 +865,7 @@ describe('Cart Model', () => {
         params: { restaurantId: 'restaurant-1' },
       });
 
-      const receiptInstances = scope.getState(
-        (model.receiptModel as any).$instances,
-      );
+      const receiptInstances = scope.getState(model.receiptModel.$instances);
       expect(Object.keys(receiptInstances)).toHaveLength(1);
       expect(receiptInstances['item-1']).toBeDefined();
       expect(receiptInstances['item-2']).toBeUndefined();
@@ -924,9 +908,7 @@ describe('Cart Model', () => {
       // .getState() should only be used in tests, not in reactive chains
       // The implementation accesses state directly from $state structure
       // Note: .getState() appears only in comments, not in actual code
-      const codeLines = cartContent
-        .split('\n')
-        .filter((line) => !line.trim().startsWith('//'));
+      const codeLines = cartContent.split('\n').filter((line) => !line.trim().startsWith('//'));
       const codeContent = codeLines.join('\n');
       expect(codeContent).not.toContain('.getState()');
     });

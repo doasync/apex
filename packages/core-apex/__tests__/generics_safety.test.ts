@@ -22,7 +22,7 @@ const SafeModel = model({
 const ArrayModel = model({
   props: {
     list: define.store<(typeof $T)[]>([]),
-    arr: define.array<typeof $T>(),
+    arr: define.store<(typeof $T)[]>([]),
   },
 });
 

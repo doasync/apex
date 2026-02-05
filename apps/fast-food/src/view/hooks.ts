@@ -13,11 +13,7 @@ export function useLens<T>(lens: Lens | Store<T> | T, fallback: T): T {
 
     // 2. If it's not a lens, wrap fallback in a store
     if (!isLens(lens)) {
-      if (
-        process.env.NODE_ENV !== 'production' &&
-        lens !== null &&
-        typeof lens === 'object'
-      ) {
+      if (process.env.NODE_ENV !== 'production' && lens !== null && typeof lens === 'object') {
         console.error(
           '[useLens] Received an object that is neither a Lens nor a Store. Did you mean to use useLens(item.facets.something)? Received:',
           lens,
@@ -34,10 +30,8 @@ export function useLens<T>(lens: Lens | Store<T> | T, fallback: T): T {
     if (
       storeRef.current &&
       lensRef.current &&
-      ((lensRef.current as any).path?.join('.') || '') === pathStr &&
-      (is.store(lensRef.current.id)
-        ? 'stable'
-        : String(lensRef.current.id || '')) === lensId &&
+      (lensRef.current.path?.join('.') || '') === pathStr &&
+      (is.store(lensRef.current.id) ? 'stable' : String(lensRef.current.id || '')) === lensId &&
       // Check if state source is the same
       (lensRef.current as Lens).state === l.state
     ) {

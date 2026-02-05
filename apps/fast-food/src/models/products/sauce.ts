@@ -10,9 +10,7 @@ export const sauceModel = model({
     description: define.store(''),
     composition: define.store(''),
     image: define.store(''),
-    nutritionalInfo: define.store<{ calories: number; weight: number } | null>(
-      null,
-    ),
+    nutritionalInfo: define.store<{ calories: number; weight: number } | null>(null),
   },
   variant: {
     source: (input: any) => input.type,
@@ -31,9 +29,7 @@ export const sauceModel = model({
         $composition: input.composition,
         $image: input.image,
         $nutritionalInfo: input.nutritionalInfo,
-        $price: is.store(input.basePrice)
-          ? (input.basePrice as any).getState()
-          : input.basePrice,
+        $price: is.store(input.basePrice) ? input.basePrice.getState() : input.basePrice,
       },
     };
   },

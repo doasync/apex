@@ -7,10 +7,12 @@ import {
   withRegion,
   is,
   sample,
+  combine,
   type Store,
   type StoreWritable,
   type EventCallable,
   type Node,
+  type Effect,
 } from 'effector';
 import type { ModelDescriptor } from './types';
 
@@ -34,6 +36,124 @@ export class RuntimePanic extends Error {
     super(message);
     this.name = 'RuntimePanic';
   }
+}
+
+/**
+ * UnreachableStore<T> - A store that can either hold a value T or UNREACHABLE.
+ */
+export type UnreachableStore<T> = T | typeof UNREACHABLE;
+
+/**
+ * guardAction - Wraps an action with runtime safety checks.
+ */
+export function guardAction<T>(
+  action: EventCallable<T>,
+  ctrl: { isActive: boolean; isActiveStore: Store<boolean> },
+  name: string,
+): EventCallable<T> {
+  const zombieEvent = createEvent();
+  zombieEvent.watch(() => {
+    throw new RuntimePanic(
+      `⛔ ZOMBIE LOGIC DETECTED: Attempted to call action '${name}' on inactive region '${(ctrl as any).name}'.`,
+    );
+  });
+
+  sample({
+    clock: action,
+    filter: combine(ctrl.isActiveStore, (active) => !active),
+    target: zombieEvent,
+  });
+
+  return new Proxy(action, {
+    apply(target, thisArg, args) {
+      if (!ctrl.isActive && !getAllowZombieAccess()) {
+        throw new RuntimePanic(`Attempted to invoke action '${name}' on a disabled model`);
+      }
+      return Reflect.apply(target, thisArg, args);
+    },
+  });
+}
+
+/**
+ * guardEffect - Wraps an effect with runtime safety checks.
+ */
+export function guardEffect<P, D, F>(
+  effect: Effect<P, D, F>,
+  ctrl: { isActive: boolean; isActiveStore: Store<boolean> },
+  name: string,
+): Effect<P, D, F> {
+  const zombieEvent = createEvent();
+  zombieEvent.watch(() => {
+    throw new RuntimePanic(
+      `⛔ ZOMBIE LOGIC DETECTED: Attempted to call effect '${name}' on inactive region '${(ctrl as any).name}'.`,
+    );
+  });
+
+  sample({
+    clock: effect,
+    filter: combine(ctrl.isActiveStore, (active) => !active),
+    target: zombieEvent,
+  });
+
+  return new Proxy(effect, {
+    apply(target, thisArg, args) {
+      if (!ctrl.isActive && !getAllowZombieAccess()) {
+        throw new RuntimePanic(`Attempted to call effect '${name}' on a disabled model`);
+      }
+      return Reflect.apply(target, thisArg, args);
+    },
+  });
+}
+
+/**
+ * guardStore - Wraps a store with runtime safety checks.
+ */
+export function guardStore<T>(
+  store: Store<T>,
+  ctrl: { isActive: boolean; isActiveStore: Store<boolean> },
+  name: string,
+): Store<UnreachableStore<T>> {
+  // v2.0: Use combine to ensure scope-aware reactive guarding.
+  // This automatically handles initial values and scope propagation.
+  const guarded = combine(store, ctrl.isActiveStore, (val, active) => {
+    return active ? val : (UNREACHABLE as any);
+  });
+
+  // Keep a reference to the raw unit for adapters
+  (guarded as any)[RAW_UNIT] = store;
+
+  return guarded;
+}
+
+/**
+ * guardEvent - Wraps an event with runtime safety checks.
+ */
+export function guardEvent<T>(
+  event: EventCallable<T>,
+  ctrl: { isActive: boolean; isActiveStore: Store<boolean> },
+  name: string,
+): EventCallable<T> {
+  const zombieEvent = createEvent();
+  zombieEvent.watch(() => {
+    throw new RuntimePanic(
+      `⛔ ZOMBIE LOGIC DETECTED: Attempted to call event '${name}' on inactive region '${(ctrl as any).name}'.`,
+    );
+  });
+
+  sample({
+    clock: event,
+    filter: combine(ctrl.isActiveStore, (active) => !active),
+    target: zombieEvent,
+  });
+
+  return new Proxy(event, {
+    apply(target, thisArg, args) {
+      if (!ctrl.isActive && !getAllowZombieAccess()) {
+        throw new RuntimePanic(`Attempted to call event '${name}' on a disabled model`);
+      }
+      return Reflect.apply(target, thisArg, args);
+    },
+  });
 }
 
 /**
@@ -68,6 +188,7 @@ let CTRL_ID_COUNTER = 0;
 export const _INTERNALS = ((globalThis as any).__APEX_INTERNALS__ ||= {
   isQueueProcessing: false,
   enqueueHandler: null as ((ctrl: any) => void) | null,
+  drainHandler: null as (() => void) | null,
 });
 
 // ============================================================================
@@ -98,7 +219,7 @@ export class LifecycleCtrl {
   public isActive: boolean = false;
   /** Reactive store tracking activation state */
   public isActiveStore: StoreWritable<boolean>;
-  
+
   /** Source of truth events for v2.0 */
   public enable: EventCallable<void>;
   public disable: EventCallable<void>;
@@ -109,72 +230,79 @@ export class LifecycleCtrl {
   public scope?: Node;
   public enter: EventCallable<void>;
   public exit: EventCallable<void>;
-  private children: LifecycleCtrl[] = [];
+  private children: { ctrl: LifecycleCtrl; autoEnable: boolean }[] = [];
 
+  private isInitialized = false;
   private setupFn?: () => void;
-  private setupContext?: SetupContextV2;
+  /** @internal */
+  public setupContext?: SetupContextV2;
   private memory?: any[];
   private offset?: number;
   private descriptor?: ModelDescriptor;
   private managersCache?: Map<number, any>;
-  private outputStores: StoreWritable<any>[] = [];
   private cleanups: (() => void)[] = [];
 
-  private setActivated = createEvent<boolean>();
-  private internalReset = createEvent<void>();
-  private teardownTrigger = createEvent<void>();
+  /** @internal */
+  public setActivated = createEvent<boolean>({ name: 'setActivated' });
+  /** @internal */
+  public internalReset = createEvent<void>({ name: 'internalReset' });
+  /** @internal */
+  public teardownTrigger = createEvent<void>({ name: 'teardownTrigger' });
 
-  constructor(name: string) {
+  constructor(name: string, active = false) {
     this.id = ++CTRL_ID_COUNTER;
     this.name = `${name}#${this.id}`;
-    this.isActiveStore = (createStore as any)(false, { name: `${this.name}.$active` });
+    this.isActive = active;
+    this.isActiveStore = createStore(active, { name: `${this.name}.$active` });
     this.isActiveStore.on(this.setActivated, (_, v) => v);
 
-    const rawEnable = (createEvent as any)({ name: `${this.name}.enable` });
-    const rawDisable = (createEvent as any)({ name: `${this.name}.disable` });
-    const rawToggle = (createEvent as any)({ name: `${this.name}.toggle` });
-
-    // Synchronous wrappers for error propagation from direct calls
-    this.enable = Object.assign((p: any) => {
-      this.engineEnable();
-      return rawEnable(p);
-    }, rawEnable);
-
-    this.disable = Object.assign((p: any) => {
-      this.engineDisable();
-      return rawDisable(p);
-    }, rawDisable);
-
-    this.toggle = Object.assign((p: any) => {
-      if (this.isActive) this.engineDisable(); else this.engineEnable();
-      return rawToggle(p);
-    }, rawToggle);
+    this.enable = createEvent({ name: `${this.name}.enable` });
+    this.disable = createEvent({ name: `${this.name}.disable` });
+    this.toggle = createEvent({ name: `${this.name}.toggle` });
 
     // Reactive wiring for internal engine logic
-    const fxEnable = createEffect(() => this.engineEnable());
-    const fxDisable = createEffect(() => this.engineDisable());
-    const fxToggle = createEffect(() => { if (this.isActive) this.engineDisable(); else this.engineEnable(); });
+    const cmdEnable = createEvent<void>();
+    const cmdDisable = createEvent<void>();
+    const cmdToggle = createEvent<void>();
 
-    (sample as any)({ clock: rawEnable, target: fxEnable });
-    (sample as any)({ clock: rawDisable, target: fxDisable });
-    (sample as any)({ clock: rawToggle, target: fxToggle });
+    cmdEnable.watch(() => this.engineEnable());
+    cmdDisable.watch(() => this.engineDisable());
+    cmdToggle.watch(() => {
+      if (this.isActive) this.engineDisable();
+      else this.engineEnable(true);
+    });
 
-    this.enter = (createEvent as any)({ name: `${name}.enter` });
-    this.exit = (createEvent as any)({ name: `${name}.exit` });
+    // v2.0 Loud Error: Guard activation with DAC verification
+    this.enable.watch(() => {
+      if (!this.isActive) this.verifyDependenciesActive(this.setupContext?.deps || {});
+    });
+
+    sample({ clock: this.enable, target: cmdEnable });
+    sample({ clock: this.disable, target: cmdDisable });
+    sample({ clock: this.toggle, target: cmdToggle });
+
+    // Scope-aware state updates
+    sample({ clock: this.enable, fn: () => true, target: this.setActivated });
+    sample({ clock: this.disable, fn: () => false, target: this.setActivated });
+    sample({ clock: this.disable, target: this.teardownTrigger });
+    sample({ clock: this.enable, target: this.internalReset });
+
+    this.enter = createEvent({ name: `${name}.enter` });
+    this.exit = createEvent({ name: `${name}.exit` });
   }
 
   public activate(): void {
     if (this.isActive) return;
     this.isActive = true;
     this.setActivated(true);
-    (this.enter as any)();
+    this.enter();
   }
 
   public deactivate(): void {
     if (!this.isActive) return;
     this.isActive = false;
     this.setActivated(false);
-    (this.exit as any)();
+    this.exit();
   }
 
   public attachSetup(
@@ -195,55 +323,85 @@ export class LifecycleCtrl {
 
   /** @internal */
   public engineEnable(force = false): void {
-    if (this.isActive) return;
+    // If already active AND initialized, we don't need to do anything.
+    // If active but NOT initialized (e.g. started active), we must proceed to run setup.
+    if (this.isActive && this.isInitialized && !force) return;
 
     if (!force && _INTERNALS.isQueueProcessing && _INTERNALS.enqueueHandler) {
       _INTERNALS.enqueueHandler(this);
       return;
     }
 
-    if (!this.setupFn || !this.setupContext || !this.descriptor || !this.memory || !this.managersCache) {
+    if (
+      !this.setupFn ||
+      !this.setupContext ||
+      !this.descriptor ||
+      !this.memory ||
+      !this.managersCache
+    ) {
       this.activate();
       return;
     }
 
     this.verifyDependenciesActive(this.setupContext.deps);
-    
-    this.isActive = true; 
+    this.isActive = true;
+    this.isInitialized = true;
     this.scope = createNode();
 
+    // Signal activation BEFORE running setup logic
+    this.setActivated(true);
     this.internalReset();
-    resetMemoryState(this.descriptor, this.memory, this.offset!);
 
-    withRegion(this.scope!, () => {
-      setConstructionDepth(getConstructionDepth() + 1);
-      const prevCtrl = EXECUTING_CTRL;
-      EXECUTING_CTRL = this;
-      try {
-        this.setupFn!();
-      } finally {
-        setConstructionDepth(getConstructionDepth() - 1);
-        EXECUTING_CTRL = prevCtrl;
+    const prevProcessing = _INTERNALS.isQueueProcessing;
+    _INTERNALS.isQueueProcessing = true;
+    try {
+      withRegion(this.scope!, () => {
+        setConstructionDepth(getConstructionDepth() + 1);
+        const prevCtrl = EXECUTING_CTRL;
+        EXECUTING_CTRL = this;
+        try {
+          this.setupFn!();
+        } finally {
+          setConstructionDepth(getConstructionDepth() - 1);
+          EXECUTING_CTRL = prevCtrl;
+        }
+      });
+    } finally {
+      _INTERNALS.isQueueProcessing = prevProcessing;
+      if (!_INTERNALS.isQueueProcessing && _INTERNALS.drainHandler) {
+        _INTERNALS.drainHandler();
       }
-    });
-
-    this.enableChildren(this.descriptor, this.managersCache, this.offset!);
-    for (const child of this.children) {
-      child.enable();
     }
 
-    this.setActivated(true);
-    (this.enter as any)();
+    this.enableChildren(this.descriptor, this.managersCache, this.offset!);
+    for (const { ctrl, autoEnable } of this.children) {
+      if (autoEnable) ctrl.enable();
+    }
+
+    this.enter();
   }
 
-  private engineDisable(): void {
+  /** @internal */
+  public engineDisable(): void {
     if (!this.isActive) return;
     this.isActive = false; // Immediate protection
-
+    this.isInitialized = false;
+    this.setActivated(false);
     this.teardownTrigger();
-    this.flushToUnreachable();
+
+    if (this.memory && this.offset !== undefined) {
+      const cache = (this.memory as any)[INSTANCES] as InstancesCache;
+      if (cache) {
+        cache.delete(this.offset);
+      }
+    }
 
     this.disableChildren();
+
+    // Trigger teardown on all children (even if not active, to be safe)
+    for (const { ctrl } of this.children) {
+      ctrl.disable();
+    }
 
     for (const cleanup of this.cleanups) {
       try {
@@ -259,48 +417,45 @@ export class LifecycleCtrl {
       this.scope = undefined;
     }
 
-    this.setActivated(false);
-    (this.exit as any)();
+    this.exit();
   }
 
-  public registerOutputStore(store: StoreWritable<any>): void {
-    this.outputStores.push(store);
-  }
-
-  public addChild(child: LifecycleCtrl): void {
-    if (this.children.includes(child)) return;
-    this.children.push(child);
+  public addChild(child: LifecycleCtrl, autoEnable = true): void {
+    if (this.children.some((c) => c.ctrl === child)) return;
+    this.children.push({ ctrl: child, autoEnable });
   }
 
   public registerCleanup(fn: () => void): void {
     this.cleanups.push(fn);
   }
 
-  private verifyDependenciesActive(deps: Record<string, any>): void {
+  /** @internal */
+  public verifyDependenciesActive(deps: Record<string, any>): void {
     for (const [depName, dep] of Object.entries(deps)) {
       if (!dep) continue;
-      
-      const dctrl = (dep as any).ctrl || (dep as any)._ctrl || (dep instanceof LifecycleCtrl ? dep : null);
+
+      const dctrl = dep.ctrl || dep._ctrl || (dep instanceof LifecycleCtrl ? dep : null);
       if (dctrl && typeof dctrl === 'object' && 'isActive' in dctrl) {
-        if (!dctrl.isActive) {
+        // v2.0 DAC: A dependency is valid only if it is already active and external to this model.
+        // If dctrl === this, it means the dependency was not injected and we are using a local fallback.
+        // Optional dependencies are allowed to remain local.
+        const isOptional = this.descriptor?.props?.[depName]?.optional;
+        if (dctrl === this) {
+          if (!isOptional) {
+            throw new Error(`DependencyActivationError: Dependency '${depName}' is inactive.`);
+          }
+        } else if (!dctrl.isActive) {
           throw new Error(`DependencyActivationError: Dependency '${depName}' is inactive.`);
         }
       }
     }
   }
 
-  private flushToUnreachable(): void {
-    unsafeZombieAccess(() => {
-      for (const store of this.outputStores) {
-        const rawStore = (store as any)?.[RAW_UNIT] || store;
-        if (is.store(rawStore)) {
-           (rawStore as any).setState(UNREACHABLE);
-        }
-      }
-    });
-  }
-
-  private enableChildren(descriptor: ModelDescriptor, managersCache: Map<number, any>, offset: number): void {
+  private enableChildren(
+    descriptor: ModelDescriptor,
+    managersCache: Map<number, any>,
+    offset: number,
+  ): void {
     for (const featureKey in descriptor.features) {
       const featureMeta = descriptor.features[featureKey];
       const featureOffset = offset + featureMeta.offset;
@@ -309,22 +464,22 @@ export class LifecycleCtrl {
       if (managers?.features?.[featureKey]) {
         const featureCtrl = managers.features[featureKey].ctrl;
         const $control = managers.features[featureKey].$control;
-        
+
         if (featureCtrl instanceof LifecycleCtrl) {
-          if ($control) {
-            (sample as any)({
+          if (is.store($control)) {
+            sample({
               clock: $control,
               filter: (v: boolean) => v && !featureCtrl.isActive,
               target: featureCtrl.enable,
             });
-            (sample as any)({
+            sample({
               clock: $control,
               filter: (v: boolean) => !v && featureCtrl.isActive,
               target: featureCtrl.disable,
             });
           } else {
             const fm = descriptor.featureManagers.find((fm) => fm.key === featureKey);
-            const initialState = fm?.type === 'static' || (fm?.type === 'dynamic' && (fm as any).initial);
+            const initialState = fm?.type === 'static' || (fm?.type === 'dynamic' && fm.initial);
             if (initialState) featureCtrl.enable();
           }
         }
@@ -333,8 +488,8 @@ export class LifecycleCtrl {
   }
 
   private disableChildren(): void {
-    for (const child of this.children) {
-      child.disable();
+    for (const { ctrl } of this.children) {
+      ctrl.disable();
     }
   }
 }
@@ -342,48 +497,78 @@ export class LifecycleCtrl {
 /**
  * safeUnit - Wraps Effector units with runtime zombie protection.
  */
-export function safeUnit<T extends object>(unit: T, ctrl: LifecycleCtrl): T {
+export function safeUnit<T extends object>(unit: T, ctrl: LifecycleCtrl, isBi = false): T {
   return new Proxy(unit, {
     get(target, prop, receiver) {
-      if (prop === RAW_UNIT) return target;
+      if (prop === RAW_UNIT) {
+        let current = target;
+        // Limit recursion depth to prevent infinite loops from circular references
+        let depth = 0;
+        while ((current as any)[RAW_UNIT] && depth < 10) {
+          current = (current as any)[RAW_UNIT];
+          depth++;
+        }
+        return current;
+      }
+      if (prop === 'getState' && is.store(target)) {
+        return (scope?: any) => {
+          const active = scope ? scope.getState(ctrl.isActiveStore) : ctrl.isActive;
+          if (!active && !ALLOW_ZOMBIE_ACCESS) return UNREACHABLE;
+          return scope ? scope.getState(target) : (target as any).getState();
+        };
+      }
       if (prop === 'ctrl') return ctrl;
-      
+
       const effectorProps = [
-        'kind', 'graphite', 'family', 'sid', 'shortName', 'defaultState', 
-        'updates', 'subscription', 'state', 'targetable', 'composite',
-        'stateRef', 'ownerGetter', 'interop'
+        'kind',
+        'graphite',
+        'family',
+        'sid',
+        'shortName',
+        'defaultState',
+        'updates',
+        'subscription',
+        'state',
+        'composite',
+        'stateRef',
+        'ownerGetter',
+        'interop',
       ];
-      
+
       if (typeof prop === 'symbol' || (typeof prop === 'string' && effectorProps.includes(prop))) {
+        // v2.0 Active Defense: Intercept internal property access to throw ZOMBIE STATE DETECTED
+        // We only throw if we are not currently in a construction/setup phase (where Effector needs these for wiring)
+        if (
+          !ALLOW_ZOMBIE_ACCESS &&
+          !ctrl.isActive &&
+          getConstructionDepth() === 0 &&
+          (prop === 'stateRef' || prop === 'graphite')
+        ) {
+          throw new RuntimePanic(
+            `⛔ ZOMBIE STATE DETECTED: Attempted to access state of unit from inactive region '${ctrl.name}'.`,
+          );
+        }
         return Reflect.get(target, prop, target);
       }
 
-      if (CONSTRUCTION_DEPTH === 0 && !ALLOW_ZOMBIE_ACCESS && !ctrl.isActive) {
-        if (prop === 'getState') {
-          return () => UNREACHABLE;
-        }
-
-        const allowedMethods = ['map', 'prepend', 'watch', 'on', 'reset', 'filter'];
-        const allowedUnits = ['done', 'fail', 'doneData', 'failData', 'pending', 'finally'];
-
-        if (typeof prop === 'string' && allowedMethods.includes(prop)) {
-           const method = (target as any)[prop];
-           return typeof method === 'function' ? method.bind(target) : method;
-        }
-        if (typeof prop === 'string' && allowedUnits.includes(prop)) {
-           return (target as any)[prop];
-        }
-
-        throw new RuntimePanic(
-          `⛔ ZOMBIE STATE DETECTED: Attempted to access '${String(prop)}' on a unit from inactive region '${ctrl.name}'.`,
-        );
+      // v2.0: Stores return UNREACHABLE when inactive
+      if (prop === 'getState' && is.store(target) && !ctrl.isActive && !ALLOW_ZOMBIE_ACCESS) {
+        return () => UNREACHABLE;
       }
-      
+
+      if (prop === 'targetable') {
+        // v2.0: Stores and Events are read-only (not targetable) in public API
+        // unless they are Actions or Effects (direction: 'bi')
+        if (isBi) return Reflect.get(target, prop, target);
+        return false;
+      }
+
       const val = Reflect.get(target, prop, target);
       if (typeof val === 'function' && !is.unit(val)) return val.bind(target);
       return val;
     },
     apply(target, _thisArg, args) {
+      // Proxy-level protection remains as secondary defense for direct unit calls
       if (!ALLOW_ZOMBIE_ACCESS && !ctrl.isActive) {
         throw new RuntimePanic(
           `⛔ ZOMBIE LOGIC DETECTED: Attempted to call a unit from inactive region '${ctrl.name}'.`,
@@ -391,30 +576,6 @@ export function safeUnit<T extends object>(unit: T, ctrl: LifecycleCtrl): T {
       }
       return Reflect.apply(target as Function, target, args);
     },
-  });
-}
-
-export function resetMemoryState(desc: ModelDescriptor, memory: any[], baseOffset: number): void {
-  unsafeZombieAccess(() => {
-    for (const k in desc.props) {
-      const f = desc.props[k];
-      if (!f.isDep && f.kind === 'store') {
-        const store = (memory[baseOffset + f.offset] as any)?.[RAW_UNIT] || memory[baseOffset + f.offset];
-        if (is.store(store)) {
-           (store as any).setState(f.initial);
-        }
-      }
-    }
-    for (const k in desc.features) {
-      const f = desc.features[k];
-      resetMemoryState(f.descriptor, memory, baseOffset + f.offset);
-    }
-    for (const g in desc.modes) {
-      for (const c in desc.modes[g].cases) {
-        const cm = desc.modes[g].cases[c];
-        resetMemoryState(cm.descriptor, memory, baseOffset + cm.offset);
-      }
-    }
   });
 }
 

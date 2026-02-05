@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { createStore } from 'effector';
-import { model, define, create } from '@effector/model-apex';
+import { describe, it, expect, expectTypeOf } from 'vitest';
+import { createStore, type Store } from 'effector';
+import { model, define, create } from '../../index';
 import type { StoreWritable } from 'effector';
 
 describe('Definition-Level Generic Mapping (.mapGeneric())', () => {
@@ -28,11 +28,8 @@ describe('Definition-Level Generic Mapping (.mapGeneric())', () => {
         items: define.type('T'),
       });
 
-      // Apply concrete type
-      const UserListModel = TypedListModel.use<User>();
-
-      // Create instance
-      const instance = create(UserListModel);
+      // Apply concrete type and create instance
+      const instance = create<User, typeof TypedListModel>(TypedListModel);
 
       expect(instance).toBeDefined();
       expect(instance.items).toBeDefined();
@@ -52,9 +49,7 @@ describe('Definition-Level Generic Mapping (.mapGeneric())', () => {
         data: define.type('T'),
       });
 
-      const ConcreteModel = GenericModel.use<string>();
-
-      const instance = create(ConcreteModel);
+      const instance = create<string, typeof GenericModel>(GenericModel);
 
       expect(instance.version).toBeDefined();
       expect(instance.initialized).toBeDefined();
@@ -73,9 +68,7 @@ describe('Definition-Level Generic Mapping (.mapGeneric())', () => {
         items: define.type('T'),
       });
 
-      const UserArrayModel = GenericArrayModel.use<User>();
-
-      const instance = create(UserArrayModel);
+      const instance = create<User, typeof GenericArrayModel>(GenericArrayModel);
 
       expect(instance.items).toBeDefined();
     });
@@ -94,10 +87,8 @@ describe('Definition-Level Generic Mapping (.mapGeneric())', () => {
         value: define.type('T'),
       });
 
-      const ConcreteDepModel = GenericDepModel.use<number>();
-
       const $valueStore = createStore<number>(42);
-      const instance = create(ConcreteDepModel, {
+      const instance = create<number, typeof GenericDepModel>(GenericDepModel, {
         deps: {
           value: $valueStore,
         },
@@ -121,10 +112,8 @@ describe('Definition-Level Generic Mapping (.mapGeneric())', () => {
         input: define.type('T'),
       });
 
-      const ConcreteModel = GenericModel.use<string>();
-
       const $inputStore = createStore<string>('test');
-      const instance = create(ConcreteModel, {
+      const instance = create<string, typeof GenericModel>(GenericModel, {
         deps: {
           input: $inputStore,
         },
@@ -151,9 +140,7 @@ describe('Definition-Level Generic Mapping (.mapGeneric())', () => {
         second: define.type('U'),
       });
 
-      const ConcreteModel = FullGeneric.use<string, number>();
-
-      const instance = create(ConcreteModel);
+      const instance = create<string, typeof FullGeneric, number>(FullGeneric);
 
       expect(instance).toBeDefined();
     });
@@ -169,11 +156,8 @@ describe('Definition-Level Generic Mapping (.mapGeneric())', () => {
         items: define.type('T'),
       });
 
-      const UserModel = TypedListModel.use<User>();
-      const ProductModel = TypedListModel.use<Product>();
-
-      const userInstance = create(UserModel);
-      const productInstance = create(ProductModel);
+      const userInstance = create<User, typeof TypedListModel>(TypedListModel);
+      const productInstance = create<Product, typeof TypedListModel>(TypedListModel);
 
       expect(userInstance).toBeDefined();
       expect(productInstance).toBeDefined();
@@ -184,28 +168,14 @@ describe('Definition-Level Generic Mapping (.mapGeneric())', () => {
   });
 
   describe('Edge Cases', () => {
-    it('should handle .use() without .mapGeneric() (backward compatibility)', () => {
-      const SimpleModel = model({
-        api: {
-          value: define.store(0),
-        },
-      });
-
-      // Should still work without .mapGeneric()
-      const instance = create(SimpleModel);
-
-      expect(instance).toBeDefined();
-      expect(instance.value).toBeDefined();
-    });
-
-    it('should handle .use<T>() when no generic mapping exists', () => {
+    it('should handle create() without .mapGeneric()', () => {
       const Model = model({
         api: {
           items: define.store([]),
         },
       });
 
-      // Call .use<T>() without .mapGeneric() - should return a normal instance
+      // Call create() without .mapGeneric() - should return a normal instance
       const instance = create(Model);
 
       expect(instance).toBeDefined();
@@ -242,12 +212,9 @@ describe('Definition-Level Generic Mapping (.mapGeneric())', () => {
         items: define.type('T'),
       });
 
-      // Create specific list models
-      const UserList = TypedListModel.use<User>();
-      const ProductList = TypedListModel.use<Product>();
-
-      const userListInstance = create(UserList);
-      const productListInstance = create(ProductList);
+      // Create specific list instances
+      const userListInstance = create<User, typeof TypedListModel>(TypedListModel);
+      const productListInstance = create<Product, typeof TypedListModel>(TypedListModel);
 
       expect(userListInstance).toBeDefined();
       expect(productListInstance).toBeDefined();
@@ -266,11 +233,8 @@ describe('Definition-Level Generic Mapping (.mapGeneric())', () => {
         data: define.type('T'),
       });
 
-      const UserResourceModel = GenericResourceModel.use<User>();
-      const ProductResourceModel = GenericResourceModel.use<Product>();
-
-      const userInstance = create(UserResourceModel);
-      const productInstance = create(ProductResourceModel);
+      const userInstance = create<User, typeof GenericResourceModel>(GenericResourceModel);
+      const productInstance = create<Product, typeof GenericResourceModel>(GenericResourceModel);
 
       expect(userInstance).toBeDefined();
       expect(productInstance).toBeDefined();
@@ -296,11 +260,8 @@ describe('Definition-Level Generic Mapping (.mapGeneric())', () => {
         nested: define.type('T'),
       });
 
-      const UserBaseModel = GenericBaseModel.use<User>();
-      const UserContainerModel = GenericContainerModel.use<User>();
-
-      const baseInstance = create(UserBaseModel);
-      const containerInstance = create(UserContainerModel);
+      const baseInstance = create<User, typeof GenericBaseModel>(GenericBaseModel);
+      const containerInstance = create<User, typeof GenericContainerModel>(GenericContainerModel);
 
       expect(baseInstance).toBeDefined();
       expect(containerInstance).toBeDefined();

@@ -2,6 +2,7 @@ import { model } from '../model';
 import { define } from '../definitions';
 import { redefine } from '../redefine';
 import { create } from '../factory';
+import { createStore } from 'effector';
 import { describe, test, expect } from 'vitest';
 
 describe('redefine() v2.0 compatibility', () => {
@@ -23,18 +24,18 @@ describe('redefine() v2.0 compatibility', () => {
 
   test('redefine() preserves features from base model', () => {
     const FeatureModel = model({
-      api: { $data: define.store('feature') }
+      api: { $data: define.store('feature') },
     });
 
     const BaseModel = model({
       api: { $base: define.store('base') },
       features: {
-        feat: FeatureModel
-      }
+        feat: FeatureModel,
+      },
     });
 
     const RedefinedModel = redefine(BaseModel, {
-      $base: define.store('redefined')
+      $base: define.store('redefined'),
     });
 
     const instance = create(RedefinedModel);
@@ -49,17 +50,17 @@ describe('redefine() v2.0 compatibility', () => {
     const BaseModel = model({
       api: { $val: define.store(0) },
       modes: {
-        state: { a: ModeAModel, b: ModeBModel }
-      }
+        state: { a: ModeAModel, b: ModeBModel },
+      },
     });
 
     const instance = create(BaseModel);
     expect(instance.$val.getState()).toBe(0);
-    
+
     // Check mode group controller exists
     expect(instance.state.__).toBeDefined();
     expect(instance.state.__.$current.getState()).toBe(null);
-    
+
     // Activate mode A
     instance.state.__.setMode('a');
     expect(instance.state.a.$type.getState()).toBe('A');
@@ -72,21 +73,21 @@ describe('redefine() v2.0 compatibility', () => {
     const BaseModel = model({
       api: { $val: define.store(0) },
       modes: {
-        state: { a: ModeAModel, b: ModeBModel }
-      }
+        state: { a: ModeAModel, b: ModeBModel },
+      },
     });
 
     const RedefinedModel = redefine(BaseModel, {
-      $val: define.store(1)
+      $val: define.store(1),
     });
 
     const instance = create(RedefinedModel);
     expect(instance.$val.getState()).toBe(1);
-    
+
     // Check mode group controller exists
     expect(instance.state.__).toBeDefined();
     expect(instance.state.__.$current.getState()).toBe(null);
-    
+
     // Activate mode A
     instance.state.__.setMode('a');
     expect(instance.state.a.$type.getState()).toBe('A');
@@ -94,25 +95,29 @@ describe('redefine() v2.0 compatibility', () => {
 
   test('redefine() prevents adding new props', () => {
     const BaseModel = model({
-      api: { $a: define.store(1) }
+      api: { $a: define.store(1) },
     });
-    
-    expect(() => redefine(BaseModel as any, {
-      $b: define.store(2)
-    })).toThrow(/REDEFINE ERROR/);
+
+    expect(() =>
+      redefine(BaseModel, {
+        $b: define.store(2),
+      }),
+    ).toThrow(/REDEFINE ERROR/);
   });
 
   test('redefine() works with model that has deps', () => {
     const DependentModel = model({
       deps: { external: define.store<string>('default') },
-      api: { $value: define.store('test') }
+      api: { $value: define.store('test') },
     });
 
     const RedefinedModel = redefine(DependentModel, {
-      $value: define.store('redefined')
+      $value: define.store('redefined'),
     });
 
-    const instance = create(RedefinedModel);
+    const instance = create(RedefinedModel, {
+      deps: { external: createStore('provided') },
+    });
     expect(instance.$value.getState()).toBe('redefined');
   });
 });

@@ -4,29 +4,20 @@ import { playwright } from '@vitest/browser-playwright';
 import path from 'path';
 
 export default defineConfig({
-  plugins: [react() as any],
+  plugins: [react()],
   resolve: {
     alias: {
       '@effector-model/core-experimental': path.resolve(
         __dirname,
         './packages/core-experimental/src/index.ts',
       ),
-      '@effector/model': path.resolve(
-        __dirname,
-        './packages/core/src/index.ts',
-      ),
-      '@effector/model-react': path.resolve(
-        __dirname,
-        './packages/react/src/index.tsx',
-      ),
+      '@effector/model': path.resolve(__dirname, './packages/core/src/index.ts'),
+      '@effector/model-react': path.resolve(__dirname, './packages/react/src/index.tsx'),
       '@effector-model/core-advanced': path.resolve(
         __dirname,
         './packages/core-advanced/src/index.ts',
       ),
-      '@effector/model-apex': path.resolve(
-        __dirname,
-        './packages/core-apex/index.ts',
-      ),
+      '@effector/model-apex': path.resolve(__dirname, './packages/core-apex/index.ts'),
     },
   },
   test: {
@@ -40,11 +31,6 @@ export default defineConfig({
     },
   },
   optimizeDeps: {
-    include: [
-      'vitest-browser-react',
-      'effector',
-      'effector-react',
-      'vitest/browser',
-    ],
+    include: ['vitest-browser-react', 'effector', 'effector-react', 'vitest/browser'],
   },
 });

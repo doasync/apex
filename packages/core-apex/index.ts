@@ -29,12 +29,7 @@ export type { Path, PathValue } from './src/paths';
 export { redefine } from './src/redefine';
 
 // Lifecycle & low-level Utilities
-export {
-  unsafeZombieAccess,
-  RAW_UNIT,
-  UNREACHABLE,
-  LifecycleCtrl,
-} from './src/lifecycle';
+export { unsafeZombieAccess, RAW_UNIT, UNREACHABLE, LifecycleCtrl } from './src/lifecycle';
 
 // Runtime safety
 export { RuntimePanic } from './src/accessor';

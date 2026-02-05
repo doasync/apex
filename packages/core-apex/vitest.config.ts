@@ -7,10 +7,10 @@ export default defineConfig({
   test: {
     reporters: 'default',
     typecheck: { ignoreSourceErrors: true },
-    include: ['src/__tests__/**/*.test.ts'],
+    include: ['src/__tests__/**/*.test.ts', '__tests__/**/*.test.ts'],
     pool: 'forks',
   },
-  plugins: [tsconfigPaths() as any],
+  plugins: [tsconfigPaths()],
 });
 
 function relativePath(path: string) {

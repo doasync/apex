@@ -48,15 +48,15 @@ import { create } from '../src/factory';
     props: {
       // Intersection: User & Metadata
       // Providing override in create to satisfy overload if strict
-      item: define.store<typeof $T & Metadata>({} as any),
-      itemRev: define.store<Metadata & typeof $T>({} as any),
+      item: define.store<typeof $T & Metadata>({}),
+      itemRev: define.store<Metadata & typeof $T>({}),
     },
   });
 
   // Providing explicit overrides for required generics
   const instance = create<User, typeof IntersectionModel>(IntersectionModel, {
-    item: { id: 1, meta: 'a' } as any,
-    itemRev: { id: 1, meta: 'b' } as any,
+    item: { id: 1, meta: 'a' },
+    itemRev: { id: 1, meta: 'b' },
   });
 
   // Verify generic substitution
@@ -81,7 +81,7 @@ import { create } from '../src/factory';
     props: {
       userMap: define.store<Map<string, typeof $T>>(new Map()),
       userSet: define.store<Set<typeof $T>>(new Set()),
-      promise: define.store<Promise<typeof $T>>(Promise.resolve({} as any)),
+      promise: define.store<Promise<typeof $T>>(Promise.resolve({})),
     },
   });
 
@@ -109,7 +109,7 @@ import { create } from '../src/factory';
 
   const ModifierModel = model({
     props: {
-      data: define.store<typeof $T>({} as any),
+      data: define.store<typeof $T>({}),
     },
   });
 
@@ -120,7 +120,7 @@ import { create } from '../src/factory';
 
   // Provide override to satisfy strict generic requirements
   const instance = create<ReadonlyUser, typeof ModifierModel>(ModifierModel, {
-    data: {} as any,
+    data: {},
   });
   const state = instance.data.getState();
 

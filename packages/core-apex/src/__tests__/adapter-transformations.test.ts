@@ -10,13 +10,7 @@
  */
 
 import { describe, test, expect, vi } from 'vitest';
-import {
-  fork,
-  allSettled,
-  createStore,
-  createEffect,
-  sample,
-} from 'effector';
+import { fork, allSettled, createStore, createEffect, sample, createEvent } from 'effector';
 import { model, define, create, UNREACHABLE } from '../../index';
 
 describe('Section 7.7: Adapter Transformations', () => {
@@ -40,7 +34,7 @@ describe('Section 7.7: Adapter Transformations', () => {
       },
     });
 
-    const counter = create(CounterModel);
+    const counter = create({ model: CounterModel });
     const scope = fork();
 
     const doubledCounter = counter.map({
@@ -50,24 +44,25 @@ describe('Section 7.7: Adapter Transformations', () => {
     await allSettled(counter.increment, { scope, params: 1 });
     expect(scope.getState(counter.$count)).toBe(1);
 
-    await allSettled(doubledCounter.increment as any, { scope, params: 1 });
+    await allSettled(doubledCounter.increment, { scope, params: 1 });
     expect(scope.getState(counter.$count)).toBe(3);
   });
 
   test('Effect adapter with prepend transformation', async () => {
     const effectHandler = vi.fn();
-    const fetchUserEffect = createEffect(async (payload: any) => {
+    const fetchUserEffect = createEffect(async (payload: { userId: number; timestamp: number }) => {
       effectHandler(payload);
       return { id: payload.userId, name: `User` };
     });
 
     const UserModel = model({
       api: {
-        fetchUser: define.effect<number, any>(),
+        fetchUser: define.effect<number, { id: number; name: string }>(),
       },
     });
 
-    const user = create(UserModel, {
+    const user = create({
+      model: UserModel,
       deps: { fetchUser: fetchUserEffect },
     });
     const scope = fork();
@@ -76,7 +71,7 @@ describe('Section 7.7: Adapter Transformations', () => {
       fetchUser: (id: number) => ({ userId: id, timestamp: 123456 }),
     });
 
-    await allSettled(taggedUser.fetchUser as any, { scope, params: 123 });
+    await allSettled(taggedUser.fetchUser, { scope, params: 123 });
     expect(effectHandler).toHaveBeenCalledWith({ userId: 123, timestamp: 123456 });
   });
 
@@ -100,7 +95,7 @@ describe('Section 7.7: Adapter Transformations', () => {
       },
     });
 
-    const counter = create(CounterModel);
+    const counter = create({ model: CounterModel });
     const scope = fork();
 
     const squaredCounter = counter.map({
@@ -121,11 +116,16 @@ describe('Section 7.7: Adapter Transformations', () => {
   test('Event adapter with map transformation', async () => {
     const EventModel = model({
       api: {
-        trigger: define.action<number>(),
+        trigger: define.event<number>(),
+      },
+      setup: ({ api }) => {
+        const fire = createEvent<number>();
+        sample({ clock: fire, target: api.trigger });
+        return { fire };
       },
     });
 
-    const eventModel = create(EventModel);
+    const eventModel = create({ model: EventModel });
     const scope = fork();
 
     const transformedModel = eventModel.map({
@@ -135,13 +135,13 @@ describe('Section 7.7: Adapter Transformations', () => {
     // Use a store to collect payloads reactively within the scope
     const $payloads = createStore<number[]>([]);
     sample({
-      clock: (transformedModel.trigger as any),
+      clock: transformedModel.trigger,
       source: $payloads,
       fn: (list, val) => [...list, val],
       target: $payloads,
     });
 
-    await allSettled(eventModel.trigger, { scope, params: 5 });
+    await allSettled(eventModel.fire, { scope, params: 5 });
     expect(scope.getState($payloads)).toEqual([50]);
   });
 
@@ -154,7 +154,7 @@ describe('Section 7.7: Adapter Transformations', () => {
       api: { $count: define.store(5) },
     });
 
-    const counter = create(CounterModel);
+    const counter = create({ model: CounterModel });
     const scope = fork();
 
     const adapter = counter.map({
@@ -176,7 +176,7 @@ describe('Section 7.7: Adapter Transformations', () => {
       api: { increment: define.action<void>() },
     });
 
-    const counter = create(CounterModel);
+    const counter = create({ model: CounterModel });
     const scope = fork();
 
     const adapter = counter.map({
@@ -203,7 +203,7 @@ describe('Section 7.7: Adapter Transformations', () => {
       },
     });
 
-    const complex = create(ComplexModel);
+    const complex = create({ model: ComplexModel });
     const scope = fork();
 
     const transformed = complex.map({
@@ -214,7 +214,7 @@ describe('Section 7.7: Adapter Transformations', () => {
     await allSettled(complex.add, { scope, params: 5 });
     expect(scope.getState(transformed.$value)).toBe(10);
 
-    await allSettled(transformed.add as any, { scope, params: 2 });
+    await allSettled(transformed.add, { scope, params: 2 });
     expect(scope.getState(complex.$value)).toBe(9);
     expect(scope.getState(transformed.$value)).toBe(18);
   });

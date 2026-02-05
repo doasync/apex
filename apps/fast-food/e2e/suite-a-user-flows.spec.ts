@@ -11,9 +11,7 @@ import {
 
 test.describe('Suite A: User Flows', () => {
   test.describe('4. Navigation & App Structure', () => {
-    test('TC-007: Should spawn a new app instance when FAB is clicked', async ({
-      page,
-    }) => {
+    test('TC-007: Should spawn a new app instance when FAB is clicked', async ({ page }) => {
       await openApp(page);
       await page.getByTestId('shell-add-instance-button').click();
       const instances = page.getByTestId(/^shell-instance-container-/);
@@ -22,9 +20,7 @@ test.describe('Suite A: User Flows', () => {
   });
 
   test.describe('4.0 Restaurant Selection', () => {
-    test('TC-008: Should navigate to Menu List upon clicking a restaurant', async ({
-      page,
-    }) => {
+    test('TC-008: Should navigate to Menu List upon clicking a restaurant', async ({ page }) => {
       await openApp(page);
       await selectRestaurant(page, 'dodo');
 
@@ -34,9 +30,7 @@ test.describe('Suite A: User Flows', () => {
   });
 
   test.describe('4.1 Menu Screen', () => {
-    test('TC-009: Should scroll to correct category when tab is clicked', async ({
-      page,
-    }) => {
+    test('TC-009: Should scroll to correct category when tab is clicked', async ({ page }) => {
       await openApp(page);
       await selectRestaurant(page, 'dodo');
 
@@ -48,28 +42,23 @@ test.describe('Suite A: User Flows', () => {
       await expect(header).toBeInViewport();
     });
 
-    test('TC-011: Should update active category tab on scroll', async ({
-      page,
-    }) => {
+    test('TC-011: Should update active category tab on scroll', async ({ page }) => {
       await openApp(page);
       await selectRestaurant(page, 'dodo');
 
       // Scroll to Drinks section
       await page
         .getByTestId('menu-category-header-drinks')
-        .evaluate((el) =>
-          el.scrollIntoView({ behavior: 'auto', block: 'start' }),
-        );
+        .evaluate((el) => el.scrollIntoView({ behavior: 'auto', block: 'start' }));
 
       // Check if Drinks tab is active
-      await expect(
-        page.getByTestId('menu-category-tab-drinks'),
-      ).toHaveAttribute('data-active', 'true');
+      await expect(page.getByTestId('menu-category-tab-drinks')).toHaveAttribute(
+        'data-active',
+        'true',
+      );
     });
 
-    test('TC-013: Should open Global Cart if multiple restaurants have items', async ({
-      page,
-    }) => {
+    test('TC-013: Should open Global Cart if multiple restaurants have items', async ({ page }) => {
       await openApp(page);
 
       // Add item from Dodo
@@ -91,31 +80,23 @@ test.describe('Suite A: User Flows', () => {
 
       // Expect Global Cart Screen (showing both restaurants)
       await expect(page.getByTestId('cart-screen')).toBeVisible();
-      await expect(
-        page.locator('[data-testid^="cart-item-"]').first(),
-      ).toBeVisible();
+      await expect(page.locator('[data-testid^="cart-item-"]').first()).toBeVisible();
     });
   });
 
   test.describe('4.2 Product Detail', () => {
-    test('TC-015: Should show Ingredients FAB for customizable products', async ({
-      page,
-    }) => {
+    test('TC-015: Should show Ingredients FAB for customizable products', async ({ page }) => {
       await openApp(page);
       await selectRestaurant(page, 'dodo');
       await openProduct(page, 'pepperoni');
 
       // Expect Ingredients FAB
-      await expect(
-        page.getByTestId('product-detail-ingredients-fab'),
-      ).toBeVisible();
+      await expect(page.getByTestId('product-detail-ingredients-fab')).toBeVisible();
 
       // Verify text content if needed, or just visibility
     });
 
-    test('TC-016: Should allow selection of Size and Dough options', async ({
-      page,
-    }) => {
+    test('TC-016: Should allow selection of Size and Dough options', async ({ page }) => {
       await openApp(page);
       await selectRestaurant(page, 'dodo');
       await openProduct(page, 'pepperoni');
@@ -146,14 +127,10 @@ test.describe('Suite A: User Flows', () => {
       await openCart(page);
 
       // Verify grouping
-      await expect(
-        page.getByTestId('cart-restaurant-header-dodo'),
-      ).toBeVisible();
+      await expect(page.getByTestId('cart-restaurant-header-dodo')).toBeVisible();
     });
 
-    test('TC-021: Should navigate to Product Detail on Edit click', async ({
-      page,
-    }) => {
+    test('TC-021: Should navigate to Product Detail on Edit click', async ({ page }) => {
       await openApp(page);
       await selectRestaurant(page, 'dodo');
       await openProduct(page, 'pepperoni');
@@ -167,9 +144,7 @@ test.describe('Suite A: User Flows', () => {
       await expect(page.getByTestId('product-screen-container')).toBeVisible();
     });
 
-    test('TC-024: Should display success message after checkout', async ({
-      page,
-    }) => {
+    test('TC-024: Should display success message after checkout', async ({ page }) => {
       await openApp(page);
       await selectRestaurant(page, 'dodo');
       await openProduct(page, 'pepperoni');
@@ -181,9 +156,7 @@ test.describe('Suite A: User Flows', () => {
 
       // Verify Success
       await expect(page.getByTestId('success-message')).toBeVisible();
-      await expect(page.getByTestId('success-message')).toHaveText(
-        'Заказ оформлен!',
-      );
+      await expect(page.getByTestId('success-message')).toHaveText('Заказ оформлен!');
     });
   });
 });

@@ -161,7 +161,7 @@ describe('action() helper', () => {
       commit: (target: any) => {
         target.$s(1);
       },
-    } as any);
+    });
 
     expect(warnSpy).toHaveBeenCalledWith(
       '[action] No clock provided. The action will not be automatically triggered.',

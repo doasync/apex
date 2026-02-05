@@ -13,89 +13,17 @@ import {
   getAllowZombieAccess,
   UNREACHABLE,
   RuntimePanic,
+  guardAction,
+  guardEffect,
+  guardStore,
+  guardEvent,
+  type UnreachableStore,
 } from './lifecycle';
-
-/**
- * UnreachableStore<T> - A store that can either hold a value T or UNREACHABLE.
- */
-export type UnreachableStore<T> = T | typeof UNREACHABLE;
-
-
-/**
- * guardAction - Wraps an action with runtime safety checks.
- */
-export function guardAction<T>(
-  action: EventCallable<T>,
-  ctrl: { isActive: boolean },
-  name: string,
-): EventCallable<T> {
-  return new Proxy(action, {
-    apply(target, thisArg, args) {
-      if (!ctrl.isActive) {
-        throw new RuntimePanic(
-          `Attempted to invoke action '${name}' on a disabled model`,
-        );
-      }
-      return Reflect.apply(target, thisArg, args);
-    },
-  });
-}
-
-/**
- * guardEffect - Wraps an effect with runtime safety checks.
- */
-export function guardEffect<P, D, F>(
-  effect: Effect<P, D, F>,
-  ctrl: { isActive: boolean },
-  name: string,
-): Effect<P, D, F> {
-  return new Proxy(effect, {
-    apply(target, thisArg, args) {
-      if (!ctrl.isActive) {
-        throw new RuntimePanic(
-          `Attempted to call effect '${name}' on a disabled model`,
-        );
-      }
-      return Reflect.apply(target, thisArg, args);
-    },
-  });
-}
-
-/**
- * guardStore - Wraps a store with runtime safety checks.
- */
-export function guardStore<T>(
-  store: Store<T>,
-  ctrl: { isActive: boolean },
-  name: string,
-): Store<UnreachableStore<T>> {
-  return store as Store<UnreachableStore<T>>;
-}
-
-/**
- * guardEvent - Wraps an event with runtime safety checks.
- */
-export function guardEvent<T>(
-  event: EventCallable<T>,
-  ctrl: { isActive: boolean },
-  name: string,
-): EventCallable<T> {
-  return new Proxy(event, {
-    apply(target, thisArg, args) {
-      if (!ctrl.isActive) {
-        throw new RuntimePanic(
-          `Attempted to subscribe to event '${name}' on a disabled model`,
-        );
-      }
-      return Reflect.apply(target, thisArg, args);
-    },
-  });
-}
 
 /**
  * createAccessorFactory - Creates a factory for generating guarded units.
  */
-export function createAccessorFactory(ctrl: { isActive: boolean }) {
+export function createAccessorFactory(ctrl: LifecycleCtrl) {
   return {
     action<T>(unit: EventCallable<T>, name: string): EventCallable<T> {
       return guardAction(unit, ctrl, name);
@@ -118,17 +46,22 @@ export function createAccessorFactory(ctrl: { isActive: boolean }) {
 export function getGuardedUnit(
   mem: any[],
   offset: number,
-  ctrl: { isActive: boolean },
+  ctrl: LifecycleCtrl,
   propName: string,
   kind: string,
 ): Unit<any> {
   const unit = mem[offset];
   switch (kind) {
-    case 'action': return guardAction(unit as EventCallable<any>, ctrl, propName);
-    case 'effect': return guardEffect(unit as Effect<any, any, any>, ctrl, propName);
-    case 'event': return guardEvent(unit as EventCallable<any>, ctrl, propName);
-    case 'store': return guardStore(unit as Store<any>, ctrl, propName);
-    default: return unit;
+    case 'action':
+      return guardAction(unit as EventCallable<any>, ctrl, propName);
+    case 'effect':
+      return guardEffect(unit as Effect<any, any, any>, ctrl, propName);
+    case 'event':
+      return guardEvent(unit as EventCallable<any>, ctrl, propName);
+    case 'store':
+      return guardStore(unit as Store<any>, ctrl, propName);
+    default:
+      return unit;
   }
 }
 
@@ -164,7 +97,14 @@ export class GeneratedAccessor {
     const self = this;
     this._lifecycleCache = {
       $active: self.ctrl.isActiveStore,
-      enable: self.ctrl.enable,
+      enable: new Proxy(self.ctrl.enable, {
+        apply(target, thisArg, args) {
+          if (!self.ctrl.isActive) {
+            self.ctrl.verifyDependenciesActive(self.ctrl.setupContext?.deps || {});
+          }
+          return Reflect.apply(target, target, args);
+        },
+      }),
       disable: self.ctrl.disable,
       toggle: self.ctrl.toggle,
     };
@@ -182,6 +122,9 @@ export class GeneratedAccessor {
    * .enable() - Activate the model.
    */
   enable(): void {
+    if (!this.ctrl.isActive) {
+      this.ctrl.verifyDependenciesActive(this.ctrl.setupContext?.deps || {});
+    }
     this.ctrl.enable();
   }
 
@@ -208,10 +151,14 @@ export class GeneratedAccessor {
 
     for (const key in transforms) {
       const transformFn = transforms[key];
-      const unit = (this as any)[key];
+      const unit = this[key];
       if (!unit) continue;
 
-      const rawUnit = (unit as any)[RAW_UNIT] || unit;
+      // Unwrap units: instance[key] returns a safeUnit proxy.
+      // proxy[RAW_UNIT] returns the guardedStore (combine result) or rawStore.
+      // guardedStore[RAW_UNIT] returns the rawStore.
+      let rawUnit = (unit as any)[RAW_UNIT] || unit;
+      if ((rawUnit as any)[RAW_UNIT]) rawUnit = (rawUnit as any)[RAW_UNIT];
 
       if (is.effect(rawUnit)) {
         const wrapper = createEffect((params: any) => rawUnit(transformFn(params)));
@@ -222,22 +169,27 @@ export class GeneratedAccessor {
           return transformFn(v);
         });
       } else if (is.event(rawUnit)) {
-        // If it's an action (targetable), we map the INPUT (prepend)
-        // If it's a plain event, we map the OUTPUT
-        if (is.targetable(rawUnit)) {
-          const wrapper = createEvent();
-          sample({
-            clock: wrapper as any,
-            fn: (p: any) => {
-              // Note: for inputs, UNREACHABLE doesn't usually make sense but we guard anyway
-              if (p === UNREACHABLE) return UNREACHABLE;
-              return transformFn(p);
-            },
-            target: rawUnit as any,
-          } as any);
-          projected[key] = wrapper;
+        // v2.0 transformation logic:
+        // Output mapping (Events/Stores) uses .map()
+        // Input mapping (Actions/Effects) uses .prepend()
+
+        if (is.targetable(unit)) {
+          // v2.0 bidirectional mapping:
+          // Input mapping uses .prepend(), Output mapping uses .map()
+          const input = rawUnit.prepend((p: any) => {
+            if (p === UNREACHABLE) return UNREACHABLE;
+            return transformFn(p);
+          });
+          const output = rawUnit.map((v: any) => {
+            if (v === UNREACHABLE) return UNREACHABLE;
+            return transformFn(v);
+          });
+
+          // v2.0: For targetable units (Actions/Effects), we prioritize INPUT mapping.
+          projected[key] = input;
         } else {
-          projected[key] = (rawUnit as any).map((v: any) => {
+          // Plain event (OUTPUT): Map the output signal
+          projected[key] = rawUnit.map((v: any) => {
             if (v === UNREACHABLE) return UNREACHABLE;
             return transformFn(v);
           });
@@ -248,14 +200,24 @@ export class GeneratedAccessor {
     }
 
     // Copy all other properties from the original instance
-    const internalKeys = ['__', 'api', 'ctrl', 'memory', 'baseOffset', 'map', 'enable', 'disable', 'toggle'];
-    
+    const internalKeys = [
+      '__',
+      'api',
+      'ctrl',
+      'memory',
+      'baseOffset',
+      'map',
+      'enable',
+      'disable',
+      'toggle',
+    ];
+
     // Use Object.getOwnPropertyNames to get all properties including getters from the prototype chain
     let current = this;
     while (current && current !== Object.prototype) {
       for (const propKey of Object.getOwnPropertyNames(current)) {
         if (!(propKey in projected) && !internalKeys.includes(propKey)) {
-          const val = (this as any)[propKey];
+          const val = this[propKey];
           // We want to copy everything that looks like an API property (units, primitive values)
           if (typeof val !== 'function' || is.unit(val)) {
             projected[propKey] = val;
@@ -277,7 +239,9 @@ export class GeneratedAccessor {
             return new Proxy(value, {
               apply(target, thisArg, args) {
                 if (!parentCtrl.isActive) {
-                  throw new RuntimePanic(`⛔ ZOMBIE ACCESS: Attempted to invoke adapter property '${String(prop)}' when original model is disabled.`);
+                  throw new RuntimePanic(
+                    `⛔ ZOMBIE ACCESS: Attempted to invoke adapter property '${String(prop)}' when original model is disabled.`,
+                  );
                 }
                 return Reflect.apply(target as Function, thisArg, args);
               },
@@ -292,27 +256,77 @@ export class GeneratedAccessor {
   }
 }
 
-export interface PropDescriptor { kind: string; offset: number; initial: any; }
-export interface FeatureDescriptor { offset: number; descriptor: ModelDescriptor; }
-export interface ModeCaseDescriptor { offset: number; descriptor: ModelDescriptor; }
-export interface ModeGroupDescriptor { cases: Record<string, ModeCaseDescriptor>; }
-export interface ModeManagerDescriptor { groupName: string; cases: string[]; }
-export interface FeatureManagerDescriptor { key: string; type: 'dynamic' | 'reactive' | 'static'; }
+export interface PropDescriptor {
+  kind: string;
+  offset: number;
+  initial: any;
+  direction?: string;
+}
+export interface FeatureDescriptor {
+  offset: number;
+  descriptor: ModelDescriptor;
+}
+export interface ModeCaseDescriptor {
+  offset: number;
+  descriptor: ModelDescriptor;
+}
+export interface ModeGroupDescriptor {
+  cases: Record<string, ModeCaseDescriptor>;
+}
+export interface ModeManagerDescriptor {
+  groupName: string;
+  cases: string[];
+}
+export interface FeatureManagerDescriptor {
+  key: string;
+  type: 'dynamic' | 'reactive' | 'static';
+}
 
 /**
  * Defines a property on the accessor prototype with zombie protection.
  */
-export function defineProp(prototype: any, key: string, descriptor: PropDescriptor, checkZombie: boolean = true): void {
+export function defineProp(
+  prototype: any,
+  key: string,
+  descriptor: PropDescriptor,
+  checkZombie: boolean = true,
+): void {
   Object.defineProperty(prototype, key, {
     get(this: GeneratedAccessor) {
-      return this.memory[this.baseOffset + descriptor.offset];
-    },
-    set: descriptor.kind === 'val' ? undefined : function (this: GeneratedAccessor, v: any) {
-      if (checkZombie && getConstructionDepth() === 0 && !getAllowZombieAccess() && !this.ctrl.isActive) {
-        throw new Error(`⛔ ZOMBIE WRITE: Attempted to write prop '${key}' to inactive region '${this.ctrl.name}'.`);
+      // Get the value first to check if it's a unit
+      const val = this.memory[this.baseOffset + descriptor.offset];
+      
+      // Relax zombie check: ALLOW access if it's a unit (action, store, event, effect)
+      // Only throw for non-units (primitives) when inactive
+      if (
+        checkZombie &&
+        getConstructionDepth() === 0 &&
+        !getAllowZombieAccess() &&
+        !this.ctrl.isActive &&
+        !is.unit(val)
+      ) {
+        throw new RuntimePanic(
+          `⛔ ZOMBIE ACCESS: Attempted to access prop '${key}' from inactive region '${this.ctrl.name}'.`,
+        );
       }
-      this.memory[this.baseOffset + descriptor.offset] = v;
+      return val;
     },
+    set:
+      descriptor.kind === 'val' || (descriptor.direction && descriptor.direction !== 'bi')
+        ? undefined
+        : function (this: GeneratedAccessor, v: any) {
+            if (
+              checkZombie &&
+              getConstructionDepth() === 0 &&
+              !getAllowZombieAccess() &&
+              !this.ctrl.isActive
+            ) {
+              throw new Error(
+                `⛔ ZOMBIE WRITE: Attempted to write prop '${key}' to inactive region '${this.ctrl.name}'.`,
+              );
+            }
+            this.memory[this.baseOffset + descriptor.offset] = v;
+          },
     enumerable: true,
     configurable: true,
   });
@@ -321,7 +335,12 @@ export function defineProp(prototype: any, key: string, descriptor: PropDescript
 /**
  * Defines a feature property on the accessor prototype.
  */
-export function defineFeature(prototype: any, key: string, descriptor: FeatureDescriptor, instancesSymbol: symbol): void {
+export function defineFeature(
+  prototype: any,
+  key: string,
+  descriptor: FeatureDescriptor,
+  instancesSymbol: symbol,
+): void {
   Object.defineProperty(prototype, key, {
     get(this: GeneratedAccessor) {
       const abs = this.baseOffset + descriptor.offset;
@@ -333,6 +352,13 @@ export function defineFeature(prototype: any, key: string, descriptor: FeatureDe
       }
       const klass = descriptor.descriptor.AccessorClass;
       if (sub.has(klass)) return sub.get(klass);
+
+      // Check if instance already exists in memory (from factory)
+      const existing = this.memory[abs];
+      if (existing instanceof klass) {
+        sub.set(klass, existing);
+        return existing;
+      }
 
       const controllers = (this.memory as any)[CONTROLLERS];
       const featCtrl = controllers?.get(abs);
@@ -348,7 +374,12 @@ export function defineFeature(prototype: any, key: string, descriptor: FeatureDe
 /**
  * Defines a mode group property on the accessor prototype with V2 pattern.
  */
-export function defineModeGroup(prototype: any, groupName: string, modeDescriptor: ModeGroupDescriptor, instancesSymbol: symbol): void {
+export function defineModeGroup(
+  prototype: any,
+  groupName: string,
+  modeDescriptor: ModeGroupDescriptor,
+  instancesSymbol: symbol,
+): void {
   Object.defineProperty(prototype, groupName, {
     get(this: GeneratedAccessor) {
       const gObj: any = {};
@@ -360,6 +391,17 @@ export function defineModeGroup(prototype: any, groupName: string, modeDescripto
           const managers = (self.memory as any)[MANAGERS] as ManagersCache;
           const managerApis = managers?.get(self.baseOffset);
           const modeManager = managerApis?.modes?.[groupName];
+
+          if (!modeManager) {
+            // Fallback for modes that haven't been initialized (e.g. nested modes of inactive case)
+            // or if managers cache is somehow missing this group.
+            return {
+              $current: createStore(null),
+              changed: createEvent(),
+              setMode: createEvent(),
+            };
+          }
+
           return {
             $current: modeManager?.$current,
             changed: modeManager?.changed,
@@ -384,6 +426,13 @@ export function defineModeGroup(prototype: any, groupName: string, modeDescripto
             const klass = caseDesc.descriptor.AccessorClass;
             if (sub.has(klass)) return sub.get(klass);
 
+            // Check if instance already exists in memory (from factory)
+            const existing = self.memory[abs];
+            if (existing instanceof klass) {
+              sub.set(klass, existing);
+              return existing;
+            }
+
             const controllers = (self.memory as any)[CONTROLLERS];
             const caseCtrl = controllers?.get(abs);
             const inst = new klass(self.memory, abs, caseCtrl);
@@ -401,13 +450,18 @@ export function defineModeGroup(prototype: any, groupName: string, modeDescripto
   });
 }
 
-export function defineModeManagers(prototype: any, descriptors: ModeManagerDescriptor[]): void {
-}
+export function defineModeManagers(prototype: any, descriptors: ModeManagerDescriptor[]): void {}
 
-export function defineFeatureManagers(prototype: any, descriptors: FeatureManagerDescriptor[]): void {
-}
+export function defineFeatureManagers(
+  prototype: any,
+  descriptors: FeatureManagerDescriptor[],
+): void {}
 
-export function defineManagersRoot(prototype: any, _modeDescriptors: ModeManagerDescriptor[], _featureDescriptors: FeatureManagerDescriptor[]): void {
+export function defineManagersRoot(
+  prototype: any,
+  _modeDescriptors: ModeManagerDescriptor[],
+  _featureDescriptors: FeatureManagerDescriptor[],
+): void {
   Object.defineProperty(prototype, 'managers', {
     get(this: any) {
       const managers = (this.memory as any)[MANAGERS] as ManagersCache;

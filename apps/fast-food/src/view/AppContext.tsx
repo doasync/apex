@@ -3,13 +3,7 @@ import { AppInstance } from '../models/app';
 
 const AppContext = createContext<AppInstance | null>(null);
 
-export const AppProvider = ({
-  app,
-  children,
-}: {
-  app: AppInstance;
-  children: ReactNode;
-}) => {
+export const AppProvider = ({ app, children }: { app: AppInstance; children: ReactNode }) => {
   return <AppContext.Provider value={app}>{children}</AppContext.Provider>;
 };
 

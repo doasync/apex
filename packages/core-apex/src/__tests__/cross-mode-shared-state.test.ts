@@ -103,8 +103,8 @@ describe('Orchestration Pattern: Cross-Mode Shared State', () => {
 
     // 7. Return to Game mode
     await allSettled(instance.nav.__.setMode, { scope, params: 'game' });
-    
-    // 8. Game mode is now active. 
+
+    // 8. Game mode is now active.
     // In v2.0, state is reset on enter to ensure clean state.
     // So even if it received 'v2' while inactive (if gating was off), it would be reset now.
     expect(scope.getState(instance.nav.game.api.$localStatus)).toBe('idle');
@@ -118,7 +118,7 @@ describe('Orchestration Pattern: Cross-Mode Shared State', () => {
     await allSettled(instance.nav.__.setMode, { scope, params: 'game' });
 
     // 2. Trigger action FROM mode to parent (via mode's API port)
-    await allSettled(instance.nav.game.api.requestStatusChange as any, {
+    await allSettled(instance.nav.game.api.requestStatusChange, {
       scope,
       params: 'updated-from-mode',
     });
@@ -133,7 +133,7 @@ describe('Orchestration Pattern: Cross-Mode Shared State', () => {
 
     // 1. Switch to menu
     await allSettled(instance.nav.__.setMode, { scope, params: 'menu' });
-    
+
     // 2. Check current mode
     expect(scope.getState(instance.nav.__.$current)).toBe('menu');
 

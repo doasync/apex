@@ -10,7 +10,7 @@ const g =
 function safeRequire(mod: string) {
   try {
     // @ts-ignore
-    return typeof require === 'function' ? (global as any).require(mod) : null;
+    return typeof require === 'function' ? global.require(mod) : null;
   } catch {
     return null;
   }

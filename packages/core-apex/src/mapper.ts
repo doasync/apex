@@ -156,9 +156,7 @@ export type ApplyReplacement<T, Replacement, ID extends string = 'T'> = T extend
         ? MapVal
         : T
       : // Case 2: Impure Generic - replacement plus intersection with additional properties
-        (Replacement extends { [K in GID]: infer MapVal }
-          ? MapVal
-          : T) & {
+        (Replacement extends { [K in GID]: infer MapVal } ? MapVal : T) & {
           [K in keyof T as K extends keyof Generic<any> ? never : K]: ApplyReplacement<
             T[K],
             Replacement,
@@ -191,8 +189,8 @@ export type ApplyReplacement<T, Replacement, ID extends string = 'T'> = T extend
                       : T extends readonly any[]
                         ? { [K in keyof T]: ApplyReplacement<T[K], Replacement, ID> }
                         : T extends object
-                            ? {
-                                [K in keyof T]: ApplyReplacement<T[K], Replacement, ID>;
-                              }
-                            : T
+                          ? {
+                              [K in keyof T]: ApplyReplacement<T[K], Replacement, ID>;
+                            }
+                          : T
   : never;

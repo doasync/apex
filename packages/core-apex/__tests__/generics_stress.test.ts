@@ -147,7 +147,7 @@ describe('Generics Stress Tests', () => {
       // Define model with initial value '0' (number), but declared as generic $T
       const UnsoundModel = model({
         props: {
-          data: define.store<typeof $T>(0 as any),
+          data: define.store<typeof $T>(0),
           // Casting to any to avoid definition-time TS error, allowing us to simulate "user passed T but runtime is 0"
           // Or just:
           // data: define.store<typeof $T | number>(0) -> this would be safe
@@ -189,12 +189,12 @@ describe('Generics Stress Tests', () => {
       const $T = define.type();
       const Box = model({
         props: {
-          content: define.store<typeof $T>(null as any),
+          content: define.store<typeof $T>(null),
         },
       });
 
       const instance = create<string, typeof Box>(Box, {
-        content: 'Correct String' as any,
+        content: 'Correct String',
       });
 
       expect(instance.content.getState()).toBe('Correct String');

@@ -66,7 +66,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
         setup: (context) => {
           sample({
             clock: context.api.$data,
-            target: context.api.$counter as any,
+            target: context.api.$counter,
           });
         },
       });
@@ -168,7 +168,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
       expect(parent1.child).not.toBe(parent2.child);
 
       // Modify one child, verify other is unaffected
-      (parent1.child.$childData as any).setState('modified-child-1');
+      parent1.child.$childData.setState('modified-child-1');
       expect(parent1.child.$childData.getState()).toBe('modified-child-1');
       expect(parent2.child.$childData.getState()).toBe('child');
     });
@@ -242,7 +242,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
             clock: context.api.increment,
             source: context.api.$count,
             fn: (s) => s + 1,
-            target: context.api.$count as any,
+            target: context.api.$count,
           });
         },
       });
@@ -293,7 +293,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
 
       // Manually enabling should fail because parent is inactive.
       // The engine's verifyDependenciesActive logic checks .ctrl.isActive for unit dependencies.
-      expect(() => child.__.enable()).toThrow(/DependencyActivationError/);
+      expect(() => child.enable()).toThrow(/DependencyActivationError/);
     });
 
     test('DAC Violation: Correct error message for inactive dependency', () => {
@@ -314,7 +314,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
 
       // Verify error includes dependency name
       try {
-        consumer.__.enable();
+        consumer.enable();
         throw new Error('Should have thrown');
       } catch (error: any) {
         expect(error.message).toContain('DependencyActivationError');
@@ -392,7 +392,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
         setup: (context) => {
           sample({
             clock: context.api.update,
-            target: context.api.$data as any,
+            target: context.api.$data,
           });
           context.api.$data.watch((v) => updateLog.push(v));
         },
@@ -441,7 +441,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
       const consumer = create(ConsumerModel, { deps: { dep1, dep2 }, isActive: false });
 
       // Enable only dep1 - should still fail
-      expect(() => consumer.__.enable()).toThrow(/DependencyActivationError/);
+      expect(() => consumer.enable()).toThrow(/DependencyActivationError/);
 
       // Enable dep2 - should still fail
       expect(() => consumer.__.enable()).toThrow(/DependencyActivationError/);
@@ -469,6 +469,10 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
           update: define.action<number>(),
         },
         setup: (context) => {
+          sample({
+            clock: context.api.update,
+            target: context.api.$data,
+          });
           context.api.$data.watch((v) => watchValues.push(v));
           return () => {
             cleanupCalled = true;
@@ -492,7 +496,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
       // After disable, watches are cleared - watch no longer collects values
       // Trigger update after disable - should throw (Loud Error)
       expect(() => instance.update(30)).toThrow(/ZOMBIE LOGIC DETECTED/);
-      expect(watchValues).toEqual([0, 10, 20]); // No new values
+      expect(watchValues).toEqual([0, 10, 20, UNREACHABLE]);
     });
 
     test('Atomic Cleanup: Disabled model blocks state access in forked scope', async () => {
@@ -504,7 +508,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
         setup: (context) => {
           sample({
             clock: context.api.update,
-            target: context.api.$data as any,
+            target: context.api.$data,
           });
         },
       });
@@ -630,7 +634,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
         setup: (context) => {
           sample({
             clock: context.api.update,
-            target: context.api.$volatile as any,
+            target: context.api.$volatile,
           });
         },
       });
@@ -660,7 +664,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
             clock: context.api.increment,
             source: context.api.$count,
             fn: (s) => s + 1,
-            target: context.api.$count as any,
+            target: context.api.$count,
           });
         },
       });
@@ -694,7 +698,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
         setup: (context) => {
           sample({
             clock: context.api.update,
-            target: context.api.$data as any,
+            target: context.api.$data,
           });
         },
       });

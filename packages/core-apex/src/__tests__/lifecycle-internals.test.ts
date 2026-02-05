@@ -22,12 +22,7 @@ import {
   StoreWritable,
   EventCallable,
 } from 'effector';
-import {
-  model,
-  define,
-  create,
-  UNREACHABLE,
-} from '../../index';
+import { model, define, create, UNREACHABLE } from '../../index';
 
 describe('Section 7.4: Internals & Architecture Tests', () => {
   // =================================================================

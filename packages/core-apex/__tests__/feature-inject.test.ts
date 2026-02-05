@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { createStore, createEvent, fork, allSettled, sample } from 'effector';
-import { model, define, create, unsafeZombieAccess } from '../index';
+import { model, define, create } from '../index';
 
-describe('feature.inject() runtime API', () => {
+describe('Constructor Injection API (v2.0)', () => {
   const Child = model({
     deps: {
       $input: define.store(0),
@@ -23,33 +23,48 @@ describe('feature.inject() runtime API', () => {
     },
   });
 
-  it('should inject dependencies into a dynamic feature', async () => {
-    const Parent = model({
-      features: {
-        child: Child.active(false),
+  it('should support constructor injection on a standalone model', async () => {
+    const $extStore = createStore(100);
+    const extEvent = createEvent<number>();
+    const scope = fork();
+
+    const inst = create(Child, {
+      deps: {
+        $input: $extStore,
+        ev: extEvent,
       },
     });
 
-    const inst = create(Parent);
-    const scope = fork();
+    // Test injection
+    await allSettled(extEvent, { scope, params: 42 });
+    expect(scope.getState(inst.$output)).toBe(42);
+
+    await allSettled($extStore, { scope, params: 200 });
+    expect(scope.getState(inst.$output)).toBe(200);
+  });
+
+  it('should support root-level feature injection (v2.0 Deep Injection)', async () => {
+    const Parent = model({
+      features: {
+        child: Child.active(true),
+      },
+    });
 
     const $extStore = createStore(100);
     const extEvent = createEvent<number>();
+    const scope = fork();
 
-    // Initially child is inactive and deps not injected
-    unsafeZombieAccess(() => {
-      expect(scope.getState(inst.child.$output)).toBe(0);
+    const inst = create({
+      model: Parent,
+      features: {
+        child: {
+          deps: {
+            $input: $extStore,
+            ev: extEvent,
+          },
+        },
+      },
     });
-
-    // Inject
-    expect(inst.features.child).toBeDefined();
-    inst.features.child.inject({
-      $input: $extStore,
-      ev: extEvent,
-    });
-
-    // Activate
-    await allSettled(inst.features.child.enable, { scope });
 
     // Test injection
     await allSettled(extEvent, { scope, params: 42 });
@@ -59,7 +74,47 @@ describe('feature.inject() runtime API', () => {
     expect(scope.getState(inst.child.$output)).toBe(200);
   });
 
-  it('should handle optional dependencies in inject()', async () => {
+  it('should support injection into a private child via create() in setup', async () => {
+    const Parent = model({
+      deps: {
+        $extInput: define.store(0),
+        extEv: define.event<number>(),
+      },
+      setup: ({ deps }) => {
+        // Private child created and wired in setup
+        const child = create(Child, {
+          deps: {
+            $input: deps.$extInput,
+            ev: deps.extEv,
+          },
+          isActive: false,
+        });
+
+        return { child };
+      },
+    });
+
+    const $extStore = createStore(100);
+    const extEvent = createEvent<number>();
+
+    const inst = create(Parent, {
+      deps: {
+        $extInput: $extStore,
+        extEv: extEvent,
+      },
+    });
+
+    const scope = fork();
+
+    // Activate child
+    await allSettled(inst.child.__.enable, { scope });
+
+    // Test injection
+    await allSettled(extEvent, { scope, params: 42 });
+    expect(scope.getState(inst.child.$output)).toBe(42);
+  });
+
+  it('should handle optional dependencies in constructor', async () => {
     const ChildWithOptional = model({
       deps: {
         $opt: define.optional(define.store(0)),
@@ -72,63 +127,56 @@ describe('feature.inject() runtime API', () => {
       },
     });
 
-    const Parent = model({
-      features: {
-        child: ChildWithOptional.active(false),
-      },
-    });
+    // Case 1: Provided
+    const $s = createStore(10);
+    const inst1 = create(ChildWithOptional, { deps: { $opt: $s } });
 
-    const inst = create(Parent);
+    // Case 2: Omitted (uses default or noop)
+    const inst2 = create(ChildWithOptional, { deps: {} });
+
     const scope = fork();
 
-    // Inject without optional dep
-    expect(inst.features.child).toBeDefined();
-    inst.features.child.inject({});
-    await allSettled(inst.features.child.enable, { scope });
-
-    // Should work with noop unit
-    expect(scope.getState(inst.child.$out)).toBe(0);
+    await allSettled($s, { scope, params: 100 });
+    expect(scope.getState(inst1.$out)).toBe(100);
+    expect(scope.getState(inst2.$out)).toBe(0);
   });
 
-  it('should throw if required dependency is missing in inject()', () => {
-    const Parent = model({
-      features: {
-        child: Child.active(false),
-      },
-    });
-
-    const inst = create(Parent);
-    expect(inst.features.child).toBeDefined();
+  it('should throw Error during creation if a required dependency is missing', () => {
     expect(() => {
-      inst.features.child.inject({ $input: createStore(0) } as any); // Missing 'ev'
-    }).toThrow("[Apex] Required dependency 'ev' not provided to inject()");
+      create(Child, {
+        // @ts-expect-error - missing deps
+        deps: { $input: createStore(0) }, // Missing 'ev'
+      });
+    }).toThrow("DependencyActivationError: Dependency 'ev' is inactive.");
   });
 
-  it('should support re-injection (overwriting bindings)', async () => {
-    const Parent = model({
-      features: {
-        child: Child.active(true),
-      },
+  it('should throw DependencyActivationError if a dependency is inactive (DAC Violation)', async () => {
+    const DepModel = model({
+      api: { $val: define.store(1) },
     });
 
-    const inst = create(Parent);
-    const scope = fork();
+    const depInst = create(DepModel, { isActive: false });
 
-    const ev1 = createEvent<number>();
-    const ev2 = createEvent<number>();
+    const Consumer = model({
+      deps: { dep: DepModel },
+      setup: () => {},
+    });
 
-    expect(inst.features.child).toBeDefined();
-    inst.features.child.inject({ $input: createStore(0), ev: ev1 });
-    await allSettled(ev1, { scope, params: 1 });
-    expect(scope.getState(inst.child.$output)).toBe(1);
+    const inst = create(Consumer, {
+      deps: { dep: depInst },
+      isActive: false,
+    });
 
-    // Re-inject
-    inst.features.child.inject({ $input: createStore(0), ev: ev2 });
-    await allSettled(ev2, { scope, params: 2 });
-    expect(scope.getState(inst.child.$output)).toBe(2);
+    expect(() => {
+      inst.__.enable();
+    }).toThrow("DependencyActivationError: Dependency 'dep' is inactive.");
+  });
 
-    // ev1 should still work because bindPort uses sample which adds a new connection
-    await allSettled(ev1, { scope, params: 3 });
-    expect(scope.getState(inst.child.$output)).toBe(3);
+  it('should no longer support late injection (inject() method removed)', () => {
+    const inst = create(Child, {
+      deps: { $input: createStore(0), ev: createEvent() },
+    });
+
+    expect(inst.inject).toBeUndefined();
   });
 });

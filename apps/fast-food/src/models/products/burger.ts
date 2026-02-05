@@ -11,9 +11,7 @@ export const burgerModel = model({
     description: define.store(''),
     composition: define.store(''),
     image: define.store(''),
-    nutritionalInfo: define.store<{ calories: number; weight: number } | null>(
-      null,
-    ),
+    nutritionalInfo: define.store<{ calories: number; weight: number } | null>(null),
     extraIngredients: define.store<IngredientOption[]>([]),
     defaultIngredients: define.store<{ id: string; name: string }[]>([]),
     restaurantId: define.store(''),
@@ -33,9 +31,7 @@ export const burgerModel = model({
       facets.ingredients.$selectedExtras,
       input.extraIngredients,
       (selected, extras) => {
-        const list = Array.isArray(extras)
-          ? extras
-          : Object.values(extras || {});
+        const list = Array.isArray(extras) ? extras : Object.values(extras || {});
         return (list || []).reduce((sum: number, ing: any) => {
           if (selected[ing.id]) return sum + ing.price;
           return sum;
@@ -43,13 +39,9 @@ export const burgerModel = model({
       },
     );
 
-    const $calculatedPrice = combine(
-      input.basePrice,
-      $extrasCost,
-      (base, extras) => {
-        return (base || 0) + (extras || 0);
-      },
-    );
+    const $calculatedPrice = combine(input.basePrice, $extrasCost, (base, extras) => {
+      return (base || 0) + (extras || 0);
+    });
 
     return {
       product: {

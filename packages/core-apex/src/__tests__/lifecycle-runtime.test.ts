@@ -19,12 +19,7 @@ import {
   type EventCallable,
   createEvent,
 } from 'effector';
-import {
-  model,
-  define,
-  create,
-  UNREACHABLE,
-} from '../../index';
+import { model, define, create, UNREACHABLE } from '../../index';
 
 describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
   // =================================================================
@@ -166,11 +161,11 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
     });
 
     const parent = create(ParentModel, { isActive: false });
-    
+
     // In v2, create() activates by default. To test DAC, we must prevent auto-activation.
-    const child = create(ChildModel, { 
-      deps: { parent }, 
-      isActive: false 
+    const child = create(ChildModel, {
+      deps: { parent },
+      isActive: false,
     });
 
     // Manually enabling should fail because parent is inactive.
@@ -204,9 +199,9 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
       setup: (context) => {
         sample({
           clock: context.api.update,
-          target: context.api.$data as any,
+          target: context.api.$data,
         });
-      }
+      },
     });
 
     const instance = create(TestModel);
@@ -215,9 +210,9 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
     await allSettled(instance.update, { params: 42, scope });
     expect(scope.getState(instance.$data)).toBe(42);
 
-    instance.__.disable();
-    
-    // After disable, stores return UNREACHABLE sentinel in scope
+    // After disable (via allSettled to ensure scope propagation), stores return UNREACHABLE
+    await allSettled(instance.__.disable, { scope });
+
     expect(scope.getState(instance.$data)).toBe(UNREACHABLE);
   });
 
@@ -230,13 +225,13 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
       setup: (context) => {
         sample({
           clock: context.api.update,
-          target: context.api.$volatile as any,
+          target: context.api.$volatile,
         });
       },
     });
 
     const instance = create(TestModel);
-    
+
     instance.update('changed');
     expect(instance.$volatile.getState()).toBe('changed');
 

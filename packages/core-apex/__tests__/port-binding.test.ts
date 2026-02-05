@@ -43,7 +43,7 @@ describe('Port Direction Binding', () => {
   describe('Out-port (child -> parent)', () => {
     const Child = model({
       api: {
-        trigger: define.eventCallable<number>(),
+        trigger: define.action<number>(),
       },
       setup: () => {
         // internal logic can trigger it
@@ -77,7 +77,7 @@ describe('Port Direction Binding', () => {
   describe('Bi-port (bidirectional)', () => {
     const Child = model({
       deps: {
-        $shared: define.storeWritable(0),
+        $shared: define.store(0),
       },
       setup: () => {
         // child can update it

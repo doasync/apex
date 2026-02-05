@@ -80,9 +80,9 @@ export const GameModel = model({
     sample({
       source: {
         mode: modes.state.$current,
-        winning: (api as any).state.winning.$color,
-        draw: (api as any).state.draw.$color,
-        losing: (api as any).state.losing.$color,
+        winning: api.state.winning.$color,
+        draw: api.state.draw.$color,
+        losing: api.state.losing.$color,
       },
       fn: ({ mode, winning, draw, losing }: any) => {
         return mode === 'winning' ? winning : mode === 'losing' ? losing : draw;

@@ -11,9 +11,7 @@ export const twisterModel = model({
     description: define.store(''),
     composition: define.store(''),
     image: define.store(''),
-    nutritionalInfo: define.store<{ calories: number; weight: number } | null>(
-      null,
-    ),
+    nutritionalInfo: define.store<{ calories: number; weight: number } | null>(null),
     extraIngredients: define.store<IngredientOption[]>([]),
     defaultIngredients: define.store<{ id: string; name: string }[]>([]),
   },
@@ -33,10 +31,8 @@ export const twisterModel = model({
       facets.ingredients.$selectedExtras,
       input.extraIngredients,
       (selected, extras) => {
-        const options = is.store(extras) ? (extras as any).getState() : extras;
-        const list = Array.isArray(options)
-          ? options
-          : Object.values(options || {});
+        const options = is.store(extras) ? extras.getState() : extras;
+        const list = Array.isArray(options) ? options : Object.values(options || {});
         return (list || []).reduce((sum: number, ing: any) => {
           if (selected[ing.id]) return sum + ing.price;
           return sum;
@@ -44,15 +40,11 @@ export const twisterModel = model({
       },
     );
 
-    const $calculatedPrice = combine(
-      input.basePrice,
-      $extrasCost,
-      (base, extras) => {
-        const b = is.store(base) ? (base as any).getState() : base;
-        const e = is.store(extras) ? (extras as any).getState() : extras;
-        return (b || 0) + (e || 0);
-      },
-    );
+    const $calculatedPrice = combine(input.basePrice, $extrasCost, (base, extras) => {
+      const b = is.store(base) ? base.getState() : base;
+      const e = is.store(extras) ? extras.getState() : extras;
+      return (b || 0) + (e || 0);
+    });
 
     return {
       product: {

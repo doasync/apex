@@ -34,12 +34,9 @@ const LiquidSelector = ({
       {options.map((opt) => {
         // Alias mapping for tests
         const aliases: string[] = [];
-        if (opt.id === '35' || opt.id === 'L' || opt.id === 'large')
-          aliases.push('large');
-        if (opt.id === '30' || opt.id === 'M' || opt.id === 'medium')
-          aliases.push('medium');
-        if (opt.id === '25' || opt.id === 'S' || opt.id === 'small')
-          aliases.push('small');
+        if (opt.id === '35' || opt.id === 'L' || opt.id === 'large') aliases.push('large');
+        if (opt.id === '30' || opt.id === 'M' || opt.id === 'medium') aliases.push('medium');
+        if (opt.id === '25' || opt.id === 'S' || opt.id === 'small') aliases.push('small');
         if (opt.id === 'thin') aliases.push('thin'); // explicit
 
         // Use the first alias if available, otherwise fallback to ID
@@ -99,10 +96,7 @@ export const Match = ({
   mode,
 }: {
   model: ProductInstance;
-  cases: Record<
-    string,
-    React.ComponentType<{ item: ProductInstance; mode: ProductViewMode }>
-  >;
+  cases: Record<string, React.ComponentType<{ item: ProductInstance; mode: ProductViewMode }>>;
   mode: ProductViewMode;
 }) => {
   const variant = useLens(model.activeVariant, null) as string | null;
@@ -123,37 +117,20 @@ export const Match = ({
   return <Component item={model} mode={mode} />;
 };
 
-const CartSummary = ({
-  item,
-  variant,
-}: {
-  item: ProductInstance;
-  variant: string;
-}) => {
+const CartSummary = ({ item, variant }: { item: ProductInstance; variant: string }) => {
   if (variant === 'pizza') {
     const pizza = item as PizzaInstance;
     const sizeId = useLens(pizza.facets.size.$size, '');
     const doughId = useLens(pizza.facets.dough.$dough, '');
     const rawSizes = useLens<SizeOption[]>(pizza.facets.size.$options, []);
-    const rawDoughs = useLens<{ id: string; label: string }[]>(
-      pizza.facets.dough.$options,
-      [],
-    );
+    const rawDoughs = useLens<{ id: string; label: string }[]>(pizza.facets.dough.$options, []);
 
-    const sizesList = Array.isArray(rawSizes)
-      ? rawSizes
-      : Object.values(rawSizes || {});
-    const sizeObj = (sizesList as { id: string; label: string }[]).find(
-      (s) => s.id === sizeId,
-    );
+    const sizesList = Array.isArray(rawSizes) ? rawSizes : Object.values(rawSizes || {});
+    const sizeObj = (sizesList as { id: string; label: string }[]).find((s) => s.id === sizeId);
     const sizeLabel = sizeObj?.label || '';
 
-    const doughsList = Array.isArray(rawDoughs)
-      ? rawDoughs
-      : Object.values(rawDoughs || {});
-    const doughObj = (doughsList as { id: string; label: string }[]).find(
-      (d) => d.id === doughId,
-    );
+    const doughsList = Array.isArray(rawDoughs) ? rawDoughs : Object.values(rawDoughs || {});
+    const doughObj = (doughsList as { id: string; label: string }[]).find((d) => d.id === doughId);
     const doughLabel = doughObj?.label || '';
 
     const selectedExtras = useLens(
@@ -164,27 +141,20 @@ const CartSummary = ({
       pizza.facets.ingredients.$removedDefaults,
       {} as Record<string, boolean>,
     );
-    const rawExtra = useLens<IngredientOption[]>(
-      pizza.input.extraIngredients,
-      [],
-    );
-    const rawDefault = useLens<{ id: string; name: string }[]>(
-      pizza.input.defaultIngredients,
-      [],
-    );
+    const rawExtra = useLens<IngredientOption[]>(pizza.input.extraIngredients, []);
+    const rawDefault = useLens<{ id: string; name: string }[]>(pizza.input.defaultIngredients, []);
 
     const extras = (
-      (Array.isArray(rawExtra)
-        ? rawExtra
-        : Object.values(rawExtra || {})) as IngredientOption[]
+      (Array.isArray(rawExtra) ? rawExtra : Object.values(rawExtra || {})) as IngredientOption[]
     )
       .filter((ing: IngredientOption) => selectedExtras[ing.id])
       .map((ing: IngredientOption) => `+ ${ing.name}`);
 
     const removed = (
-      (Array.isArray(rawDefault)
-        ? rawDefault
-        : Object.values(rawDefault || {})) as { id: string; name: string }[]
+      (Array.isArray(rawDefault) ? rawDefault : Object.values(rawDefault || {})) as {
+        id: string;
+        name: string;
+      }[]
     )
       .filter((ing: { id: string; name: string }) => removedDefaults[ing.id])
       .map((ing: { id: string; name: string }) => `- ${ing.name}`);
@@ -200,25 +170,12 @@ const CartSummary = ({
     );
   }
 
-  if (
-    variant === 'coffee' ||
-    variant === 'drink' ||
-    variant === 'bucket' ||
-    variant === 'snack'
-  ) {
-    const sized = item as
-      | CoffeeInstance
-      | DrinkInstance
-      | BucketInstance
-      | SnackInstance;
+  if (variant === 'coffee' || variant === 'drink' || variant === 'bucket' || variant === 'snack') {
+    const sized = item as CoffeeInstance | DrinkInstance | BucketInstance | SnackInstance;
     const sizeId = useLens(sized.facets.size.$size, '');
     const rawSizes = useLens<SizeOption[]>(sized.facets.size.$options, []);
-    const sizesList = Array.isArray(rawSizes)
-      ? rawSizes
-      : Object.values(rawSizes || {});
-    const sizeObj = (sizesList as { id: string; label: string }[]).find(
-      (s) => s.id === sizeId,
-    );
+    const sizesList = Array.isArray(rawSizes) ? rawSizes : Object.values(rawSizes || {});
+    const sizeObj = (sizesList as { id: string; label: string }[]).find((s) => s.id === sizeId);
     const sizeLabel = sizeObj?.label || '';
 
     let mods = '';
@@ -228,10 +185,7 @@ const CartSummary = ({
         coffee.facets.ingredients.$selectedExtras,
         {} as Record<string, boolean>,
       );
-      const rawAdditions = useLens<IngredientOption[]>(
-        coffee.input.additions,
-        [],
-      );
+      const rawAdditions = useLens<IngredientOption[]>(coffee.input.additions, []);
       mods = (
         (Array.isArray(rawAdditions)
           ? rawAdditions
@@ -244,12 +198,8 @@ const CartSummary = ({
 
     return (
       <div className="space-y-0.5">
-        {sizeLabel && (
-          <div className="text-gray-500 font-medium">{sizeLabel}</div>
-        )}
-        {mods && (
-          <div className="text-gray-400 italic text-[0.7rem]">{mods}</div>
-        )}
+        {sizeLabel && <div className="text-gray-500 font-medium">{sizeLabel}</div>}
+        {mods && <div className="text-gray-400 italic text-[0.7rem]">{mods}</div>}
       </div>
     );
   }
@@ -264,27 +214,20 @@ const CartSummary = ({
       burger.facets.ingredients.$removedDefaults,
       {} as Record<string, boolean>,
     );
-    const rawExtra = useLens<IngredientOption[]>(
-      burger.input.extraIngredients,
-      [],
-    );
-    const rawDefault = useLens<{ id: string; name: string }[]>(
-      burger.input.defaultIngredients,
-      [],
-    );
+    const rawExtra = useLens<IngredientOption[]>(burger.input.extraIngredients, []);
+    const rawDefault = useLens<{ id: string; name: string }[]>(burger.input.defaultIngredients, []);
 
     const extras = (
-      (Array.isArray(rawExtra)
-        ? rawExtra
-        : Object.values(rawExtra || {})) as IngredientOption[]
+      (Array.isArray(rawExtra) ? rawExtra : Object.values(rawExtra || {})) as IngredientOption[]
     )
       .filter((ing: IngredientOption) => selectedExtras[ing.id])
       .map((ing: IngredientOption) => `+ ${ing.name}`);
 
     const removed = (
-      (Array.isArray(rawDefault)
-        ? rawDefault
-        : Object.values(rawDefault || {})) as { id: string; name: string }[]
+      (Array.isArray(rawDefault) ? rawDefault : Object.values(rawDefault || {})) as {
+        id: string;
+        name: string;
+      }[]
     )
       .filter((ing: { id: string; name: string }) => removedDefaults[ing.id])
       .map((ing: { id: string; name: string }) => `- ${ing.name}`);
@@ -304,10 +247,7 @@ const CartSummary = ({
       cocktail.facets.ingredients.$selectedExtras,
       {} as Record<string, boolean>,
     );
-    const rawDecorations = useLens<IngredientOption[]>(
-      cocktail.input.decorations,
-      [],
-    );
+    const rawDecorations = useLens<IngredientOption[]>(cocktail.input.decorations, []);
     const mods = (
       (Array.isArray(rawDecorations)
         ? rawDecorations
@@ -319,9 +259,7 @@ const CartSummary = ({
 
     return (
       <div className="space-y-0.5">
-        {mods && (
-          <div className="text-gray-400 italic text-[0.7rem]">{mods}</div>
-        )}
+        {mods && <div className="text-gray-400 italic text-[0.7rem]">{mods}</div>}
       </div>
     );
   }
@@ -329,25 +267,21 @@ const CartSummary = ({
   return null;
 };
 
-export const PizzaDetails = ({
-  item,
-  mode,
-}: {
-  item: ProductInstance;
-  mode: ProductViewMode;
-}) => {
+export const PizzaDetails = ({ item, mode }: { item: ProductInstance; mode: ProductViewMode }) => {
   const pizza = item as PizzaInstance;
   const size = useLens(pizza.facets.size.$size, '');
   const dough = useLens(pizza.facets.dough.$dough, '');
   const rawSizes = useLens(pizza.facets.size.$options, []);
-  const sizes = (
-    Array.isArray(rawSizes) ? rawSizes : Object.values(rawSizes || {})
-  ) as { id: string; label: string }[];
+  const sizes = (Array.isArray(rawSizes) ? rawSizes : Object.values(rawSizes || {})) as {
+    id: string;
+    label: string;
+  }[];
 
   const rawDoughs = useLens(pizza.facets.dough.$options, []);
-  const doughs = (
-    Array.isArray(rawDoughs) ? rawDoughs : Object.values(rawDoughs || {})
-  ) as { id: string; label: string }[];
+  const doughs = (Array.isArray(rawDoughs) ? rawDoughs : Object.values(rawDoughs || {})) as {
+    id: string;
+    label: string;
+  }[];
 
   const selectedExtras = useLens(
     pizza.facets.ingredients.$selectedExtras,
@@ -359,9 +293,11 @@ export const PizzaDetails = ({
   );
 
   const rawExtra = useLens(pizza.input.extraIngredients, []);
-  const extraIngredients = (
-    Array.isArray(rawExtra) ? rawExtra : Object.values(rawExtra || {})
-  ) as { id: string; name: string; price: number }[];
+  const extraIngredients = (Array.isArray(rawExtra) ? rawExtra : Object.values(rawExtra || {})) as {
+    id: string;
+    name: string;
+    price: number;
+  }[];
 
   const rawDefault = useLens(pizza.input.defaultIngredients, []);
   const defaultIngredients = (
@@ -389,12 +325,7 @@ export const PizzaDetails = ({
       {showSelectors && (
         <div className="space-y-3" data-testid="selector-size-container">
           {sizes.length > 0 ? (
-            <LiquidSelector
-              options={sizes}
-              value={size}
-              onChange={setSize}
-              testIdPrefix="size"
-            />
+            <LiquidSelector options={sizes} value={size} onChange={setSize} testIdPrefix="size" />
           ) : (
             <div
               className="text-red-500 text-xs p-2 bg-red-50 rounded"
@@ -450,11 +381,7 @@ export const PizzaDetails = ({
                       stroke="currentColor"
                       strokeWidth="4"
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M5 13l4 4L19 7"
-                      />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                     </svg>
                   </div>
                 )}
@@ -481,9 +408,7 @@ export const PizzaDetails = ({
       {/* Defaults */}
       {showIngredients && defaultIngredients.length > 0 && (
         <div className="space-y-3">
-          <h3 className="font-bold text-lg text-gray-800">
-            Убрать ингредиенты
-          </h3>
+          <h3 className="font-bold text-lg text-gray-800">Убрать ингредиенты</h3>
           <div className="flex flex-wrap gap-2">
             {defaultIngredients.map((ing: { id: string; name: string }) => (
               <button
@@ -505,11 +430,7 @@ export const PizzaDetails = ({
                     stroke="currentColor"
                     strokeWidth="3"
                   >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M6 18L18 6M6 6l12 12"
-                    />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 )}
               </button>
@@ -521,19 +442,14 @@ export const PizzaDetails = ({
   );
 };
 
-export const DrinkDetails = ({
-  item,
-  mode,
-}: {
-  item: ProductInstance;
-  mode: ProductViewMode;
-}) => {
+export const DrinkDetails = ({ item, mode }: { item: ProductInstance; mode: ProductViewMode }) => {
   const drink = item as DrinkInstance | BucketInstance | SnackInstance;
   const size = useLens(drink.facets.size.$size, '');
   const rawSizes = useLens(drink.facets.size.$options, []);
-  const sizes = (
-    Array.isArray(rawSizes) ? rawSizes : Object.values(rawSizes || {})
-  ) as { id: string; label: string }[];
+  const sizes = (Array.isArray(rawSizes) ? rawSizes : Object.values(rawSizes || {})) as {
+    id: string;
+    label: string;
+  }[];
   const units = useUnit({
     setSize: drink.facets.size.setSize,
   });
@@ -543,31 +459,22 @@ export const DrinkDetails = ({
 
   return (
     <div className="space-y-4">
-      {sizes.length > 0 && (
-        <LiquidSelector options={sizes} value={size} onChange={setSize} />
-      )}
+      {sizes.length > 0 && <LiquidSelector options={sizes} value={size} onChange={setSize} />}
     </div>
   );
 };
 
-export const CoffeeDetails = ({
-  item,
-  mode,
-}: {
-  item: ProductInstance;
-  mode: ProductViewMode;
-}) => {
+export const CoffeeDetails = ({ item, mode }: { item: ProductInstance; mode: ProductViewMode }) => {
   const coffee = item as CoffeeInstance;
   const size = useLens(coffee.facets.size.$size, '');
   const rawSizes = useLens(coffee.facets.size.$options, []);
-  const sizes = (
-    Array.isArray(rawSizes) ? rawSizes : Object.values(rawSizes || {})
-  ) as { id: string; label: string }[];
+  const sizes = (Array.isArray(rawSizes) ? rawSizes : Object.values(rawSizes || {})) as {
+    id: string;
+    label: string;
+  }[];
   const rawAdditions = useLens(coffee.input.additions, []);
   const additions = (
-    Array.isArray(rawAdditions)
-      ? rawAdditions
-      : Object.values(rawAdditions || {})
+    Array.isArray(rawAdditions) ? rawAdditions : Object.values(rawAdditions || {})
   ) as { id: string; name: string; price: number }[];
   const selectedExtras = useLens(
     coffee.facets.ingredients.$selectedExtras,
@@ -616,11 +523,7 @@ export const CoffeeDetails = ({
                       stroke="currentColor"
                       strokeWidth="4"
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M5 13l4 4L19 7"
-                      />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                     </svg>
                   </div>
                 )}
@@ -661,9 +564,7 @@ export const CocktailDetails = ({
   );
   const rawDecorations = useLens(cocktail.input.decorations, []);
   const decorations = (
-    Array.isArray(rawDecorations)
-      ? rawDecorations
-      : Object.values(rawDecorations || {})
+    Array.isArray(rawDecorations) ? rawDecorations : Object.values(rawDecorations || {})
   ) as { id: string; name: string; price: number }[];
   const units = useUnit({
     toggleExtra: cocktail.facets.ingredients.toggleExtra,
@@ -701,11 +602,7 @@ export const CocktailDetails = ({
                       stroke="currentColor"
                       strokeWidth="4"
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M5 13l4 4L19 7"
-                      />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                     </svg>
                   </div>
                 )}
@@ -740,13 +637,7 @@ export const SauceDetails = ({ item }: { item: ProductInstance }) => {
   );
 };
 
-export const BurgerDetails = ({
-  item,
-  mode,
-}: {
-  item: ProductInstance;
-  mode: ProductViewMode;
-}) => {
+export const BurgerDetails = ({ item, mode }: { item: ProductInstance; mode: ProductViewMode }) => {
   const burger = item as BurgerInstance | TwisterInstance;
   const selectedExtras = useLens(
     burger.facets.ingredients.$selectedExtras,
@@ -758,9 +649,11 @@ export const BurgerDetails = ({
   );
 
   const rawExtra = useLens(burger.input.extraIngredients, []);
-  const extraIngredients = (
-    Array.isArray(rawExtra) ? rawExtra : Object.values(rawExtra || {})
-  ) as { id: string; name: string; price: number }[];
+  const extraIngredients = (Array.isArray(rawExtra) ? rawExtra : Object.values(rawExtra || {})) as {
+    id: string;
+    name: string;
+    price: number;
+  }[];
 
   const rawDefault = useLens(burger.input.defaultIngredients, []);
   const defaultIngredients = (
@@ -808,11 +701,7 @@ export const BurgerDetails = ({
                       stroke="currentColor"
                       strokeWidth="4"
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M5 13l4 4L19 7"
-                      />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                     </svg>
                   </div>
                 )}
@@ -839,9 +728,7 @@ export const BurgerDetails = ({
       {/* Defaults */}
       {defaultIngredients.length > 0 && (
         <div className="space-y-3">
-          <h3 className="font-bold text-lg text-gray-800">
-            Убрать ингредиенты
-          </h3>
+          <h3 className="font-bold text-lg text-gray-800">Убрать ингредиенты</h3>
           <div className="flex flex-wrap gap-2">
             {defaultIngredients.map((ing: { id: string; name: string }) => (
               <button
@@ -863,11 +750,7 @@ export const BurgerDetails = ({
                     stroke="currentColor"
                     strokeWidth="3"
                   >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M6 18L18 6M6 6l12 12"
-                    />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 )}
               </button>

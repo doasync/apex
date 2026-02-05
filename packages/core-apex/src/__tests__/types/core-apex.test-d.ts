@@ -5,9 +5,7 @@
  * according to Section 7.1 of DEFINE_SYSTEM_TEST_PLAN.md.
  */
 
-import { 
-  type UnitDefinition 
-} from '../../definitions';
+import { type UnitDefinition } from '../../definitions';
 import {
   ResolveUnitV2,
   ResolveShapeV2,
@@ -21,13 +19,7 @@ import {
   ExtractTypes,
 } from '../../types';
 import { BuiltInLeaf } from '../../mapper';
-import type {
-  Store,
-  Event,
-  Effect,
-  StoreWritable,
-  EventCallable,
-} from 'effector';
+import type { Store, Event, Effect, StoreWritable, EventCallable } from 'effector';
 
 // ============================================================================
 // SECTION 1: Dual-Interface Resolution (Ownership Partition)
@@ -76,13 +68,17 @@ type LoggerApi = {
 type PublicLogger = ResolveShapeV2<LoggerApi, 'public'>;
 type SetupLogger = ResolveShapeV2<LoggerApi, 'setup'>;
 
-type Assert_PublicLogsReadOnly = PublicLogger['logs'] extends StoreWritable<string[]> ? false : true;
+type Assert_PublicLogsReadOnly =
+  PublicLogger['logs'] extends StoreWritable<string[]> ? false : true;
 type Assert_SetupLogsWritable = SetupLogger['logs'] extends StoreWritable<string[]> ? true : false;
 const _2_1_a: Assert_PublicLogsReadOnly = true;
 const _2_1_b: Assert_SetupLogsWritable = true;
 
 // 2.2 MaterializeOne
-type MatStore = MaterializeOne<UnitDefinition<number> & { kind: 'store'; direction: 'in' }, 'public'>;
+type MatStore = MaterializeOne<
+  UnitDefinition<number> & { kind: 'store'; direction: 'in' },
+  'public'
+>;
 type Assert_MatStore = MatStore extends Store<number> ? true : false;
 const _2_2: Assert_MatStore = true;
 
@@ -96,12 +92,14 @@ type GenericConfig = {
   api: {
     $item: UnitDefinition<Generic<'T'>> & { kind: 'store'; direction: 'in' };
     $list: UnitDefinition<Generic<'T'>[]> & { kind: 'store'; direction: 'in' };
-  }
+  };
 };
 
 type ResolvedConfig = ApplyReplacement<GenericConfig, { T: User }>;
-type Assert_ResolvedItem = ResolvedConfig['api']['$item'] extends UnitDefinition<User> ? true : false;
-type Assert_ResolvedList = ResolvedConfig['api']['$list'] extends UnitDefinition<User[]> ? true : false;
+type Assert_ResolvedItem =
+  ResolvedConfig['api']['$item'] extends UnitDefinition<User> ? true : false;
+type Assert_ResolvedList =
+  ResolvedConfig['api']['$list'] extends UnitDefinition<User[]> ? true : false;
 const _3_1_a: Assert_ResolvedItem = true;
 const _3_1_b: Assert_ResolvedList = true;
 
@@ -118,7 +116,8 @@ type MultiConfig = {
   $pair: UnitDefinition<[Generic<'A'>, Generic<'B'>]> & { kind: 'store'; direction: 'in' };
 };
 type ResolvedMulti = ApplyReplacement<MultiConfig, { A: number; B: boolean }>;
-type Assert_MultiResolved = ResolvedMulti['$pair'] extends UnitDefinition<[number, boolean]> ? true : false;
+type Assert_MultiResolved =
+  ResolvedMulti['$pair'] extends UnitDefinition<[number, boolean]> ? true : false;
 const _3_3: Assert_MultiResolved = true;
 
 // ============================================================================
@@ -130,8 +129,8 @@ type DeepApi = {
   level1: {
     level2: {
       $val: UnitDefinition<number> & { kind: 'store'; direction: 'in' };
-    }
-  }
+    };
+  };
 };
 type MatDeep = ResolveShapeV2<DeepApi, 'public'>;
 type Assert_DeepMat = MatDeep['level1']['level2']['$val'] extends Store<number> ? true : false;
@@ -147,8 +146,10 @@ type MockDeps = {
 
 // Test SetupContext behavior
 type MockContext = SetupContext<MockProps, MockDeps, {}, {}>;
-type Assert_ContextApiWritable = MockContext['api']['$v'] extends StoreWritable<number> ? true : false;
-type Assert_ContextDepsCallable = MockContext['deps']['log'] extends EventCallable<string> ? true : false;
+type Assert_ContextApiWritable =
+  MockContext['api']['$v'] extends StoreWritable<number> ? true : false;
+type Assert_ContextDepsCallable =
+  MockContext['deps']['log'] extends EventCallable<string> ? true : false;
 const _4_2_a: Assert_ContextApiWritable = true;
 const _4_2_b: Assert_ContextDepsCallable = true;
 

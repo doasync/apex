@@ -121,7 +121,7 @@ export function override<T, const O extends Record<string, any> = Record<string,
   const result: any = {};
   for (const path in flat) {
     if (!Object.prototype.hasOwnProperty.call(flat, path)) continue;
-    const value = (flat as any)[path];
+    const value = flat[path];
     const keys = path.split('.');
     let current = result;
     for (let i = 0; i < keys.length; i++) {

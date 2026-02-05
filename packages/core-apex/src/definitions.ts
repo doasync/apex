@@ -8,7 +8,16 @@ export { T_MARKER } from './mapper';
  * UnitKind - The kind of unit defined in the API.
  * One of: 'store', 'event', 'action', 'effect'
  */
-export type UnitKind = 'store' | 'event' | 'action' | 'effect' | 'model';
+export type UnitKind =
+  | 'store'
+  | 'storeWritable'
+  | 'event'
+  | 'eventCallable'
+  | 'action'
+  | 'effect'
+  | 'effectCallable'
+  | 'model'
+  | 'derived';
 
 /**
  * UnitDirection - The data flow direction of the unit.
@@ -49,23 +58,64 @@ export interface EffectConfig {
   optional?: boolean;
 }
 
-export type DefStore<T> = { kind: 'store'; direction: 'in'; default?: T; id?: string; optional?: boolean };
-export type DefStoreWritable<T> = { kind: 'storeWritable'; direction: 'bi'; default?: T; id?: string; optional?: boolean };
-export type DefEvent<T> = { kind: 'event'; direction: 'in'; _payload?: T; id?: string; optional?: boolean };
-export type DefEventCallable<T> = { kind: 'eventCallable'; direction: 'out'; _payload?: T; id?: string; optional?: boolean };
-export type DefAction<T> = { kind: 'action'; direction: 'bi'; _payload?: T; id?: string; optional?: boolean };
-export type DefEffect<P, D, F = Error> = { kind: 'effect'; direction: 'in' | 'bi'; _p?: P; _d?: D; _f?: F; id?: string; optional?: boolean };
-export type DefEffectCallable<P, D, F = Error> = { kind: 'effectCallable'; direction: 'out'; _p?: P; _d?: D; _f?: F; id?: string; optional?: boolean };
+export type DefStore<T> = {
+  kind: 'store';
+  direction: 'in';
+  default?: T;
+  id?: string;
+  optional?: boolean;
+};
+export type DefStoreWritable<T> = {
+  kind: 'storeWritable';
+  direction: 'bi';
+  default?: T;
+  id?: string;
+  optional?: boolean;
+};
+export type DefEvent<T> = {
+  kind: 'event';
+  direction: 'in';
+  _payload?: T;
+  id?: string;
+  optional?: boolean;
+};
+export type DefEventCallable<T> = {
+  kind: 'eventCallable';
+  direction: 'out';
+  _payload?: T;
+  id?: string;
+  optional?: boolean;
+};
+export type DefAction<T> = {
+  kind: 'action';
+  direction: 'bi';
+  _payload?: T;
+  id?: string;
+  optional?: boolean;
+};
+export type DefEffect<P, D, F = Error> = {
+  kind: 'effect';
+  direction: 'in' | 'bi';
+  _p?: P;
+  _d?: D;
+  _f?: F;
+  id?: string;
+  optional?: boolean;
+};
+export type DefEffectCallable<P, D, F = Error> = {
+  kind: 'effectCallable';
+  direction: 'out';
+  _p?: P;
+  _d?: D;
+  _f?: F;
+  id?: string;
+  optional?: boolean;
+};
 /**
  * UnitDefinition - A definition of a model unit property.
  * Discriminated union of all possible unit types.
  */
-export type UnitDefinition<
-  T = unknown,
-  P = unknown,
-  D = unknown,
-  F = unknown,
-> =
+export type UnitDefinition<T = unknown, P = unknown, D = unknown, F = unknown> =
   | DefStore<T>
   | DefStoreWritable<T>
   | DefEvent<T>
@@ -123,6 +173,7 @@ export const define = {
     }
     return { kind: 'store', direction: 'in', default: config as T };
   },
+
 
   /**
    * Creates an event definition.
@@ -185,9 +236,7 @@ export const define = {
    * saveData: define.effect<Data, void, Error>({ id: 'save' }),
    * ```
    */
-  effect: <P = any, D = any, F = Error>(
-    config?: EffectConfig,
-  ): DefEffect<P, D, F> => ({
+  effect: <P = any, D = any, F = Error>(config?: EffectConfig): DefEffect<P, D, F> => ({
     kind: 'effect',
     direction: 'bi',
     ...config,
@@ -206,9 +255,7 @@ export const define = {
    * logger: define.optional(define.effect<LogEntry, void>()),
    * ```
    */
-  optional: <T extends UnitDefinition>(
-    definition: T,
-  ): T & { optional: true } => ({
+  optional: <T extends UnitDefinition>(definition: T): T & { optional: true } => ({
     ...definition,
     optional: true,
   }),

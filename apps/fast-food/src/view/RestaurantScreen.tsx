@@ -16,9 +16,7 @@ export const RestaurantScreen = () => {
   return (
     <div className="h-full bg-[#f3f3f7] flex flex-col relative">
       <div className="sticky top-0 bg-white/80 backdrop-blur-md z-20 px-6 py-5 border-b border-gray-100 flex justify-between items-center">
-        <h1 className="text-2xl font-black text-[#333] tracking-tight">
-          Рестораны
-        </h1>
+        <h1 className="text-2xl font-black text-[#333] tracking-tight">Рестораны</h1>
         <div className="w-10"></div>
       </div>
 

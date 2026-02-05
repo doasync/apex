@@ -21,10 +21,10 @@ Since mode cases in v2.0 are materialized statically and currently do not suppor
 
 ### 2.2 Benefits
 
--   **Zero Latency:** Identity-based linking ensures signals move with zero overhead.
--   **Seamless Persistence:** State remains in the parent's Nucleus when modes evaporate.
--   **Isolated Logic:** Mode-specific logic is strictly isolated and created/destroyed on switch.
--   **Explicit Wiring:** All connections are declared in the parent's `setup`, providing a clear map of data flow.
+- **Zero Latency:** Identity-based linking ensures signals move with zero overhead.
+- **Seamless Persistence:** State remains in the parent's Nucleus when modes evaporate.
+- **Isolated Logic:** Mode-specific logic is strictly isolated and created/destroyed on switch.
+- **Explicit Wiring:** All connections are declared in the parent's `setup`, providing a clear map of data flow.
 
 ## 3. Implementation Example
 

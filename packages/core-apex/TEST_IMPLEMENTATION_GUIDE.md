@@ -11,13 +11,16 @@
 The transition to `create()` requires updating all tests that used legacy instantiation methods.
 
 ### 1.1 Immediate Setup Verification
+
 Tests should now verify that `setup()` logic is executed immediately upon calling `create()` for top-level models.
 
 ```typescript
 test('should execute setup immediately', () => {
   let setupCalled = false;
   const MyModel = model({
-    setup: () => { setupCalled = true; }
+    setup: () => {
+      setupCalled = true;
+    },
   });
 
   const instance = create(MyModel);
@@ -27,13 +30,18 @@ test('should execute setup immediately', () => {
 ```
 
 ### 1.2 The `isActive` Option
+
 Verify that models can be created in a disabled state if explicitly requested.
 
 ```typescript
 test('should create model in disabled state', () => {
-  const MyModel = model({ setup: () => { /* ... */ } });
+  const MyModel = model({
+    setup: () => {
+      /* ... */
+    },
+  });
   const instance = create(MyModel, { isActive: false });
-  
+
   expect(instance.$active.getState()).toBe(false);
 });
 ```
@@ -45,6 +53,7 @@ test('should create model in disabled state', () => {
 Mode groups must be tested using the property-based accessor patterns.
 
 ### 2.1 Atomic Transitions
+
 Verify that mode switching triggers the atomic transition sequence without double-triggering events.
 
 ```typescript
@@ -52,13 +61,13 @@ test('should perform atomic transition', () => {
   const log: string[] = [];
   const CaseA = model({ setup: () => log.push('A') });
   const CaseB = model({ setup: () => log.push('B') });
-  
+
   const App = model({
-    modes: { nav: { a: CaseA, b: CaseB } }
+    modes: { nav: { a: CaseA, b: CaseB } },
   });
 
   const app = create(App);
-  
+
   // Transition to A
   app.nav.a.enable();
   expect(app.nav.$current.getState()).toBe('a');
@@ -71,6 +80,7 @@ test('should perform atomic transition', () => {
 ```
 
 ### 2.2 Property Visibility (Public vs Private)
+
 Tests should verify that internal control units (like `enable` on a case) are protected in the public instance but available in the setup context.
 
 ---
@@ -78,6 +88,7 @@ Tests should verify that internal control units (like `enable` on a case) are pr
 ## 3. Ownership & Lifecycle Visibility
 
 ### 3.1 `$active` writability
+
 Verify that `$active` can only be updated within its own `setup`.
 
 ```typescript
@@ -85,8 +96,8 @@ test('should only allow local $active updates', () => {
   const MyModel = model({
     setup: (ctx) => {
       // In setup, this should be valid (writable)
-      ctx.$active.setState(false); 
-    }
+      ctx.$active.setState(false);
+    },
   });
 
   const instance = create(MyModel);
@@ -95,24 +106,25 @@ test('should only allow local $active updates', () => {
 ```
 
 ### 3.2 Logic Evaporation (Z-State)
+
 Verify that subscriptions and nodes are physically removed when an instance is disabled.
 
 ```typescript
 test('should evaporate logic on disable', () => {
   let triggerCount = 0;
   const trigger = createEvent();
-  
+
   const MyModel = model({
     setup: () => {
       sample({ clock: trigger, fn: () => triggerCount++ });
-    }
+    },
   });
 
   const instance = create(MyModel);
   trigger(); // triggerCount = 1
-  
+
   instance.disable();
-  trigger(); 
+  trigger();
   expect(triggerCount).toBe(1); // Subscription was destroyed
 });
 ```
@@ -126,12 +138,12 @@ Ensure `mapGeneric` works correctly with the new `create()` engine.
 ```typescript
 test('should specialize generic blueprint', () => {
   const Template = model({
-    api: { $data: define.store<Generic<'T'>>(null) }
+    api: { $data: define.store<Generic<'T'>>(null) },
   }).mapGeneric({ $data: define.type('T') });
 
   const Specialized = Template.use<string>(); // Blueprint specialization
   const instance = create(Specialized);
-  
+
   // Verify inferred type is string
 });
 ```

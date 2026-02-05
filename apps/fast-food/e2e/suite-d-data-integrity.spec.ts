@@ -20,9 +20,7 @@ test.describe('Suite D: Data Integrity', () => {
   });
 
   test.describe('Section 1.3: Application Isolation', () => {
-    test('Should maintain isolated cart states between two app instances', async ({
-      page,
-    }) => {
+    test('Should maintain isolated cart states between two app instances', async ({ page }) => {
       // TC-001
       // 1. Spawn a new instance
       const addInstanceBtn = page.getByTestId('shell-add-instance-button');
@@ -47,22 +45,16 @@ test.describe('Suite D: Data Integrity', () => {
       const instance1 = page.getByTestId('shell-instance-container-1');
       if (await instance1.isVisible()) {
         // Check if global cart button is hidden in instance 1
-        await expect(
-          instance1.getByTestId('menu-global-cart-button'),
-        ).toBeHidden();
+        await expect(instance1.getByTestId('menu-global-cart-button')).toBeHidden();
       }
 
       // Verify Instance 0 has it
-      await expect(
-        instance0.getByTestId('menu-global-cart-button'),
-      ).toBeVisible();
+      await expect(instance0.getByTestId('menu-global-cart-button')).toBeVisible();
     });
   });
 
   test.describe('Section 4.5: Checkout & Data Snapshot', () => {
-    test('Should persist ordered items snapshot for receipt display', async ({
-      page,
-    }) => {
+    test('Should persist ordered items snapshot for receipt display', async ({ page }) => {
       // TC-003, TC-023
       await selectRestaurant(page, 'dodo');
       await openProduct(page, 'pepperoni');
@@ -91,9 +83,7 @@ test.describe('Suite D: Data Integrity', () => {
   });
 
   test.describe('Section 5.3: Configuration Persistence', () => {
-    test('Should initialize Product Detail with existing item config', async ({
-      page,
-    }) => {
+    test('Should initialize Product Detail with existing item config', async ({ page }) => {
       // TC-031
       await selectRestaurant(page, 'dodo');
       await openProduct(page, 'pepperoni');
@@ -120,9 +110,7 @@ test.describe('Suite D: Data Integrity', () => {
       }
     });
 
-    test('Should update existing cart item in-place on Save', async ({
-      page,
-    }) => {
+    test('Should update existing cart item in-place on Save', async ({ page }) => {
       // TC-032
       // Setup: Add item
       await selectRestaurant(page, 'dodo');
@@ -172,9 +160,7 @@ test.describe('Suite D: Data Integrity', () => {
   });
 
   test.describe('Section 5.5: Receipt Data Integrity', () => {
-    test('Should maintain receipt data integrity after cart changes', async ({
-      page,
-    }) => {
+    test('Should maintain receipt data integrity after cart changes', async ({ page }) => {
       // TC-035
       // 1. Checkout Order A
       await selectRestaurant(page, 'dodo');
@@ -215,9 +201,7 @@ test.describe('Suite D: Data Integrity', () => {
   });
 
   test.describe('Section 5.6: Runtime Validation', () => {
-    test('Should not emit console errors during critical flows', async ({
-      page,
-    }) => {
+    test('Should not emit console errors during critical flows', async ({ page }) => {
       // TC-036
       const errors: string[] = [];
       page.on('console', (msg) => {

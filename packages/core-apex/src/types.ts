@@ -1,17 +1,9 @@
 import type { Store, Event, Effect, StoreWritable, EventCallable, Unit } from 'effector';
 import type { Generic, ApplyReplacement } from './mapper';
-import type {
-  UnitDefinition,
-  UnitKind,
-  UnitDirection,
-} from './definitions';
+import type { UnitDefinition, UnitKind, UnitDirection } from './definitions';
 
 export { T_MARKER, Generic, ApplyReplacement } from './mapper';
-export {
-  UnitDefinition,
-  UnitKind,
-  UnitDirection,
-} from './definitions';
+export { UnitDefinition, UnitKind, UnitDirection } from './definitions';
 
 // ============================================================================
 // V2.0 TYPE SYSTEM - CONTEXT-BASED TYPE RESOLUTION
@@ -26,18 +18,11 @@ export interface TypeMarker<T> {
 export type IsTypeMarker<T> = T extends TypeMarker<any> ? true : false;
 export type IsGeneric<T> = T extends Generic<any> ? true : false;
 
-export type ExtractType<D extends UnitDefinition<any>> = D extends UnitDefinition<infer T, any, any, any>
-  ? T
-  : never;
+export type ExtractType<D extends UnitDefinition<any>> =
+  D extends UnitDefinition<infer T, any, any, any> ? T : never;
 
-export type ExtractTypes<D extends UnitDefinition<any>> = D extends UnitDefinition<
-  infer P,
-  infer D1,
-  infer D2,
-  infer F
->
-  ? [P, D1, D2, F]
-  : never;
+export type ExtractTypes<D extends UnitDefinition<any>> =
+  D extends UnitDefinition<infer P, infer D1, infer D2, infer F> ? [P, D1, D2, F] : never;
 
 export type ResolveUnitV2<
   D extends UnitDefinition<any>,
@@ -53,10 +38,10 @@ export type ResolveUnitV2<
     : D extends { kind: 'action'; direction: 'bi' }
       ? EventCallable<ExtractType<D>>
       : D extends { kind: 'effect'; direction: 'bi' }
-          ? ExtractTypes<D> extends [infer P, infer D1, infer D2, infer F]
-            ? Effect<P, D1, F>
-            : never
-          : never;
+        ? ExtractTypes<D> extends [infer P, infer D1, infer D2, infer F]
+          ? Effect<P, D1, F>
+          : never
+        : never;
 
 export type AnyModel = Model<any, any, any, any, any>;
 
@@ -79,11 +64,12 @@ export type ResolveShapeV2<
         : Api[K];
 };
 
-export type MaterializeOne<T, Ctx extends AccessContextV2 = 'public'> = T extends UnitDefinition<any>
-  ? ResolveUnitV2<T, Ctx>
-  : T extends AnyModel
-    ? Materialize<T, Ctx>
-    : T;
+export type MaterializeOne<T, Ctx extends AccessContextV2 = 'public'> =
+  T extends UnitDefinition<any>
+    ? ResolveUnitV2<T, Ctx>
+    : T extends AnyModel
+      ? Materialize<T, Ctx>
+      : T;
 
 export type MaterializeDeps<
   Deps extends Record<string, any>,
@@ -107,17 +93,18 @@ export type Materialize<M extends AnyModel, Ctx extends AccessContextV2 = 'publi
 
 export type PortDirection = 'in' | 'out' | 'bi';
 export type DefOptional<T extends Definition> = T & { optional: true };
-export type Definition = UnitDefinition<any, any, any, any> | AnyModel;
+export type Definition = UnitDefinition<any, any, any, any> | AnyModel | Generic<any>;
 
 // ============================================================================
 // 2. NEW API TYPES - DYNAMIC FLAT COMPOSITION (V2.0)
 // ============================================================================
 
-export type UnwrapModel<T> = T extends Model<any, any, any, any, any>
-  ? T
-  : T extends { model: infer M extends Model<any, any, any, any, any> }
-  ? M
-  : never;
+export type UnwrapModel<T> =
+  T extends Model<any, any, any, any, any>
+    ? T
+    : T extends { model: infer M extends Model<any, any, any, any, any> }
+      ? M
+      : never;
 
 /**
  * ModeGroupController - Public Switchboard controls for a mode group under `__`.
@@ -198,10 +185,7 @@ export type ModeCase<ModelType extends Model<any, any, any, any, any>> =
 /**
  * ModeGroup - New flat structure for mode groups.
  */
-export type ModeGroup = Record<
-  string,
-  ModeCase<Model<any, any, any, any, any>>
->;
+export type ModeGroup = Record<string, ModeCase<Model<any, any, any, any, any>>>;
 
 export type FeatureDefinition =
   | Model<any, any, any, any, any>
@@ -230,10 +214,11 @@ export type SetupContext<
   deps: ResolveShape<Deps, 'setup'>;
   /** Outputs/State with flat accessors to modes and features */
   api: Flat<
-    ResolveShape<Props, 'setup'> &
-    { [K in keyof Features]: InferInstance<Features[K]> } &
-    { [G in keyof Modes]: {
-        [C in keyof Modes[G]]: InferInstance<UnwrapModel<Modes[G][C]>> & { __: SingleModeLifecycle };
+    ResolveShape<Props, 'setup'> & { [K in keyof Features]: InferInstance<Features[K]> } & {
+      [G in keyof Modes]: {
+        [C in keyof Modes[G]]: InferInstance<UnwrapModel<Modes[G][C]>> & {
+          __: SingleModeLifecycle;
+        };
       } & {
         /** Mode group controller (Private/Writable for owner) */
         __: PrivateModeGroupController;
@@ -252,22 +237,32 @@ export type SetupContext<
 
 export type AccessContext = 'public' | 'setup';
 
-export type ResolveUnit<D, C extends AccessContext = 'public'> =
-  D extends { kind: 'store'; direction: 'in' }
-    ? (C extends 'setup' ? StoreWritable<ExtractType<D>> : Store<ExtractType<D>>)
+export type ResolveUnit<D, C extends AccessContext = 'public'> = D extends {
+  kind: 'store';
+  direction: 'in';
+}
+  ? C extends 'setup'
+    ? StoreWritable<ExtractType<D>>
+    : Store<ExtractType<D>>
   : D extends { kind: 'storeWritable'; direction: 'bi' }
     ? StoreWritable<ExtractType<D>>
-  : D extends { kind: 'action'; direction: 'bi' }
-    ? EventCallable<ExtractType<D>>
-  : D extends { kind: 'event'; direction: 'in' }
-    ? (C extends 'setup' ? EventCallable<ExtractType<D>> : Event<ExtractType<D>>)
-  : D extends { kind: 'eventCallable'; direction: 'out' }
-    ? EventCallable<ExtractType<D>>
-  : D extends { kind: 'effect'; direction: 'in' | 'bi' }
-    ? (ExtractTypes<D> extends [infer P, infer D1, infer D2, infer F] ? Effect<P, D1, F> : Effect<any, any, any>)
-  : D extends { kind: 'effectCallable'; direction: 'out' }
-    ? (ExtractTypes<D> extends [infer P, infer D1, infer D2, infer F] ? Effect<P, D1, F> : Effect<any, any, any>)
-  : never;
+    : D extends { kind: 'action'; direction: 'bi' }
+      ? EventCallable<ExtractType<D>>
+      : D extends { kind: 'event'; direction: 'in' }
+        ? C extends 'setup'
+          ? EventCallable<ExtractType<D>>
+          : Event<ExtractType<D>>
+        : D extends { kind: 'eventCallable'; direction: 'out' }
+          ? EventCallable<ExtractType<D>>
+          : D extends { kind: 'effect'; direction: 'in' | 'bi' }
+            ? ExtractTypes<D> extends [infer P, infer D1, infer D2, infer F]
+              ? Effect<P, D1, F>
+              : Effect<any, any, any>
+            : D extends { kind: 'effectCallable'; direction: 'out' }
+              ? ExtractTypes<D> extends [infer P, infer D1, infer D2, infer F]
+                ? Effect<P, D1, F>
+                : Effect<any, any, any>
+              : never;
 
 export type ResolveShape<S, C extends AccessContext = 'public'> = {
   [K in keyof S]: S[K] extends UnitDefinition<any, any, any, any>
@@ -292,24 +287,35 @@ export type TransformFunction<P, K extends keyof P> =
           ? (val: V_IN) => any
           : (val: any) => any;
 
-export type MappedInstance<P, T> =
-  P & { [K in keyof T]: K extends keyof P
+export type MappedInstance<P, T> = P & {
+  [K in keyof T]: K extends keyof P
     ? P[K] extends Store<any>
-      ? T[K] extends (val: any) => infer R ? Store<R> : never
+      ? T[K] extends (val: any) => infer R
+        ? Store<R>
+        : never
       : P[K] extends Effect<any, any, any>
-        ? T[K] extends (val: infer V_IN) => any ? Effect<V_IN, any, any> : never
+        ? T[K] extends (val: infer V_IN) => any
+          ? Effect<V_IN, any, any>
+          : never
         : P[K] extends EventCallable<any>
-          ? T[K] extends (val: infer V_IN) => any ? EventCallable<V_IN> : never
+          ? T[K] extends (val: infer V_IN) => any
+            ? EventCallable<V_IN>
+            : never
           : P[K] extends Event<any>
-            ? T[K] extends (val: any) => infer R ? Event<R> : never
-            : T[K] extends (val: any) => infer R ? R : never
-    : never };
+            ? T[K] extends (val: any) => infer R
+              ? Event<R>
+              : never
+            : T[K] extends (val: any) => infer R
+              ? R
+              : never
+    : never;
+};
 
 export interface ModelInstanceMethods<P = any> {
   /** Public read-only projection of the instance */
   readonly api: this;
   /** Create an adapter projection with transformations */
-  map<T extends Partial<{[K in keyof P]: TransformFunction<P, K>}>>(
+  map<T extends Partial<{ [K in keyof P]: TransformFunction<P, K> }>>(
     transforms: T,
   ): MappedInstance<P, T>;
 }
@@ -322,28 +328,26 @@ export type InferInstance<M> =
   M extends Model<infer P, infer D, infer F, infer Mo, infer R>
     ? Flat<
         ResolveShape<P, 'public'> &
-        ResolveShape<D, 'public'> &
-        ModelInstanceMethods<ResolveShape<P, 'public'>> &
-          {
+          ResolveShape<D, 'public'> &
+          ModelInstanceMethods<ResolveShape<P, 'public'>> & {
             /** Lifecycle controls for the instance */
             __: InstanceLifecycle;
-          } &
-          {
+          } & {
             [K in keyof F]: F[K] extends Model<any, any, any, any, any>
               ? InferInstance<F[K]>
-              : F[K] extends { model: infer FM extends Model<any, any, any, any, any> }
+              : F[K] extends { model: infer FM }
                 ? InferInstance<FM>
-                : never;
-          } &
-          {
+                : any;
+          } & {
             [G in keyof Mo]: {
-              [K in keyof Mo[G]]: InferInstance<UnwrapModel<Mo[G][K]>> & { __: SingleModeLifecycle };
+              [K in keyof Mo[G]]: InferInstance<UnwrapModel<Mo[G][K]>> & {
+                __: SingleModeLifecycle;
+              };
             } & {
               /** Switchboard controls for the mode group */
               __: ModeGroupController;
             };
-          } &
-          (R extends void | undefined ? {} : 0 extends 1 & R ? {} : R)
+          } & (R extends void | undefined ? {} : 0 extends 1 & R ? {} : R)
       >
     : never;
 
@@ -354,15 +358,32 @@ export type InferInstance<M> =
 export type MappedModel<
   M extends Model<any, any, any, any, any>,
   Mapping extends Record<string, any>,
-> = M extends Model<infer Props, infer Deps, infer Features, infer Modes, infer Result>
-  ? Model<
-      ApplyReplacement<Props, Mapping> extends infer R ? (R extends Record<string, Definition> ? R : any) : any,
-      ApplyReplacement<Deps, Mapping> extends infer R ? (R extends Record<string, Definition> ? R : any) : any,
-      ApplyReplacement<Features, Mapping> extends infer R ? (R extends Record<string, FeatureDefinition> ? R : any) : any,
-      ApplyReplacement<Modes, Mapping> extends infer R ? (R extends Record<string, ModeGroup> ? R : any) : any,
-      Result
-    >
-  : never;
+> =
+  M extends Model<infer Props, infer Deps, infer Features, infer Modes, infer Result>
+    ? Model<
+        ApplyReplacement<Props, Mapping> extends infer R
+          ? R extends Record<string, Definition>
+            ? R
+            : any
+          : any,
+        ApplyReplacement<Deps, Mapping> extends infer R
+          ? R extends Record<string, Definition>
+            ? R
+            : any
+          : any,
+        ApplyReplacement<Features, Mapping> extends infer R
+          ? R extends Record<string, FeatureDefinition>
+            ? R
+            : any
+          : any,
+        ApplyReplacement<Modes, Mapping> extends infer R
+          ? R extends Record<string, ModeGroup>
+            ? R
+            : any
+          : any,
+        Result
+      >
+    : never;
 
 /**
  * Model - The core model type (Blueprint).
@@ -379,7 +400,7 @@ export interface Model<
 
   mapGeneric<Mapping extends Record<string, any>>(
     mapping: Mapping,
-  ): MappedModel<this, Mapping>;
+  ): MappedModel<Model<Props, Deps, Features, Modes, Result>, Mapping>;
 
   active(): FeatureDefinition;
   active(initial: boolean): FeatureDefinition & { __type: 'dynamic'; initial: boolean };
@@ -439,7 +460,7 @@ export interface ModelDescriptor {
   features: Record<string, { offset: number; descriptor: ModelDescriptor }>;
   modes: Record<string, { cases: Record<string, { offset: number; descriptor: ModelDescriptor }> }>;
   totalSize: number;
-  AccessorClass: new (memory: unknown[], baseOffset: number, ctrl?: unknown) => any;
+  AccessorClass: new (memory: unknown[], baseOffset: number, ctrl?: any) => any;
   modeManagers: ModeManagerMetadata[];
   featureManagers: FeatureManagerMetadata[];
 }

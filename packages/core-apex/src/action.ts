@@ -161,11 +161,11 @@ function applyOperations(queue: OperationQueue): void {
     if (!op.target) continue;
 
     // In Effector 23, scopeBind ensures imperative triggers remain within current scope/transaction
-    const trigger = scopeBind(op.target as any, { safe: true });
+    const trigger = scopeBind(op.target, { safe: true });
 
     if (is.store(op.target)) {
-      if (typeof (op.target as any).setState === 'function') {
-        (op.target as any).setState(op.payload);
+      if (typeof op.target.setState === 'function') {
+        op.target.setState(op.payload);
       } else {
         trigger(op.payload);
       }
@@ -302,7 +302,7 @@ export function action<S extends Shape, T extends Shape>(config: ActionConfig<S,
     };
 
     if (filter) {
-      sampleConfig.filter = filter as any;
+      sampleConfig.filter = filter;
     }
 
     if (hasSource) {

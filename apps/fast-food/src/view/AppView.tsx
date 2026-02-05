@@ -17,7 +17,7 @@ const FRAME_BORDER_WIDTH = '8px'; // Added as a parameter to adjust border thick
 export const AppView = () => {
   const { appInstance } = useApp();
   const variant = useUnit(appInstance.activeVariant) as unknown as string;
-  const params = useUnit(appInstance.input.$params) as any;
+  const params = useUnit(appInstance.input.$params);
 
   return (
     <>
@@ -36,9 +36,7 @@ export const AppView = () => {
             style={{ width: FRAME_WIDTH, height: FRAME_HEIGHT }}
           >
             {variant === 'restaurants' && <RestaurantScreen />}
-            {variant === 'menu' && (
-              <Restaurant id={params.restaurantId} variant="full" />
-            )}
+            {variant === 'menu' && <Restaurant id={params.restaurantId} variant="full" />}
             {variant === 'product' && <ProductScreen />}
             {variant === 'cart' && <CartScreen />}
             {variant === 'congrats' && <CheckoutScreen />}

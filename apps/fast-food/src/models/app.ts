@@ -1,23 +1,11 @@
-import {
-  model,
-  define,
-  keyval,
-  serialize,
-  create,
-} from '@effector-model/core-advanced';
+import { model, define, keyval, serialize, create } from '@effector-model/core-advanced';
 import { createFactory, invoke } from '@withease/factories';
 import { createEvent, sample, createEffect, Store } from 'effector';
 import { ProductData } from '../types';
 import { createCartModel, productUnion, CartItem } from './cart';
 
 // --- Types ---
-export type ScreenName =
-  | 'restaurants'
-  | 'menu'
-  | 'product'
-  | 'cart'
-  | 'congrats'
-  | 'globalCart';
+export type ScreenName = 'restaurants' | 'menu' | 'product' | 'cart' | 'congrats' | 'globalCart';
 
 export interface ProductScreenParams {
   mode: 'preview' | 'ingredients';
@@ -73,7 +61,7 @@ const createAppImpl = () => {
           cartModel.remove(id);
           return;
         }
-        const instance = instances[id] as any; // Harvard architecture access pattern
+        const instance = instances[id]; // Harvard architecture access pattern
         const rId = instance?.facets?.product?.$restaurantId;
 
         if (rId === restaurantId) {
@@ -177,7 +165,7 @@ const createAppImpl = () => {
             draft: CartItem;
           } => {
             const data = payload;
-            const model = (productUnion.models as any)[data.type];
+            const model = productUnion.models[data.type];
             const state = model && model.init ? model.init(data) : {};
             const inputData = { ...data, restaurantId: params.restaurantId };
             return {
@@ -198,7 +186,7 @@ const createAppImpl = () => {
                     product: {
                       $name: data.name,
                       $description: data.description,
-                      $composition: (data as any).composition,
+                      $composition: data.composition,
                       $image: data.image,
                       $nutritionalInfo: data.nutritionalInfo,
                       $restaurantId: params.restaurantId,
@@ -220,8 +208,7 @@ const createAppImpl = () => {
           fn: (params, payload) => ({
             screen: 'cart' as const,
             params: {
-              returnToRestaurantId:
-                payload?.restaurantId || params.restaurantId,
+              returnToRestaurantId: payload?.restaurantId || params.restaurantId,
             },
           }),
           target: updateState,
@@ -252,13 +239,8 @@ const createAppImpl = () => {
             params: input.$params,
             draft: draftModel.$state as Store<Record<string, unknown>>,
           },
-          filter: ({
-            params,
-            draft,
-          }: {
-            params: AppParams;
-            draft: Record<string, unknown>;
-          }) => !!params.draftId && !!draft[params.draftId],
+          filter: ({ params, draft }: { params: AppParams; draft: Record<string, unknown> }) =>
+            !!params.draftId && !!draft[params.draftId],
           fn: ({
             params,
             draft,
@@ -272,14 +254,12 @@ const createAppImpl = () => {
             restaurantId?: string;
           } => {
             const instance = draft[params.draftId!];
-            const snapshot = serialize(instance) as any;
+            const snapshot = serialize(instance);
 
             return {
               item: {
                 id: params.editId || crypto.randomUUID(),
-                variant:
-                  ((instance as any)._variant as string) ||
-                  (snapshot.activeVariant as string),
+                variant: (instance._variant as string) || (snapshot.activeVariant as string),
                 input: {
                   ...(snapshot as ProductData),
                   restaurantId: params.restaurantId,
@@ -327,13 +307,9 @@ const createAppImpl = () => {
             cart: cartModel.$state as Store<Record<string, unknown>>,
             params: input.$params,
           },
-          filter: ({ cart }: { cart: Record<string, unknown> }, id: string) =>
-            !!cart[id],
+          filter: ({ cart }: { cart: Record<string, unknown> }, id: string) => !!cart[id],
           fn: (
-            {
-              cart,
-              params,
-            }: { cart: Record<string, unknown>; params: AppParams },
+            { cart, params }: { cart: Record<string, unknown>; params: AppParams },
             id: string,
           ): {
             screen: ScreenName;
@@ -341,7 +317,7 @@ const createAppImpl = () => {
             draft: CartItem;
           } => {
             const item = cart[id];
-            const snapshot = serialize(item) as any;
+            const snapshot = serialize(item);
 
             return {
               screen: 'product' as const,
@@ -354,9 +330,7 @@ const createAppImpl = () => {
               },
               draft: {
                 id: 'draft',
-                variant:
-                  ((item as any)._variant as string) ||
-                  (snapshot.activeVariant as string),
+                variant: (item._variant as string) || (snapshot.activeVariant as string),
                 input: (snapshot.extra || snapshot.input) as ProductData,
                 state: snapshot.facets as Record<string, unknown>,
               },
@@ -439,7 +413,7 @@ const createAppImpl = () => {
   sample({
     clock: commitDraft,
     fn: ({ item, editId, restaurantId }) => {
-      const nextState = { ...(item.state as any) };
+      const nextState = { ...item.state };
       if (!nextState.product) nextState.product = {};
       nextState.product.$restaurantId = restaurantId;
 

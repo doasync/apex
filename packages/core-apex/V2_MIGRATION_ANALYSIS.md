@@ -268,9 +268,9 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
     for (const key in config.deps) {
       props[key] = {
         kind: def.kind,
-        offset: offset++,           // Sequential memory offset
+        offset: offset++, // Sequential memory offset
         initial: def.default ?? def.value,
-        isDep: true,             // Marker for dependency
+        isDep: true, // Marker for dependency
         optional: def.optional || false,
         direction: def.direction,
       };
@@ -285,6 +285,7 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
 ```
 
 **Output:** `ModelDescriptor` containing:
+
 - `props`: Offset table for all properties (deps + api)
 - `features`: Nested descriptors for features
 - `modes`: Mode group case descriptors
@@ -302,14 +303,15 @@ Instances use a **flat array-based memory model**:
 
 ```typescript
 const mem = new Array(desc.totalSize);
-(mem as any)[INSTANCES] = new Map();     // Cache for accessor instances
-(mem as any)[CONTROLLERS] = new Map();   // Lifecycle controllers
-(mem as any)[MANAGERS] = new Map();       // Manager APIs
+(mem as any)[INSTANCES] = new Map(); // Cache for accessor instances
+(mem as any)[CONTROLLERS] = new Map(); // Lifecycle controllers
+(mem as any)[MANAGERS] = new Map(); // Manager APIs
 
 const inst = new desc.AccessorClass(mem, 0, rootCtrl);
 ```
 
 **Benefits:**
+
 - Contiguous memory allocation
 - Efficient offset-based access
 - Support for mode switching and lifecycle management
@@ -385,6 +387,7 @@ modes: {
 ```
 
 **Characteristics:**
+
 - Direct case name to Model mapping
 - Supports optional configuration objects with props/inject
 - Generates Manager API automatically
@@ -405,6 +408,7 @@ modes: {
 ```
 
 **Characteristics:**
+
 - Source/match/cases structure
 - Dynamic mode switching
 - No Manager API support
@@ -433,6 +437,7 @@ interface SingleModeManager {
 #### 3.3.1 Feature Types
 
 **Static Feature (Always Active):**
+
 ```typescript
 features: {
   brain: InternalLogic,  // Direct model reference
@@ -440,6 +445,7 @@ features: {
 ```
 
 **Dynamic Manual Feature (Toggleable):**
+
 ```typescript
 features: {
   logger: Logger.active(false),  // { __type: 'dynamic', model, initial: false }
@@ -447,6 +453,7 @@ features: {
 ```
 
 **Reactive Feature (Externally Controlled):**
+
 ```typescript
 const $enabled = createStore(false);
 
@@ -463,29 +470,31 @@ interface ManualFeatureManager {
   enable: EventCallable<void>;
   disable: EventCallable<void>;
   toggle: EventCallable<void>;
-  changed: Event<{from: boolean; to: boolean}>;
+  changed: Event<{ from: boolean; to: boolean }>;
   inject?: (deps: Record<string, Unit<any>>) => void;
 }
 
 interface ReactiveFeatureManager {
-  $active: Store<boolean>;      // Read-only, linked to $control
-  changed: Event<{from: boolean; to: boolean}>;
+  $active: Store<boolean>; // Read-only, linked to $control
+  changed: Event<{ from: boolean; to: boolean }>;
 }
 ```
 
 ### 3.4 Dependency Injection
 
 **Injection via create():**
+
 ```typescript
 const stats = create({
   model: StatsModel,
   deps: {
-    $isLosing: game.$isLosing,  // Inject from parent instance
+    $isLosing: game.$isLosing, // Inject from parent instance
   },
 });
 ```
 
 **Late Injection via Manager API:**
+
 ```typescript
 // Inside parent's impl
 modes.state.losing.inject({ $score: api.$score });
@@ -500,19 +509,19 @@ Ports are bound based on direction during `bindPort()`:
 ```typescript
 function bindPort(childUnit, parentUnit, direction: PortDirection) {
   switch (direction) {
-    case 'in':   // Parent → Child
+    case 'in': // Parent → Child
       if (is.store(parentRaw) && is.store(childRaw)) {
         sample({ source: parentRaw, target: childRaw });
       }
       break;
 
-    case 'out':  // Child → Parent
+    case 'out': // Child → Parent
       if (is.event(childRaw) && is.event(parentRaw)) {
         sample({ clock: childRaw, target: parentRaw });
       }
       break;
 
-    case 'bi':   // Two-way
+    case 'bi': // Two-way
       if (is.store(childRaw) && is.store(parentRaw)) {
         sample({ source: parentRaw, target: childRaw });
         if (is.targetable(parentRaw)) {
@@ -531,17 +540,18 @@ function bindPort(childUnit, parentUnit, direction: PortDirection) {
 ### 4.1 Definition Types
 
 **Current Definition Types (types.ts:13-54):**
+
 ```typescript
 type Definition =
-  | DefStore<unknown>              // kind: 'store', direction: 'in'
-  | DefStoreWritable<unknown>       // kind: 'storeWritable', direction: 'bi'
-  | DefEvent<unknown>              // kind: 'event', direction: 'in'
-  | DefEventCallable<unknown>       // kind: 'eventCallable', direction: 'out'
-  | DefVal<unknown>               // kind: 'val' (no direction)
-  | DefDerived<unknown>            // kind: 'derived' (no direction)
-  | DefEffect<unknown, unknown, unknown>    // kind: 'effect', direction: 'in'
+  | DefStore<unknown> // kind: 'store', direction: 'in'
+  | DefStoreWritable<unknown> // kind: 'storeWritable', direction: 'bi'
+  | DefEvent<unknown> // kind: 'event', direction: 'in'
+  | DefEventCallable<unknown> // kind: 'eventCallable', direction: 'out'
+  | DefVal<unknown> // kind: 'val' (no direction)
+  | DefDerived<unknown> // kind: 'derived' (no direction)
+  | DefEffect<unknown, unknown, unknown> // kind: 'effect', direction: 'in'
   | DefEffectCallable<unknown, unknown, unknown> // kind: 'effectCallable', direction: 'out'
-  | DefArray<unknown>              // kind: 'array', direction: 'in'
+  | DefArray<unknown>; // kind: 'array', direction: 'in'
 ```
 
 ### 4.2 AccessContext System
@@ -567,6 +577,7 @@ export type ResolveUnit<D, C extends AccessContext = 'public'> = D extends {
 ```
 
 **Key Insight:** The type system enforces:
+
 - Public API: Read-only stores, listen-only events
 - Implementation context: Full write access
 
@@ -654,9 +665,13 @@ function walkAlloc(m: Model, offset: number, overrides: any, ctrl: any, mem: any
     let initial: any;
 
     if (f.kind === 'store' || f.kind === 'storeWritable' || f.kind === 'array') {
-      initial = val !== undefined ? (is.unit(val) ? val : createStore(val))
-                  : createStore(f.initial ?? null);
-      initial = safeUnit(initial, ctrl);  // Wrap in zombie protection
+      initial =
+        val !== undefined
+          ? is.unit(val)
+            ? val
+            : createStore(val)
+          : createStore(f.initial ?? null);
+      initial = safeUnit(initial, ctrl); // Wrap in zombie protection
     }
     // ... handle event, effect, val, derived
 
@@ -723,6 +738,7 @@ function walkLogic(m, instance, offset, isRoot, ctx, mem) {
 #### Phase 3: Static Wiring
 
 **Feature Lifecycle:**
+
 ```typescript
 // Activation logic
 sample({
@@ -742,11 +758,12 @@ sample({
 sample({
   clock: featManager.$active,
   filter: (active) => !active,
-  target: resetEvent,  // Reset all stores in feature
+  target: resetEvent, // Reset all stores in feature
 });
 ```
 
 **Mode Switching (Flat Structure):**
+
 ```typescript
 // Static wiring for each mode case
 for (const cn in modeCases) {
@@ -788,8 +805,12 @@ export function createLifecycleCtrl(name: string, initial: boolean): LifecycleCt
   return {
     isActive: initial,
     name,
-    activate() { this.isActive = true; },
-    deactivate() { this.isActive = false; },
+    activate() {
+      this.isActive = true;
+    },
+    deactivate() {
+      this.isActive = false;
+    },
   };
 }
 ```
@@ -807,7 +828,7 @@ export function resetMemoryState(desc: ModelDescriptor, memory: any[], baseOffse
     if (!f.isDep && (f.kind === 'store' || f.kind === 'array')) {
       const store = memory[baseOffset + f.offset];
       if (is.store(store)) {
-        (store as any).setState(f.initial);  // Reset to initial value
+        (store as any).setState(f.initial); // Reset to initial value
       }
     }
   }
@@ -822,7 +843,12 @@ export function resetMemoryState(desc: ModelDescriptor, memory: any[], baseOffse
 Prevents memory leaks during mode switching:
 
 ```typescript
-export function purgeInstances(memory: any[], instancesSymbol: symbol, startOffset: number, size: number) {
+export function purgeInstances(
+  memory: any[],
+  instancesSymbol: symbol,
+  startOffset: number,
+  size: number,
+) {
   const cache = (memory as any)[instancesSymbol] as InstancesCache;
   if (!cache || !(cache instanceof Map)) return;
 
@@ -864,38 +890,41 @@ Based on [`REDESIGN_DEFINE_SYSTEM_variant-1.md`](packages/core-apex/REDESIGN_DEF
 
 ### 6.3 Simplified Definition API
 
-| Current v1.x          | v2.0 Equivalent   | Notes                          |
-|-----------------------|--------------------|--------------------------------|
-| `define.storeWritable` | -                  | **Removed** (violates Single Owner) |
-| `define.val`          | `define.store`      | **Removed** (redundant)           |
-| `define.array`         | `define.store<T[]>`  | **Removed** (redundant)           |
-| `define.effect`        | -                  | **Removed** (read-only effect odd)   |
-| `define.derived`       | -                  | **Removed** (use sample/combine)      |
-| `define.event`         | `define.event`      | Retained                        |
-| `define.eventCallable` | `define.action`     | **Renamed**                      |
-| `define.effectCallable`| `define.effect`     | **Renamed**                      |
+| Current v1.x            | v2.0 Equivalent     | Notes                               |
+| ----------------------- | ------------------- | ----------------------------------- |
+| `define.storeWritable`  | -                   | **Removed** (violates Single Owner) |
+| `define.val`            | `define.store`      | **Removed** (redundant)             |
+| `define.array`          | `define.store<T[]>` | **Removed** (redundant)             |
+| `define.effect`         | -                   | **Removed** (read-only effect odd)  |
+| `define.derived`        | -                   | **Removed** (use sample/combine)    |
+| `define.event`          | `define.event`      | Retained                            |
+| `define.eventCallable`  | `define.action`     | **Renamed**                         |
+| `define.effectCallable` | `define.effect`     | **Renamed**                         |
 
 **v2.0 Definition Matrix:**
 
-| Method        | Kind       | Direction | Public Type      | Setup Type         |
-|---------------|-----------|-----------|------------------|-------------------|
-| `store()`     | `'store'` | `'in'`    | `Store<T>`        | `StoreWritable<T>` |
-| `event()`     | `'event'` | `'in'`    | `Event<T>`        | `EventCallable<T>` |
-| `action()`    | `'action'`| `'bi'`    | `EventCallable<T>` | `EventCallable<T>` |
-| `effect()`    | `'effect'` | `'bi'`    | `Effect<P,D,F>`   | `Effect<P,D,F>`   |
+| Method     | Kind       | Direction | Public Type        | Setup Type         |
+| ---------- | ---------- | --------- | ------------------ | ------------------ |
+| `store()`  | `'store'`  | `'in'`    | `Store<T>`         | `StoreWritable<T>` |
+| `event()`  | `'event'`  | `'in'`    | `Event<T>`         | `EventCallable<T>` |
+| `action()` | `'action'` | `'bi'`    | `EventCallable<T>` | `EventCallable<T>` |
+| `effect()` | `'effect'` | `'bi'`    | `Effect<P,D,F>`    | `Effect<P,D,F>`    |
 
 ### 6.4 Implementation Phases
 
 **Phase 1: Type System Reconstruction**
+
 - Update `ResolveUnit<Def, Context>` for Public vs Setup view
 - Implement `Materialize<Model>` type mapping
 - Strict deps resolution
 
 **Phase 2: Descriptor Analysis Update**
+
 - Update `analyzeModel()` for new kind strings
 - Calculate offsets for final four unit types
 
 **Phase 3: Factory Runtime Logic**
+
 - Allocation: Create standard units
 - Model Materialization: Recursively instantiate nested models
 - Injection (Identity Logic):
@@ -903,6 +932,7 @@ Based on [`REDESIGN_DEFINE_SYSTEM_variant-1.md`](packages/core-apex/REDESIGN_DEF
   - `'store'`/`'event'` → sample-based wiring
 
 **Phase 4: Collision & Safety Checks**
+
 - Nominal validation for injected units
 - Zombie protection for identity-shared units
 
@@ -912,23 +942,23 @@ Based on [`REDESIGN_DEFINE_SYSTEM_variant-1.md`](packages/core-apex/REDESIGN_DEF
 
 ### 7.1 Definition API Gaps
 
-| Current Definition | v2.0 Status | Impact | Action Required |
-|-------------------|----------------|---------|----------------|
-| `DefStoreWritable` | ❌ Removed | High | Remove from types.ts, update all references |
-| `DefVal` | ❌ Removed | Medium | Remove, replace with `DefStore` |
-| `DefDerived` | ❌ Removed | Low | Remove, derived values via sample/combine |
-| `DefArray` | ❌ Removed | Medium | Remove, replace with `DefStore<T[]>` |
-| `DefEffect` (read-only) | ❌ Removed | Low | Remove, only callable effects remain |
-| `DefEventCallable` | ⚠️ Renamed to `DefAction` | High | Update all references |
-| `DefEffectCallable` | ⚠️ Renamed to `DefEffect` | High | Update all references |
-| `define.storeWritable` | ❌ Remove | High | Remove from definitions.ts |
-| `define.val` | ❌ Remove | Medium | Remove from definitions.ts |
-| `define.array` | ❌ Remove | Medium | Remove from definitions.ts |
-| `define.derived` | ❌ Remove | Low | Remove from definitions.ts |
-| `define.effect` (read-only) | ❌ Remove | Low | Remove from definitions.ts |
-| `define.eventCallable` | ⚠️ Rename to `define.action` | High | Rename in definitions.ts |
-| `define.effectCallable` | ⚠️ Rename to `define.effect` | High | Rename in definitions.ts |
-| `define.action` | ✅ New | High | Add to definitions.ts |
+| Current Definition          | v2.0 Status                  | Impact | Action Required                             |
+| --------------------------- | ---------------------------- | ------ | ------------------------------------------- |
+| `DefStoreWritable`          | ❌ Removed                   | High   | Remove from types.ts, update all references |
+| `DefVal`                    | ❌ Removed                   | Medium | Remove, replace with `DefStore`             |
+| `DefDerived`                | ❌ Removed                   | Low    | Remove, derived values via sample/combine   |
+| `DefArray`                  | ❌ Removed                   | Medium | Remove, replace with `DefStore<T[]>`        |
+| `DefEffect` (read-only)     | ❌ Removed                   | Low    | Remove, only callable effects remain        |
+| `DefEventCallable`          | ⚠️ Renamed to `DefAction`    | High   | Update all references                       |
+| `DefEffectCallable`         | ⚠️ Renamed to `DefEffect`    | High   | Update all references                       |
+| `define.storeWritable`      | ❌ Remove                    | High   | Remove from definitions.ts                  |
+| `define.val`                | ❌ Remove                    | Medium | Remove from definitions.ts                  |
+| `define.array`              | ❌ Remove                    | Medium | Remove from definitions.ts                  |
+| `define.derived`            | ❌ Remove                    | Low    | Remove from definitions.ts                  |
+| `define.effect` (read-only) | ❌ Remove                    | Low    | Remove from definitions.ts                  |
+| `define.eventCallable`      | ⚠️ Rename to `define.action` | High   | Rename in definitions.ts                    |
+| `define.effectCallable`     | ⚠️ Rename to `define.effect` | High   | Rename in definitions.ts                    |
+| `define.action`             | ✅ New                       | High   | Add to definitions.ts                       |
 
 ### 7.2 Type System Gaps
 
@@ -947,14 +977,14 @@ Based on [`REDESIGN_DEFINE_SYSTEM_variant-1.md`](packages/core-apex/REDESIGN_DEF
 **Action:** Implement the `Materialize` type in `types.ts`:
 
 ```typescript
-export type Materialize<M> = M extends Model<any, any, any, any, any>
-  ? ResolveShape<M['_config']['api']>
-  : never;
+export type Materialize<M> =
+  M extends Model<any, any, any, any, any> ? ResolveShape<M['_config']['api']> : never;
 ```
 
 #### 7.2.3 Public Type Enforcement
 
 **Gap:** Currently, `StoreWritable<T>` can appear in public instance via:
+
 - `define.storeWritable` (direction: 'bi')
 - `resolveShape` with context 'public' for direction 'bi'
 
@@ -967,6 +997,7 @@ export type Materialize<M> = M extends Model<any, any, any, any, any>
 **Gap:** The current `bindPort()` function uses `sample()` for all directions, including 'bi'. v2.0 requires identity sharing for 'action' and 'effect' (direction: 'bi').
 
 **Current Implementation:**
+
 ```typescript
 // factory.ts:430 - 'bi' case always uses sample
 case 'bi':
@@ -980,6 +1011,7 @@ case 'bi':
 ```
 
 **Required Implementation:**
+
 ```typescript
 case 'bi':
   if (kind === 'action' || kind === 'effect') {
@@ -1002,6 +1034,7 @@ case 'bi':
 **Current State:** Models are only materialized in `features` and `modes`. Direct model references in `api`/`deps` are not supported.
 
 **Action Required:** Implement recursive model instantiation for:
+
 1. Nested models in `api` (child owns the model instance)
 2. Nested models in `deps` (parent injects the model instance)
 
@@ -1012,6 +1045,7 @@ case 'bi':
 **Impact:** High - affects user-facing API
 
 **Action:**
+
 1. Rename `impl` to `setup` in `ModelConfig` interface
 2. Update `ImplContext` to `SetupContext`
 3. Update all internal references
@@ -1020,6 +1054,7 @@ case 'bi':
 ### 7.4 No-Op Unit Gaps
 
 **Gap:** The `createNoopUnit()` function needs to handle new definition types:
+
 - `'action'` (new)
 - `'effect'` (renamed from effectCallable)
 - Remove support for deprecated types
@@ -1031,19 +1066,19 @@ export function createNoopUnit(def: Definition): any {
   switch (def.kind) {
     case 'store':
       return noopStore(def.default);
-    case 'storeWritable':  // Will be removed in v2.0
+    case 'storeWritable': // Will be removed in v2.0
       return noopStoreWritable(def.default);
     case 'event':
       return noopEvent();
-    case 'action':  // NEW for v2.0
+    case 'action': // NEW for v2.0
       return noopEventCallable();
-    case 'effect':  // Renamed in v2.0 (was effectCallable)
+    case 'effect': // Renamed in v2.0 (was effectCallable)
       return noopEffectCallable();
-    case 'effectCallable':  // Legacy, will be removed
+    case 'effectCallable': // Legacy, will be removed
       return noopEffectCallable();
     case 'val':
     case 'derived':
-    case 'array':  // Will be removed in v2.0
+    case 'array': // Will be removed in v2.0
       return undefined;
   }
 }
@@ -1054,6 +1089,7 @@ export function createNoopUnit(def: Definition): any {
 **Gap:** The `Path` type in [`paths.ts`](packages/core-apex/src/paths.ts:58) may need updates to handle v2.0 definition types (specifically the removal of `storeWritable`).
 
 **Action:** Review and update `PathValue` type:
+
 - Remove `StoreWritable` handling for 'store' kind
 - Ensure compatibility with new definition kinds
 
@@ -1066,6 +1102,7 @@ export function createNoopUnit(def: Definition): any {
 ### 7.7 Documentation Gaps
 
 **Gap:** The README.md is empty. There's no documentation for:
+
 - How to use the current API
 - Migration guide from v1.x to v2.0
 - Examples of common patterns
@@ -1081,13 +1118,14 @@ export function createNoopUnit(def: Definition): any {
 ```typescript
 export const GameModel = model({
   api: {
-    $score: define.storeWritable(0),      // ⚠️ Will be removed
-    updateScore: define.eventCallable<number>(),  // ⚠️ Will be define.action
-    $color: define.storeWritable('gray'),      // ⚠️ Will be removed
-    $activeMode: define.storeWritable('draw'),  // ⚠️ Will be removed
+    $score: define.storeWritable(0), // ⚠️ Will be removed
+    updateScore: define.eventCallable<number>(), // ⚠️ Will be define.action
+    $color: define.storeWritable('gray'), // ⚠️ Will be removed
+    $activeMode: define.storeWritable('draw'), // ⚠️ Will be removed
   },
   // ...
-  impl: ({ api, modes, features }) => {  // ⚠️ Will be renamed to 'setup'
+  impl: ({ api, modes, features }) => {
+    // ⚠️ Will be renamed to 'setup'
     // ...
   },
 });
@@ -1095,11 +1133,11 @@ export const GameModel = model({
 
 **Migration Required for Game-Apex:**
 
-| Current Pattern           | v2.0 Pattern                                    |
-|------------------------|---------------------------------------------------|
-| `define.storeWritable` | `define.store` (public will be read-only)          |
-| `define.eventCallable` | `define.action`                                   |
-| `impl: ({ api }) => {}` | `setup: ({ api }) => {}`                        |
+| Current Pattern         | v2.0 Pattern                              |
+| ----------------------- | ----------------------------------------- |
+| `define.storeWritable`  | `define.store` (public will be read-only) |
+| `define.eventCallable`  | `define.action`                           |
+| `impl: ({ api }) => {}` | `setup: ({ api }) => {}`                  |
 
 ---
 
@@ -1108,12 +1146,14 @@ export const GameModel = model({
 ### 8.1 Migration Phases
 
 #### Phase 1: Type System Updates (Non-Breaking)
+
 1. Add new definition types (`DefAction`)
 2. Add deprecated markers to old types
 3. Update `ResolveUnit` for v2.0 semantics
 4. Keep legacy compatibility flags
 
 #### Phase 2: API Transition (Breaking Change)
+
 1. Add new `define.action()` method
 2. Add deprecation warnings for:
    - `define.storeWritable`
@@ -1124,11 +1164,13 @@ export const GameModel = model({
 3. Publish migration guide
 
 #### Phase 3: Factory Logic Updates
+
 1. Implement identity sharing for `action`/`effect`
 2. Update no-op unit handling
 3. Update port binding logic
 
 #### Phase 4: Cleanup (Major Breaking Change)
+
 1. Remove deprecated definition methods
 2. Remove deprecated type definitions
 3. Rename `impl` to `setup`
@@ -1136,7 +1178,7 @@ export const GameModel = model({
 
 ### 8.2 Migration Guide Structure
 
-```markdown
+````markdown
 # Migration Guide: v1.x → v2.0
 
 ## Breaking Changes
@@ -1144,13 +1186,16 @@ export const GameModel = model({
 ### 1. `storeWritable` → `store` with Read-Only Public API
 
 **Before:**
+
 ```typescript
 api: {
   $value: define.storeWritable(0),
 }
 ```
+````
 
 **After:**
+
 ```typescript
 api: {
   $value: define.store(0),  // Public: read-only Store<T>
@@ -1163,6 +1208,7 @@ setup: ({ api }) => {
 ### 2. `eventCallable` → `action`
 
 **Before:**
+
 ```typescript
 api: {
   trigger: define.eventCallable<void>(),
@@ -1170,6 +1216,7 @@ api: {
 ```
 
 **After:**
+
 ```typescript
 api: {
   trigger: define.action<void>(),  // Public: EventCallable<T>
@@ -1179,6 +1226,7 @@ api: {
 ### 3. `impl` → `setup`
 
 **Before:**
+
 ```typescript
 model({
   api: {...},
@@ -1189,6 +1237,7 @@ model({
 ```
 
 **After:**
+
 ```typescript
 model({
   api: {...},
@@ -1211,6 +1260,7 @@ model({
 2. **Identity-Based Wiring**: Zero-latency connections for actions/effects
 3. **Simpler API**: Fewer definition methods, clearer semantics
 4. **Better Type Safety**: Public API is read-only by default
+
 ```
 
 ### 8.3 Testing Strategy
@@ -1307,3 +1357,4 @@ model({
 ---
 
 *End of Analysis*
+```

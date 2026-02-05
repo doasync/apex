@@ -13,6 +13,7 @@
  * 5. Type Marker Tests - Tests for TypeMarker and Generic types
  */
 
+import { test, expect } from 'vitest';
 import { define, type UnitDefinition, type UnitKind, type UnitDirection } from '../definitions';
 import {
   AccessContextV2,
@@ -55,7 +56,9 @@ const _storeDefAssertion: StoreDefType = storeDef;
 type StoreDefCheck = StoreDefType extends {
   kind: 'store';
   direction: 'in';
-} ? true : false;
+}
+  ? true
+  : false;
 const _storeDefCheck = true as StoreDefCheck;
 
 // Test that define.event returns UnitDefinition<string>
@@ -67,7 +70,9 @@ const _eventDefAssertion: EventDefType = eventDef;
 type EventDefCheck = EventDefType extends {
   kind: 'event';
   direction: 'in';
-} ? true : false;
+}
+  ? true
+  : false;
 const _eventDefCheck = true as EventDefCheck;
 
 // Test that define.action returns UnitDefinition<boolean>
@@ -79,7 +84,9 @@ const _actionDefAssertion: ActionDefType = actionDef;
 type ActionDefCheck = ActionDefType extends {
   kind: 'action';
   direction: 'bi';
-} ? true : false;
+}
+  ? true
+  : false;
 const _actionDefCheck = true as ActionDefCheck;
 
 // Test that define.effect returns UnitDefinition<void, string, Error>
@@ -91,7 +98,9 @@ const _effectDefAssertion: EffectDefType = effectDef;
 type EffectDefCheck = EffectDefType extends {
   kind: 'effect';
   direction: 'bi';
-} ? true : false;
+}
+  ? true
+  : false;
 const _effectDefCheck = true as EffectDefCheck;
 
 // Test define.store with default value
@@ -104,7 +113,9 @@ type StoreDefaultCheck = StoreWithDefaultType extends {
   kind: 'store';
   direction: 'in';
   default: number;
-} ? true : false;
+}
+  ? true
+  : false;
 const _storeDefaultCheck = true as StoreDefaultCheck;
 
 // Test define.optional wrapper
@@ -242,15 +253,13 @@ type MatPublicEventCheck = MaterializedPublic['event'] extends Event<string> ? t
 const _matPublicEvent: MatPublicEventCheck = true;
 
 // Verify action is callable
-type MatPublicActionCheck = MaterializedPublic['action'] extends EventCallable<boolean>
-  ? true
-  : false;
+type MatPublicActionCheck =
+  MaterializedPublic['action'] extends EventCallable<boolean> ? true : false;
 const _matPublicAction: MatPublicActionCheck = true;
 
 // Verify effect is callable
-type MatPublicEffectCheck = MaterializedPublic['effect'] extends Effect<void, string, Error>
-  ? true
-  : false;
+type MatPublicEffectCheck =
+  MaterializedPublic['effect'] extends Effect<void, string, Error> ? true : false;
 const _matPublicEffect: MatPublicEffectCheck = true;
 
 // Test materialization in setup context using ResolveShapeV2
@@ -265,15 +274,13 @@ type MatSetupEventCheck = MaterializedSetup['event'] extends EventCallable<strin
 const _matSetupEvent: MatSetupEventCheck = true;
 
 // Verify action is callable (same as public)
-type MatSetupActionCheck = MaterializedSetup['action'] extends EventCallable<boolean>
-  ? true
-  : false;
+type MatSetupActionCheck =
+  MaterializedSetup['action'] extends EventCallable<boolean> ? true : false;
 const _matSetupAction: MatSetupActionCheck = true;
 
 // Verify effect is callable (same as public)
-type MatSetupEffectCheck = MaterializedSetup['effect'] extends Effect<void, string, Error>
-  ? true
-  : false;
+type MatSetupEffectCheck =
+  MaterializedSetup['effect'] extends Effect<void, string, Error> ? true : false;
 const _matSetupEffect: MatSetupEffectCheck = true;
 
 // Test that public materialization does not include writable store
@@ -305,23 +312,19 @@ type TestDeps = {
 };
 
 type MaterializedDepsPublic = MaterializeDeps<TestDeps, 'public'>;
-type MatDepsPublicStoreCheck = MaterializedDepsPublic['depStore'] extends Store<number>
-  ? true
-  : false;
+type MatDepsPublicStoreCheck =
+  MaterializedDepsPublic['depStore'] extends Store<number> ? true : false;
 const _matDepsPublicStore: MatDepsPublicStoreCheck = true;
-type MatDepsPublicEventCheck = MaterializedDepsPublic['depEvent'] extends Event<string>
-  ? true
-  : false;
+type MatDepsPublicEventCheck =
+  MaterializedDepsPublic['depEvent'] extends Event<string> ? true : false;
 const _matDepsPublicEvent: MatDepsPublicEventCheck = true;
 
 type MaterializedDepsSetup = MaterializeDeps<TestDeps, 'setup'>;
-type MatDepsSetupStoreCheck = MaterializedDepsSetup['depStore'] extends StoreWritable<number>
-  ? true
-  : false;
+type MatDepsSetupStoreCheck =
+  MaterializedDepsSetup['depStore'] extends StoreWritable<number> ? true : false;
 const _matDepsSetupStore: MatDepsSetupStoreCheck = true;
-type MatDepsSetupEventCheck = MaterializedDepsSetup['depEvent'] extends EventCallable<string>
-  ? true
-  : false;
+type MatDepsSetupEventCheck =
+  MaterializedDepsSetup['depEvent'] extends EventCallable<string> ? true : false;
 const _matDepsSetupEvent: MatDepsSetupEventCheck = true;
 
 // ============================================================================
@@ -384,15 +387,12 @@ type NestedStructure = {
 };
 
 type ReplacedNestedStructure = ApplyReplacement<NestedStructure, { T: number }>;
-const _replacedNestedStore: ReplacedNestedStructure['store'] extends Store<number>
-  ? true
-  : false = true;
-const _replacedNestedItems: ReplacedNestedStructure['items'] extends Array<number>
-  ? true
-  : false = true;
-const _replacedNestedEvent: ReplacedNestedStructure['event'] extends Event<number>
-  ? true
-  : false = true;
+const _replacedNestedStore: ReplacedNestedStructure['store'] extends Store<number> ? true : false =
+  true;
+const _replacedNestedItems: ReplacedNestedStructure['items'] extends Array<number> ? true : false =
+  true;
+const _replacedNestedEvent: ReplacedNestedStructure['event'] extends Event<number> ? true : false =
+  true;
 
 // Test deeply nested object with generic
 type DeepNested = {
@@ -519,19 +519,19 @@ const _defineTypeK: typeof genericK extends Generic<'K'> ? true : false = true;
 
 // Test IsTypeMarker type guard
 type IsMarkerType = IsTypeMarker<TypeMarker<number>>;
-const _isMarkerType = true as (IsMarkerType extends true ? true : false);
+const _isMarkerType = true as IsMarkerType extends true ? true : false;
 
 type IsGenericType = IsTypeMarker<Generic<'T'>>;
-const _isGenericType = true as (IsGenericType extends true ? true : false);
+const _isGenericType = true as IsGenericType extends true ? true : false;
 
 type IsNotMarkerType = IsTypeMarker<number>;
-const _isNotMarkerType = true as (IsNotMarkerType extends false ? true : false);
+const _isNotMarkerType = true as IsNotMarkerType extends false ? true : false;
 
 type IsNotMarkerType2 = IsTypeMarker<string>;
-const _isNotMarkerType2 = true as (IsNotMarkerType2 extends false ? true : false);
+const _isNotMarkerType2 = true as IsNotMarkerType2 extends false ? true : false;
 
 type IsNotMarkerType3 = IsTypeMarker<Array<number>>;
-const _isNotMarkerType3 = true as (IsNotMarkerType3 extends false ? true : false);
+const _isNotMarkerType3 = true as IsNotMarkerType3 extends false ? true : false;
 
 // Test IsGeneric type guard
 type IsGenericCheck1 = IsGeneric<Generic<'T'>>;
@@ -664,25 +664,21 @@ type CompleteModelApi = {
 type CompletePublicShape = ResolveShapeV2<CompleteModelApi, 'public'>;
 type CompletePublicCountCheck = CompletePublicShape['$count'] extends Store<number> ? true : false;
 const _completePublicCount: CompletePublicCountCheck = true;
-type CompletePublicIncrementCheck = CompletePublicShape['increment'] extends EventCallable<number>
-  ? true
-  : false;
+type CompletePublicIncrementCheck =
+  CompletePublicShape['increment'] extends EventCallable<number> ? true : false;
 const _completePublicIncrement: CompletePublicIncrementCheck = true;
 type CompletePublicResetCheck = CompletePublicShape['reset'] extends Event<void> ? true : false;
 const _completePublicReset: CompletePublicResetCheck = true;
-type CompletePublicFetchUserCheck = CompletePublicShape['fetchUser'] extends Effect<number, User, Error>
-  ? true
-  : false;
+type CompletePublicFetchUserCheck =
+  CompletePublicShape['fetchUser'] extends Effect<number, User, Error> ? true : false;
 const _completePublicFetchUser: CompletePublicFetchUserCheck = true;
 
 type CompleteSetupShape = ResolveShapeV2<CompleteModelApi, 'setup'>;
-type CompleteSetupCountCheck = CompleteSetupShape['$count'] extends StoreWritable<number>
-  ? true
-  : false;
+type CompleteSetupCountCheck =
+  CompleteSetupShape['$count'] extends StoreWritable<number> ? true : false;
 const _completeSetupCount: CompleteSetupCountCheck = true;
-type CompleteSetupResetCheck = CompleteSetupShape['reset'] extends EventCallable<void>
-  ? true
-  : false;
+type CompleteSetupResetCheck =
+  CompleteSetupShape['reset'] extends EventCallable<void> ? true : false;
 const _completeSetupReset: CompleteSetupResetCheck = true;
 
 // Test model with generic types - Use ApplyReplacement to resolve generics
@@ -694,22 +690,24 @@ type GenericModelApi = {
 
 type MaterializedGenericApi = ApplyReplacement<GenericModelApi, { T: string; P: number; R: User }>;
 
-type MaterializedGenericDataCheck = MaterializedGenericApi['$data'] extends Store<string>
-  ? true
-  : false;
+type MaterializedGenericDataCheck =
+  MaterializedGenericApi['$data'] extends Store<string> ? true : false;
 const _materializedGenericData: MaterializedGenericDataCheck = true;
-type MaterializedGenericProcessCheck = MaterializedGenericApi['process'] extends EventCallable<string>
-  ? true
-  : false;
+type MaterializedGenericProcessCheck =
+  MaterializedGenericApi['process'] extends EventCallable<string> ? true : false;
 const _materializedGenericProcess: MaterializedGenericProcessCheck = true;
-type MaterializedGenericGetResultCheck = MaterializedGenericApi['getResult'] extends Effect<number, User, Error>
-  ? true
-  : false;
+type MaterializedGenericGetResultCheck =
+  MaterializedGenericApi['getResult'] extends Effect<number, User, Error> ? true : false;
 const _materializedGenericGetResult: MaterializedGenericGetResultCheck = true;
 
 // ============================================================================
 // EXPORTS
 // ============================================================================
+
+// Runtime test to satisfy Vitest
+test('type system compilation check', () => {
+  expect(true).toBe(true);
+});
 
 // Export test utilities for use in other test files
 export type {

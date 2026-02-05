@@ -64,7 +64,6 @@ provides a specific, opinionated implementation of it.
 - **Business Logic vs. UI Logic:** Effector's primary goal is to provide a
   framework for describing the business logic of an application, completely
   independent of the UI. The UI's role is simplified to two things:
-
   1.  Displaying state derived from Effector stores.
   2.  Triggering Effector events in response to user interactions. This makes
       the core application logic portable, framework-agnostic, and easier to
@@ -243,11 +242,7 @@ two primary tools for it:
   ```typescript
   const $firstName = createStore('John');
   const $lastName = createStore('Doe');
-  const $fullName = combine(
-    $firstName,
-    $lastName,
-    (first, last) => `${first} ${last}`,
-  );
+  const $fullName = combine($firstName, $lastName, (first, last) => `${first} ${last}`);
   ```
 
 **Architectural Implication:** Derived stores should be your default tool for
@@ -309,9 +304,7 @@ Events are composable, allowing you to create complex, declarative data flows.
 
   ```typescript
   const formSubmitted = createEvent<FormData>();
-  const userEmailSubmitted = formSubmitted.map((formData) =>
-    formData.get('email'),
-  );
+  const userEmailSubmitted = formSubmitted.map((formData) => formData.get('email'));
   ```
 
 - **`.filter({ fn })`:** Creates a _new, derived event_ that fires only if the
@@ -438,10 +431,7 @@ amount of boilerplate code. You no longer need to manually manage `isLoading`,
 ```typescript
 const $user = createStore(null).on(fetchUserFx.doneData, (_, user) => user);
 const $isLoading = fetchUserFx.pending;
-const $error = createStore(null).on(
-  fetchUserFx.failData,
-  (_, error) => error.message,
-);
+const $error = createStore(null).on(fetchUserFx.failData, (_, error) => error.message);
 ```
 
 The UI can then subscribe to these three stores to render a complete, robust
@@ -769,9 +759,7 @@ isolated scope.
   ```typescript
   test('login should succeed with correct credentials', async () => {
     const scope = fork({
-      handlers: [
-        [loginFx, async (credentials) => ({ id: '1', name: 'Test User' })],
-      ],
+      handlers: [[loginFx, async (credentials) => ({ id: '1', name: 'Test User' })]],
     });
 
     await allSettled(loginFx, { scope, params: { user: 'test', pass: '123' } });

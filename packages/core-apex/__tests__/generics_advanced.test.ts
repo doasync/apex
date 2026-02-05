@@ -44,7 +44,7 @@ describe('Advanced Generic Scenarios', () => {
     it('should substitute generics in deeply nested models', () => {
       const $T = define.type();
 
-      const Level3 = model({ props: { val: define.store<typeof $T>(0 as any) } });
+      const Level3 = model({ props: { val: define.store<typeof $T>(0) } });
       const Level2 = model({ features: { deep: Level3 } });
       const Level1 = model({ features: { deeper: Level2 } });
 
@@ -239,7 +239,7 @@ describe('Advanced Generic Scenarios', () => {
         const ComplexModel = model({
           props: {
             val: define.store<typeof $T | null>(null),
-            arr: define.array<typeof $T>(),
+            arr: define.store<(typeof $T)[]>([]),
             evt: define.event<typeof $T>(),
             fx: define.effect<typeof $T, typeof $T, Error>(),
           },

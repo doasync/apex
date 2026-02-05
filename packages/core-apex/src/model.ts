@@ -83,7 +83,7 @@ export function model<
   config: ModelConfig<Props, deps, Features, Modes, Result> &
     ValidateConfig<Props, Features, Modes>,
 ): Model<Props, deps, Features, Modes, Result> {
-  const $descriptor = analyzeModel(config as any);
+  const $descriptor = analyzeModel(config);
 
   // Strict Fail-Fast Runtime Collision Checks
   // These provide runtime validation in addition to compile-time checks
@@ -122,7 +122,7 @@ export function model<
   };
 
   // Attach active() method to model instance
-  (baseObj as any).active = function (
+  baseObj.active = function (
     this: Model<any, any, any, any, any>,
     initialOrControl?: boolean | Store<boolean>,
   ) {
@@ -132,13 +132,14 @@ export function model<
   // Attach mapGeneric() method to model instance
   // This creates a new "template" from an existing model definition
   // by marking certain properties as generic type parameters
-  (baseObj as any).mapGeneric = function (
+  baseObj.mapGeneric = function (
     this: Model<any, any, any, any, any>,
     mapping: GenericMapping,
   ): Model<any, any, any, any, any> {
-    // Store generic mapping on the model for later use
-    (this as any).__genericMapping = mapping;
-    return this;
+    // Return a new object to avoid mutation (Blueprint pattern)
+    const cloned = Object.assign(Object.create(Object.getPrototypeOf(this)), this);
+    cloned.__genericMapping = mapping;
+    return cloned;
   };
 
   // NOTE: In v2.0, Model.use() is REMOVED

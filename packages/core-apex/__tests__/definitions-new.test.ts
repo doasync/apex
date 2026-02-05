@@ -5,42 +5,42 @@ import { create } from '../src/factory';
 import { is, fork } from 'effector';
 
 describe('New Definition Types', () => {
-  describe('storeWritable', () => {
+  describe('store', () => {
     it('should create correct definition', () => {
-      const def = define.storeWritable(10);
+      const def = define.store(10);
       expect(def).toEqual({
-        kind: 'storeWritable',
-        direction: 'bi',
+        kind: 'store',
+        direction: 'in',
         default: 10,
       });
     });
 
-    it('should be resolved to StoreWritable', () => {
+    it('should be resolved to Store', () => {
       const M = model({
         api: {
-          $s: define.storeWritable(0),
+          $s: define.store(0),
         },
       });
       const inst = create(M);
       expect(is.store(inst.$s)).toBe(true);
-      expect(is.targetable(inst.$s)).toBe(true);
+      // Stores in public API are now read-only in v2.0
+      expect(is.targetable(inst.$s)).toBe(false);
     });
   });
 
-  describe('eventCallable', () => {
+  describe('action', () => {
     it('should create correct definition', () => {
-      const def = define.eventCallable<number>();
+      const def = define.action<number>();
       expect(def).toEqual({
-        kind: 'eventCallable',
-        direction: 'out',
-        _payload: undefined,
+        kind: 'action',
+        direction: 'bi',
       });
     });
 
-    it('should be resolved to EventCallable', () => {
+    it('should be resolved to Action (EventCallable)', () => {
       const M = model({
         api: {
-          ev: define.eventCallable<number>(),
+          ev: define.action<number>(),
         },
       });
       const inst = create(M);
@@ -49,22 +49,19 @@ describe('New Definition Types', () => {
     });
   });
 
-  describe('effectCallable', () => {
+  describe('effect', () => {
     it('should create correct definition', () => {
-      const def = define.effectCallable<string, number>();
+      const def = define.effect<string, number>();
       expect(def).toEqual({
-        kind: 'effectCallable',
-        direction: 'out',
-        _p: undefined,
-        _d: undefined,
-        _f: undefined,
+        kind: 'effect',
+        direction: 'bi',
       });
     });
 
     it('should be resolved to Effect', () => {
       const M = model({
         api: {
-          fx: define.effectCallable<string, number>(),
+          fx: define.effect<string, number>(),
         },
       });
       const inst = create(M);
@@ -82,7 +79,7 @@ describe('New Definition Types', () => {
     it('should work with various definitions', () => {
       expect(define.optional(define.event()).optional).toBe(true);
       expect(define.optional(define.effect()).optional).toBe(true);
-      expect(define.optional(define.storeWritable(0)).optional).toBe(true);
+      expect(define.optional(define.store(0)).optional).toBe(true);
     });
   });
 });

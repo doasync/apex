@@ -162,9 +162,9 @@ export function createNoopUnit(def: Definition): any {
 
   switch (def.kind) {
     case 'store':
-      return noopStore((def as any).initial ?? (def as any).default);
+      return noopStore(def.initial ?? def.default);
     case 'storeWritable':
-      return noopStoreWritable((def as any).initial ?? (def as any).default);
+      return noopStoreWritable(def.initial ?? def.default);
     case 'event':
       return noopEvent();
     case 'eventCallable':

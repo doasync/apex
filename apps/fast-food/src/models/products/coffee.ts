@@ -11,9 +11,7 @@ export const coffeeModel = model({
     description: define.store(''),
     composition: define.store(''),
     image: define.store(''),
-    nutritionalInfo: define.store<{ calories: number; weight: number } | null>(
-      null,
-    ),
+    nutritionalInfo: define.store<{ calories: number; weight: number } | null>(null),
     sizes: define.store<SizeOption[]>([]),
     additions: define.store<IngredientOption[]>([]),
     defaultSize: define.store<string | undefined>(undefined),
@@ -34,10 +32,8 @@ export const coffeeModel = model({
   }),
   impl: (input, facets) => {
     const $sizeCost = combine(facets.size.$size, input.sizes, (id, sizes) => {
-      const options = is.store(sizes) ? (sizes as any).getState() : sizes;
-      const list = Array.isArray(options)
-        ? options
-        : Object.values(options || {});
+      const options = is.store(sizes) ? sizes.getState() : sizes;
+      const list = Array.isArray(options) ? options : Object.values(options || {});
       return (list || []).find((s: any) => s.id === id)?.price || 0;
     });
 
@@ -45,12 +41,8 @@ export const coffeeModel = model({
       facets.ingredients.$selectedExtras,
       input.additions,
       (selected, additions) => {
-        const options = is.store(additions)
-          ? (additions as any).getState()
-          : additions;
-        const list = Array.isArray(options)
-          ? options
-          : Object.values(options || {});
+        const options = is.store(additions) ? additions.getState() : additions;
+        const list = Array.isArray(options) ? options : Object.values(options || {});
         return (list || []).reduce((sum: number, item: any) => {
           if (selected[item.id]) return sum + item.price;
           return sum;
@@ -63,9 +55,9 @@ export const coffeeModel = model({
       $sizeCost,
       $additionsCost,
       (base, size, add) => {
-        const b = is.store(base) ? (base as any).getState() : base;
-        const s = is.store(size) ? (size as any).getState() : size;
-        const a = is.store(add) ? (add as any).getState() : add;
+        const b = is.store(base) ? base.getState() : base;
+        const s = is.store(size) ? size.getState() : size;
+        const a = is.store(add) ? add.getState() : add;
         return (b || 0) + (s || 0) + (a || 0);
       },
     );

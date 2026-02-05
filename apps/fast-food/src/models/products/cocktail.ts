@@ -11,9 +11,7 @@ export const cocktailModel = model({
     description: define.store(''),
     composition: define.store(''),
     image: define.store(''),
-    nutritionalInfo: define.store<{ calories: number; weight: number } | null>(
-      null,
-    ),
+    nutritionalInfo: define.store<{ calories: number; weight: number } | null>(null),
     decorations: define.store<IngredientOption[]>([]),
   },
   variant: {
@@ -31,12 +29,8 @@ export const cocktailModel = model({
       facets.ingredients.$selectedExtras,
       input.decorations,
       (selected, decorations) => {
-        const options = is.store(decorations)
-          ? (decorations as any).getState()
-          : decorations;
-        const list = Array.isArray(options)
-          ? options
-          : Object.values(options || {});
+        const options = is.store(decorations) ? decorations.getState() : decorations;
+        const list = Array.isArray(options) ? options : Object.values(options || {});
         return (list || []).reduce((sum: number, item: any) => {
           if (selected[item.id]) return sum + item.price;
           return sum;
@@ -44,15 +38,11 @@ export const cocktailModel = model({
       },
     );
 
-    const $calculatedPrice = combine(
-      input.basePrice,
-      $decorationsCost,
-      (base, decor) => {
-        const b = is.store(base) ? (base as any).getState() : base;
-        const d = is.store(decor) ? (decor as any).getState() : decor;
-        return (b || 0) + (d || 0);
-      },
-    );
+    const $calculatedPrice = combine(input.basePrice, $decorationsCost, (base, decor) => {
+      const b = is.store(base) ? base.getState() : base;
+      const d = is.store(decor) ? decor.getState() : decor;
+      return (b || 0) + (d || 0);
+    });
 
     return {
       product: {

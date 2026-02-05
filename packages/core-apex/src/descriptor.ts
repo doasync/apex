@@ -37,9 +37,7 @@ function isModelReference(featureDef: unknown): featureDef is { $descriptor?: an
  * @param modeCase - The mode case to check
  * @returns true if this is a configuration object, false otherwise
  */
-function isModeCaseConfig(
-  modeCase: unknown,
-): modeCase is { model: unknown; props?: unknown } {
+function isModeCaseConfig(modeCase: unknown): modeCase is { model: unknown; props?: unknown } {
   return typeof modeCase === 'object' && modeCase !== null && 'model' in modeCase;
 }
 
@@ -84,7 +82,7 @@ function analyzeModeGroup(
   for (const caseName in flatGroup) {
     const modeCase = flatGroup[caseName];
     const model = getModelFromModeCase(modeCase);
-    const desc = (model as any).$descriptor || analyzeModel((model as any)._config);
+    const desc = model.$descriptor || analyzeModel(model._config);
     modes[groupName].cases[caseName] = { offset: newOffset, descriptor: desc };
     newOffset += desc.totalSize;
     cases.push(caseName);
@@ -138,7 +136,7 @@ function analyzeFeature(
     if (featureDef.__type === 'dynamic') {
       featureType = 'dynamic';
       hasManager = true;
-      initial = (featureDef as any).initial;
+      initial = featureDef.initial;
     } else if (featureDef.__type === 'reactive') {
       featureType = 'reactive';
       hasManager = true; // Reactive features have read-only manager API
@@ -185,6 +183,7 @@ function analyzeFeature(
  * @returns A ModelDescriptor containing offset information and the AccessorClass
  */
 export function analyzeModel(config: ModelConfig<any, any, any, any, any>): ModelDescriptor {
+  const safeConfig = config || {};
   // We start offset at 1 to ensure every model instance has a unique base offset
   // for region tracking (CONTROLLERS/MANAGERS maps), even if it has no properties.
   let offset = 1;
@@ -195,7 +194,7 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
   const featureManagers: FeatureManagerMetadata[] = [];
 
   // Analyze deps - calculate offsets (must be included in total size)
-  if (config.deps) {
+  if (safeConfig.deps) {
     for (const key in config.deps) {
       const def = config.deps[key];
       if (!def || typeof def !== 'object') {
@@ -205,19 +204,19 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
       }
       const isModel = '$descriptor' in def || '_config' in def;
       props[key] = {
-        kind: isModel ? 'model' : (def as any).kind,
+        kind: isModel ? 'model' : def.kind,
         offset: offset++,
-        initial: isModel ? null : ((def as any).default ?? (def as any).value),
+        initial: isModel ? null : (def.default ?? def.value),
         isDep: true,
-        optional: (def as any).optional || false,
-        direction: isModel ? 'bi' : (def as any).direction,
+        optional: def.optional || false,
+        direction: isModel ? 'bi' : def.direction,
         model: isModel ? def : undefined,
       };
     }
   }
 
   // Analyze API - calculate offsets and store initial values
-  const api = config.api || (config as any).props;
+  const api = safeConfig.api || (safeConfig as any).props;
   if (api) {
     for (const key in api) {
       if (props[key]) {
@@ -234,10 +233,10 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
       props[key] = {
         kind: isModel ? 'model' : def.kind,
         offset: offset++,
-        initial: isModel ? null : ((def as any).default ?? (def as any).value),
+        initial: isModel ? null : (def.default ?? def.value),
         isDep: false, // API properties are not dependencies
-        optional: (def as any).optional || false,
-        direction: isModel ? 'bi' : (def as any).direction,
+        optional: def.optional || false,
+        direction: isModel ? 'bi' : def.direction,
         model: isModel ? def : undefined,
       };
     }
@@ -245,9 +244,9 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
 
   // Analyze features - calculate offsets and recursively analyze nested models
   // Also generate manager metadata for dynamic/reactive features
-  if (config.features) {
-    for (const key in config.features) {
-      const featureDef = config.features[key];
+  if (safeConfig.features) {
+    for (const key in safeConfig.features) {
+      const featureDef = safeConfig.features[key];
       const {
         features: feat,
         newOffset,
@@ -262,9 +261,9 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
   }
 
   // Analyze modes - calculate offsets for each mode group case
-  if (config.modes) {
-    for (const groupName in config.modes) {
-      const modeGroup = config.modes[groupName];
+  if (safeConfig.modes) {
+    for (const groupName in safeConfig.modes) {
+      const modeGroup = safeConfig.modes[groupName];
       const result = analyzeModeGroup(groupName, modeGroup, offset);
       Object.assign(modes, result.modes);
       offset = result.newOffset;
@@ -316,7 +315,7 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
     features,
     modes,
     totalSize: offset,
-    AccessorClass: ModelAccessor as any,
+    AccessorClass: ModelAccessor,
     modeManagers,
     featureManagers,
   };

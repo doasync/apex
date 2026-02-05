@@ -20,10 +20,7 @@ export function redefine<
   F extends Record<string, any>,
   Mo extends Record<string, any>,
   R,
->(
-  target: Model<P, D, F, Mo, R>,
-  overrides: DeepPartial<P>,
-): Model<P, D, F, Mo, R> {
+>(target: Model<P, D, F, Mo, R>, overrides: DeepPartial<P>): Model<P, D, F, Mo, R> {
   // 1. Shallow clone the config
   const newConfig = { ...target._config };
 
@@ -38,10 +35,10 @@ export function redefine<
       );
     }
   }
-  
-  const mergedApi = { ...oldApi, ...(overrides as any) };
+
+  const mergedApi = { ...oldApi, ...overrides };
   newConfig.api = mergedApi;
 
   // 3. Re-analyze to generate correct descriptor for the new definition
-  return model(newConfig as any) as Model<P, D, F, Mo, R>;
+  return model(newConfig) as Model<P, D, F, Mo, R>;
 }

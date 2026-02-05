@@ -446,10 +446,7 @@ own opinionated folder structures that can conflict with FSD.
 **Connector File (`pages/users/[id].tsx`):**
 
 ```typescript
-export {
-  UserProfilePage as default,
-  getServerSideProps,
-} from 'src/pages/user-profile';
+export { UserProfilePage as default, getServerSideProps } from 'src/pages/user-profile';
 ```
 
 This pattern maintains the integrity of both the Next.js routing mechanism and
