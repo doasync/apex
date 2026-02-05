@@ -3,7 +3,6 @@ import type {
   ModelDescriptor,
   ModeManagerMetadata,
   FeatureManagerMetadata,
-  InjectConfig,
   ModeCase,
   FeatureDefinition,
 } from './types';
@@ -17,23 +16,6 @@ import {
   defineFeatureManagers,
   defineManagersRoot,
 } from './accessor';
-
-/**
- * Helper function to check if an object is a legacy mode group (has 'source' property).
- *
- * @param modeGroup - The mode group configuration to check
- * @returns true if this is a legacy mode group, false otherwise
- */
-function isLegacyModeGroup(
-  modeGroup: unknown,
-): modeGroup is { source: unknown; match?: unknown; cases: unknown } {
-  return (
-    typeof modeGroup === 'object' &&
-    modeGroup !== null &&
-    'source' in modeGroup &&
-    'cases' in modeGroup
-  );
-}
 
 /**
  * Helper function to check if a feature definition is a model reference.
@@ -57,7 +39,7 @@ function isModelReference(featureDef: unknown): featureDef is { $descriptor?: an
  */
 function isModeCaseConfig(
   modeCase: unknown,
-): modeCase is { model: unknown; props?: unknown; inject?: unknown } {
+): modeCase is { model: unknown; props?: unknown } {
   return typeof modeCase === 'object' && modeCase !== null && 'model' in modeCase;
 }
 
@@ -78,9 +60,9 @@ function getModelFromModeCase(modeCase: ModeCase<any>): { $descriptor?: any; _co
  * Analyzes a mode group configuration and generates metadata.
  *
  * @param groupName - The name of the mode group
- * @param modeGroup - The mode group configuration (flat or legacy)
+ * @param modeGroup - The mode group configuration (flat)
  * @param offset - The current memory offset
- * @returns Object containing modes metadata, new offset, manager metadata, and inject configs
+ * @returns Object containing modes metadata, new offset, and manager metadata
  */
 function analyzeModeGroup(
   groupName: string,
@@ -90,36 +72,9 @@ function analyzeModeGroup(
   modes: Record<string, { cases: Record<string, { offset: number; descriptor: any }> }>;
   newOffset: number;
   managerMetadata: ModeManagerMetadata | null;
-  injectConfigs: InjectConfig[];
-  hasLegacyModes: boolean;
 } {
   const modes: Record<string, { cases: Record<string, { offset: number; descriptor: any }> }> = {};
-  const injectConfigs: InjectConfig[] = [];
   let newOffset = offset;
-
-  // Check if this is a legacy mode group (source/match/cases structure)
-  if (isLegacyModeGroup(modeGroup)) {
-    console.warn(
-      `[Apex] Legacy mode structure detected for mode group '${groupName}'. 'source/match/cases' is deprecated. Please use flat mode configuration: { groupName: { caseA: ModelA, caseB: ModelB } }`,
-    );
-
-    modes[groupName] = { cases: {} };
-    const cases = modeGroup.cases as Record<string, any>;
-    for (const caseName in cases) {
-      const caseModel = cases[caseName];
-      const desc = (caseModel as any).$descriptor || analyzeModel((caseModel as any)._config);
-      modes[groupName].cases[caseName] = { offset: newOffset, descriptor: desc };
-      newOffset += desc.totalSize;
-    }
-
-    return {
-      modes,
-      newOffset,
-      managerMetadata: null, // Legacy modes don't have manager API
-      injectConfigs,
-      hasLegacyModes: true,
-    };
-  }
 
   // Parse as flat mode configuration
   const flatGroup = modeGroup as Record<string, ModeCase<any>>;
@@ -133,15 +88,6 @@ function analyzeModeGroup(
     modes[groupName].cases[caseName] = { offset: newOffset, descriptor: desc };
     newOffset += desc.totalSize;
     cases.push(caseName);
-
-    // Check for inject function in mode case configuration
-    if (isModeCaseConfig(modeCase) && typeof modeCase.inject === 'function') {
-      injectConfigs.push({
-        modeGroup: groupName,
-        caseName,
-        injectFn: modeCase.inject as (scope: any) => Partial<any>,
-      });
-    }
   }
 
   // Generate manager metadata for flat mode group
@@ -155,8 +101,6 @@ function analyzeModeGroup(
     modes,
     newOffset,
     managerMetadata,
-    injectConfigs,
-    hasLegacyModes: false,
   };
 }
 
@@ -230,9 +174,7 @@ function analyzeFeature(
  * - Manager Metadata: For generating manager APIs at runtime
  * - AccessorClass: A dynamically generated class with all properties defined
  *
- * Supports both:
- * - New flat mode configuration (recommended)
- * - Legacy source/match/cases structure (deprecated)
+ * Supports flat mode configuration.
  *
  * Supports three feature types:
  * - Static (Model reference, always active)
@@ -251,8 +193,6 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
   const modes: Record<string, any> = {};
   const modeManagers: ModeManagerMetadata[] = [];
   const featureManagers: FeatureManagerMetadata[] = [];
-  const injectConfigs: InjectConfig[] = [];
-  let hasLegacyModes = false;
 
   // Analyze deps - calculate offsets (must be included in total size)
   if (config.deps) {
@@ -263,13 +203,15 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
           `[Apex] Invalid dep definition for '${key}'. Expected a Definition object.`,
         );
       }
+      const isModel = '$descriptor' in def || '_config' in def;
       props[key] = {
-        kind: def.kind,
+        kind: isModel ? 'model' : (def as any).kind,
         offset: offset++,
-        initial: (def as any).default ?? (def as any).value,
+        initial: isModel ? null : ((def as any).default ?? (def as any).value),
         isDep: true,
         optional: (def as any).optional || false,
-        direction: (def as any).direction,
+        direction: isModel ? 'bi' : (def as any).direction,
+        model: isModel ? def : undefined,
       };
     }
   }
@@ -288,13 +230,15 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
           `[Apex] Invalid API definition for '${key}'. Expected a Definition object.`,
         );
       }
+      const isModel = '$descriptor' in def || '_config' in def;
       props[key] = {
-        kind: def.kind,
+        kind: isModel ? 'model' : def.kind,
         offset: offset++,
-        initial: (def as any).default ?? (def as any).value,
+        initial: isModel ? null : ((def as any).default ?? (def as any).value),
         isDep: false, // API properties are not dependencies
         optional: (def as any).optional || false,
-        direction: (def as any).direction,
+        direction: isModel ? 'bi' : (def as any).direction,
+        model: isModel ? def : undefined,
       };
     }
   }
@@ -318,7 +262,6 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
   }
 
   // Analyze modes - calculate offsets for each mode group case
-  // Support both flat mode configuration and legacy structure
   if (config.modes) {
     for (const groupName in config.modes) {
       const modeGroup = config.modes[groupName];
@@ -327,10 +270,6 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
       offset = result.newOffset;
       if (result.managerMetadata) {
         modeManagers.push(result.managerMetadata);
-      }
-      injectConfigs.push(...result.injectConfigs);
-      if (result.hasLegacyModes) {
-        hasLegacyModes = true;
       }
     }
   }
@@ -380,7 +319,5 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
     AccessorClass: ModelAccessor as any,
     modeManagers,
     featureManagers,
-    injectConfigs,
-    hasLegacyModes,
   };
 }

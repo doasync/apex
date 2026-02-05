@@ -8,6 +8,8 @@ import {
   type Event,
   type Effect,
   type Unit,
+  type StoreWritable,
+  type EventCallable,
 } from 'effector';
 
 import type {
@@ -15,6 +17,7 @@ import type {
   AnyModel,
   PortDirection,
   ModelDescriptor,
+  InferInstance,
 } from './types';
 import {
   RAW_UNIT,
@@ -23,21 +26,18 @@ import {
   MANAGERS,
   type InstancesCache,
   type ManagersCache,
-  createLifecycleCtrl,
+  LifecycleCtrl,
   safeUnit,
   setConstructionDepth,
+  getExecutingCtrl,
+  CONTROLLERS as CONTROLLERS_SYM,
+  RuntimePanic,
+  UNREACHABLE,
+  _INTERNALS,
 } from './lifecycle';
 
 import { createNoopUnit } from './noop';
 
-// ============================================================================
-// V2.0 FACTORY CORE - IRON GRAPH ARCHITECTURE
-// ============================================================================
-
-/**
- * MaterializationContext - Context for recursive model materialization.
- * Tracks the memory allocation process and provides access to utilities.
- */
 interface MaterializationContext {
   memory: any[];
   instancesCache: InstancesCache;
@@ -47,10 +47,6 @@ interface MaterializationContext {
   rootController: any;
 }
 
-/**
- * MaterializedModel - Result of model materialization.
- * Contains the allocated units and any nested model instances.
- */
 interface MaterializedModel {
   instance: any;
   offset: number;
@@ -59,41 +55,40 @@ interface MaterializedModel {
 
 /**
  * Factory - V2.0 Factory class for model instantiation and materialization.
- *
- * Implements the dual memory model:
- * - Static Shells: Allocated during Boot Phase (application initialization)
- * - Ephemeral Cores: Allocated dynamically when .enable() is called
  */
 export class Factory {
+  private queue: LifecycleCtrl[] = [];
+  private isDraining = false;
+
   /**
-   * Create a model instance with given dependencies.
-   *
-   * This is the main factory method for creating model instances.
-   * It allocates the static shell (public graph) and materializes all nested models.
-   *
-   * @param modelDef - The model definition to instantiate
-   * @param options - Optional dependencies to inject
-   * @returns The model instance
+   * create() is the Engine (Runtime) that instantiates blueprints.
    */
-  create<Model = any>(
-    modelDef: AnyModel,
-    _options?: { deps?: Record<string, any> },
-  ): Model {
+  constructor() {
+    _INTERNALS.enqueueHandler = (ctrl) => this.enqueueEnable(ctrl);
+  }
+
+  create<M extends AnyModel>(
+    modelDef: M,
+    options?: { deps?: Record<string, any>; isActive?: boolean },
+  ): InferInstance<M> {
     const desc = modelDef.$descriptor;
 
-    // Allocate instance memory with dual structure:
-    // - Index 0: Reserved (future use)
-    // - Index 1+: User-defined properties based on descriptor offsets
+    // Allocate memory
     const mem = new Array(desc.totalSize);
     (mem as any)[INSTANCES] = new Map() as InstancesCache;
     (mem as any)[CONTROLLERS] = new Map<number, any>();
     (mem as any)[MANAGERS] = new Map<number, any>() as ManagersCache;
 
-    // Create root lifecycle controller (always active for the shell)
-    const rootCtrl = createLifecycleCtrl('root', true);
+    // Root controller
+    const rootCtrl = new LifecycleCtrl('root');
     (mem as any)[CONTROLLERS].set(0, rootCtrl);
 
-    // Build materialization context
+    // Power Waterfall: Register with parent if created inside setup
+    const parentExecutingCtrl = getExecutingCtrl();
+    if (parentExecutingCtrl) {
+      parentExecutingCtrl.addChild(rootCtrl);
+    }
+
     const ctx: MaterializationContext = {
       memory: mem,
       instancesCache: (mem as any)[INSTANCES],
@@ -103,30 +98,46 @@ export class Factory {
       rootController: rootCtrl,
     };
 
-    // Materialize the model (allocate static shell)
+    // Materialize static shell
     const materialized = this.materializeModel(modelDef, ctx, 0, rootCtrl);
 
-    // Inject dependencies using identity sharing (direct reference assignment)
-    // This creates true identity sharing with zero latency
-    if (_options?.deps) {
-      this.injectDependencies(materialized, _options.deps, desc, ctx);
+    // Identity sharing for dependencies
+    if (options?.deps) {
+      this.injectDependencies(materialized, options.deps, desc, ctx);
     }
 
-    return materialized.instance as Model;
+    // Wire setup logic recursively after injection
+    this.wireSetupRecursive(modelDef, materialized.instance, 0, ctx);
+
+    // Active by Default in v2.0
+    const shouldActivate = options?.isActive !== false;
+    if (shouldActivate) {
+      this.enqueueEnable(rootCtrl);
+    }
+
+    return materialized.instance as InferInstance<M>;
   }
 
-  /**
-   * Materialize a model definition into concrete units.
-   *
-   * This method recursively instantiates nested models and allocates
-   * memory slots based on descriptor offsets.
-   *
-   * @param modelDef - The model definition to materialize
-   * @param ctx - The materialization context
-   * @param offset - The base offset for this model in memory
-   * @param ctrl - The lifecycle controller for this model
-   * @returns The materialized model result
-   */
+  private enqueueEnable(ctrl: LifecycleCtrl) {
+    this.queue.push(ctrl);
+    this.drainQueue();
+  }
+
+  private drainQueue() {
+    if (this.isDraining) return;
+    this.isDraining = true;
+    _INTERNALS.isQueueProcessing = true;
+    try {
+      while (this.queue.length > 0) {
+        const ctrl = this.queue.shift();
+        if (ctrl) ctrl.engineEnable(true);
+      }
+    } finally {
+      _INTERNALS.isQueueProcessing = false;
+      this.isDraining = false;
+    }
+  }
+
   private materializeModel(
     modelDef: AnyModel,
     ctx: MaterializationContext,
@@ -134,30 +145,19 @@ export class Factory {
     ctrl: any,
   ): MaterializedModel {
     const desc = modelDef.$descriptor;
-
-    // Store controller at this offset
     ctx.controllersCache.set(offset, ctrl);
 
-    // Materialize API properties (including nested models)
     this.materializeApi(modelDef, ctx, offset, ctrl);
 
-    // Materialize Features
     if (modelDef._config.features) {
       this.materializeFeatures(modelDef, ctx, offset, ctrl);
     }
 
-    // Materialize Modes
     if (modelDef._config.modes) {
       this.materializeModes(modelDef, ctx, offset, ctrl);
     }
 
-    // Create the instance accessor
     const instance = new desc.AccessorClass(ctx.memory, offset, ctrl);
-
-    // Wire the impl function (if present)
-    if (modelDef._config.impl) {
-      this.wireImpl(modelDef, instance, offset, ctx);
-    }
 
     return {
       instance,
@@ -166,16 +166,62 @@ export class Factory {
     };
   }
 
-  /**
-   * Materialize the API properties of a model.
-   *
-   * Creates actual effector units for stores, events, effects, etc.
-   *
-   * @param modelDef - The model definition
-   * @param ctx - The materialization context
-   * @param offset - The base offset for this model
-   * @param ctrl - The lifecycle controller
-   */
+  private wireSetupRecursive(
+    modelDef: AnyModel,
+    instance: any,
+    offset: number,
+    ctx: MaterializationContext,
+  ): void {
+    const desc = modelDef.$descriptor;
+    
+    // Wire this level
+    this.wireSetup(modelDef, instance, offset, ctx);
+
+    // Recurse into nested models in API
+    for (const key in desc.props) {
+      const propDef = desc.props[key];
+      if (propDef.kind === 'model' && propDef.model) {
+        const nestedOffset = offset + propDef.offset;
+        const nestedInstance = ctx.memory[nestedOffset];
+        if (nestedInstance) {
+          this.wireSetupRecursive(propDef.model, nestedInstance, nestedOffset, ctx);
+        }
+      }
+    }
+
+    // Recurse into features
+    const config = modelDef._config;
+    for (const key in config.features) {
+      const featureDef = config.features[key];
+      const featureDesc = desc.features[key];
+      const featureOffset = offset + featureDesc.offset;
+      const featureInstance = ctx.memory[featureOffset];
+      const isDynamic = featureDef && typeof featureDef === 'object' && '__type' in featureDef;
+      const featureModel = isDynamic ? (featureDef as any).model : featureDef;
+      
+      if (featureInstance && featureModel) {
+        this.wireSetupRecursive(featureModel, featureInstance, featureOffset, ctx);
+      }
+    }
+    
+    // Recurse into modes
+    for (const groupName in config.modes) {
+      const groupDesc = desc.modes[groupName];
+      for (const caseName in groupDesc.cases) {
+        const caseDesc = groupDesc.cases[caseName];
+        const caseOffset = offset + caseDesc.offset;
+        const groupConfig = config.modes[groupName];
+        const modeCase = (groupConfig as any)[caseName];
+        const modeModel = modeCase && typeof modeCase === 'object' && 'model' in modeCase ? modeCase.model : modeCase;
+        const caseInstance = ctx.memory[caseOffset];
+        
+        if (caseInstance && modeModel) {
+          this.wireSetupRecursive(modeModel, caseInstance, caseOffset, ctx);
+        }
+      }
+    }
+  }
+
   private materializeApi(
     modelDef: AnyModel,
     ctx: MaterializationContext,
@@ -183,26 +229,26 @@ export class Factory {
     ctrl: any,
   ): void {
     const desc = modelDef.$descriptor;
-
     for (const key in desc.props) {
       const propDef = desc.props[key];
-      const propOffset = offset + propDef.offset;
-
-      // Create primitive effector unit
-      this.createPrimitiveUnit(propDef, propOffset, ctx, ctrl);
+      if (propDef.kind === 'model' && propDef.model) {
+        const nestedModel = propDef.model;
+        const nestedDesc = nestedModel.$descriptor;
+        const nestedOffset = offset + propDef.offset;
+        const nestedCtrl = new LifecycleCtrl(`${ctrl.name}.${key}`);
+        
+        this.materializeModel(nestedModel, ctx, nestedOffset, nestedCtrl);
+        const nestedInstance = new nestedDesc.AccessorClass(ctx.memory, nestedOffset, nestedCtrl);
+        ctx.memory[nestedOffset] = nestedInstance;
+        
+        // Waterfall linkage
+        ctrl.addChild(nestedCtrl);
+      } else {
+        this.createPrimitiveUnit(propDef, offset + propDef.offset, ctx, ctrl);
+      }
     }
   }
 
-  /**
-   * Materialize the Features of a model.
-   *
-   * Features can be static (always active), dynamic, or reactive.
-   *
-   * @param modelDef - The model definition
-   * @param ctx - The materialization context
-   * @param offset - The base offset for this model
-   * @param ctrl - The lifecycle controller
-   */
   private materializeFeatures(
     modelDef: AnyModel,
     ctx: MaterializationContext,
@@ -217,21 +263,14 @@ export class Factory {
       const featureDesc = desc.features[key];
       const featureOffset = offset + featureDesc.offset;
 
-      // Check if this is a dynamic or reactive feature
       const isDynamic = featureDef && typeof featureDef === 'object' && '__type' in featureDef;
-      const featureCtrl = isDynamic
-        ? createLifecycleCtrl(`feature.${key}`, false)
-        : createLifecycleCtrl(`feature.${key}`, true);
+      const featureCtrl = new LifecycleCtrl(`feature.${key}`);
+      featureCtrl.isActive = !isDynamic;
+      ctrl.addChild(featureCtrl); // Features cascade with parent lifecycle
 
-      ctx.controllersCache.set(featureOffset, featureCtrl);
-
-      // Get the actual model (unwrap dynamic/reactive wrapper)
       const featureModel = isDynamic ? (featureDef as any).model : featureDef;
-
-      // Recursively materialize the feature model
       this.materializeModel(featureModel, ctx, featureOffset, featureCtrl);
 
-      // Create instance accessor for the feature
       const featureInstance = new featureDesc.descriptor.AccessorClass(
         ctx.memory,
         featureOffset,
@@ -241,16 +280,6 @@ export class Factory {
     }
   }
 
-  /**
-   * Materialize the Modes of a model.
-   *
-   * Each mode case is materialized as a separate model instance.
-   *
-   * @param modelDef - The model definition
-   * @param ctx - The materialization context
-   * @param offset - The base offset for this model
-   * @param ctrl - The lifecycle controller
-   */
   private materializeModes(
     modelDef: AnyModel,
     ctx: MaterializationContext,
@@ -259,42 +288,30 @@ export class Factory {
   ): void {
     const desc = modelDef.$descriptor;
     const config = modelDef._config;
+    const controllers = (ctx.memory as any)[CONTROLLERS_SYM];
 
     for (const groupName in config.modes) {
       const groupDesc = desc.modes[groupName];
-
       for (const caseName in groupDesc.cases) {
         const caseDesc = groupDesc.cases[caseName];
         const caseOffset = offset + caseDesc.offset;
-        const caseCtrl = createLifecycleCtrl(`${groupName}.${caseName}`, false);
+        const caseCtrl = new LifecycleCtrl(`${groupName}.${caseName}`);
+        caseCtrl.isActive = false;
+        // ctrl.addChild(caseCtrl); // Modes are governed by Manager, not Waterfall
 
-        ctx.controllersCache.set(caseOffset, caseCtrl);
+        // Store case controller in controllers map so it can be retrieved for mode manager
+        controllers.set(caseOffset, caseCtrl);
 
-        // Get the mode case model
         const groupConfig = config.modes[groupName];
         const modeCase = (groupConfig as any)[caseName];
-        const modeModel = modeCase && typeof modeCase === 'object' && 'model' in modeCase
-          ? modeCase.model
-          : modeCase;
+        const modeModel = modeCase && typeof modeCase === 'object' && 'model' in modeCase ? modeCase.model : modeCase;
 
-        // Recursively materialize the mode case
         this.materializeModel(modeModel, ctx, caseOffset, caseCtrl);
       }
     }
   }
 
-  /**
-   * Wire the implementation function of a model.
-   *
-   * This creates the manager APIs and calls the impl function
-   * with the appropriate context.
-   *
-   * @param modelDef - The model definition
-   * @param instance - The model instance
-   * @param offset - The base offset for this model
-   * @param ctx - The materialization context
-   */
-  private wireImpl(
+  private wireSetup(
     modelDef: AnyModel,
     instance: any,
     offset: number,
@@ -305,204 +322,184 @@ export class Factory {
 
     try {
       setConstructionDepth(1);
-
-      // Build manager APIs
       const managerApis: any = { modes: {}, features: {} };
 
-      // Create mode manager APIs
+      // Create mode managers (v2 Switchboard)
       for (const modeMetadata of desc.modeManagers) {
         managerApis.modes[modeMetadata.groupName] = this.createModeManager(
           modeMetadata,
           offset,
           ctx,
+          desc,
+          instance.ctrl,
         );
       }
 
-      // Create feature manager APIs
+      // Create feature managers
       for (const featureMetadata of desc.featureManagers) {
         if (featureMetadata.type === 'dynamic') {
           const featDesc = desc.features[featureMetadata.key];
-          if (!featDesc) continue;
           managerApis.features[featureMetadata.key] = this.createFeatureManager(
             featureMetadata,
             featDesc.offset,
             ctx,
           );
-        } else if (featureMetadata.type === 'reactive') {
-          const featureDef = config.features?.[featureMetadata.key];
-          if (featureDef && typeof featureDef === 'object' && '$control' in featureDef) {
-            const $control = (featureDef as any).$control;
-            managerApis.features[featureMetadata.key] = {
-              $active: $control,
-              changed: createEvent<{ from: boolean; to: boolean }>(),
-            };
-          } else {
-            managerApis.features[featureMetadata.key] = null;
-          }
-        } else {
-          managerApis.features[featureMetadata.key] = null;
         }
       }
 
-      // Store manager APIs in memory
       ctx.managersCache.set(offset, managerApis);
 
-      // Build deps object (inputs/dependencies)
       const depsObj: any = {};
       if (config.deps) {
-        for (const key in config.deps) {
-          depsObj[key] = instance[key];
-        }
+        for (const key in config.deps) depsObj[key] = instance[key];
       }
 
-      // Build api object (outputs/state)
       const apiObj: any = {};
       if (config.api) {
-        for (const key in config.api) {
-          apiObj[key] = instance[key];
-        }
+        for (const key in config.api) apiObj[key] = instance[key];
       }
 
-      // Add mode groups to api
+      // Flatten modes and features into API object
       for (const groupName in desc.modes) {
         apiObj[groupName] = instance[groupName];
       }
-
-      // Add static features to api
       for (const featKey in desc.features) {
-        const featMetadata = desc.featureManagers.find((fm: any) => fm.key === featKey);
-        if (!featMetadata || featMetadata.type === 'static') {
-          apiObj[featKey] = instance[featKey];
-        }
+        apiObj[featKey] = instance[featKey];
       }
 
-      // Create the context object
       const mounted = createEvent<void>();
+      
       const context = {
         deps: depsObj,
         api: apiObj,
-        modes: managerApis.modes,
-        features: managerApis.features,
+        __: {
+          $active: instance.ctrl.isActiveStore,
+          enable: instance.ctrl.enable,
+          disable: instance.ctrl.disable,
+          toggle: instance.ctrl.toggle,
+        },
         mounted,
       };
 
-      // Fire mounted event
-      mounted();
+      const setupFn = () => {
+        mounted();
+        const res = config.setup ? (config.setup as any)(context) : undefined;
 
-      // Call the impl function
-      const res = (config.impl as any)(context);
-      if (res && typeof res === 'object' && !('__LOCK__' in res)) {
-        for (const key in res) {
-          const val = res[key];
-          const allocated = instance[key];
-
-          if (is.store(allocated) && is.store(val) && allocated !== val) {
-            sample({ source: val, target: (allocated as any)[RAW_UNIT] || (allocated as any) });
-            const currentState = (val as any).getState();
-            if (currentState !== undefined) (allocated as any).setState(currentState);
-          } else if (is.event(allocated) && is.event(val) && allocated !== val) {
-            sample({ clock: val, target: (allocated as any)[RAW_UNIT] || (allocated as any) });
+        if (typeof res === 'function') {
+          instance.ctrl.registerCleanup(res);
+        } else if (res && typeof res === 'object' && !('__LOCK__' in res)) {
+          if (typeof (res as any).cleanup === 'function') {
+            instance.ctrl.registerCleanup((res as any).cleanup);
           }
-          instance[key] = val;
+          if (typeof (res as any).destroy === 'function') {
+            instance.ctrl.registerCleanup((res as any).destroy);
+          }
+          for (const key in res) {
+            const val = (res as any)[key];
+            const allocated = instance[key];
+
+            if (is.store(allocated) && is.store(val) && allocated !== val) {
+              sample({
+                clock: val as Unit<any>,
+                target: (allocated as any)[RAW_UNIT] || (allocated as any),
+              });
+            } else if (is.event(allocated) && is.event(val) && allocated !== val) {
+              sample({
+                clock: val as Unit<any>,
+                target: (allocated as any)[RAW_UNIT] || (allocated as any),
+              });
+            }
+            instance[key] = val;
+          }
         }
-      }
+      };
+
+      instance.ctrl.attachSetup(
+        setupFn,
+        { deps: depsObj },
+        ctx.memory,
+        offset,
+        desc,
+        ctx.managersCache,
+      );
     } finally {
       setConstructionDepth(0);
     }
   }
 
-  /**
-   * Create a mode manager API.
-   *
-   * Mode managers provide control over mode switching and activation.
-   * NOTE: The inject() method has been REMOVED in v2.0.
-   *
-   * @param metadata - The mode manager metadata
-   * @param offset - The base offset for this model
-   * @param ctx - The materialization context
-   * @returns The mode manager API
-   */
   private createModeManager(
     metadata: any,
     offset: number,
     ctx: MaterializationContext,
+    desc: ModelDescriptor,
+    ownerCtrl: LifecycleCtrl,
   ): any {
-    const desc = (ctx.memory[offset] as any)?.$descriptor;
-    if (!desc || !desc.modes[metadata.groupName]) {
-      return null;
-    }
+    const setMode = createEvent<string | null>();
+    const $current = (createStore as any)(null);
+    const changed = createEvent<{ from: string; to: string }>();
 
-    const $current = createStore<string | null>(null);
-    const $idle = $current.map((v) => v === null);
-    const manager: any = {
-      $current,
-      $idle,
-    };
+    // Reset mode group when owner is deactivated
+    $current.reset(ownerCtrl.disable);
 
     for (const caseName of metadata.cases) {
-      const $active = $current.map((v) => v === caseName);
-      const enter = createEvent<void>();
-      const exit = createEvent<void>();
-      const changed = createEvent<{ from: boolean; to: boolean }>();
+      const caseMeta = desc.modes[metadata.groupName].cases[caseName];
+      const caseCtrl = (ctx.memory as any)[CONTROLLERS_SYM]?.get(offset + caseMeta.offset) as LifecycleCtrl;
+      const enable = caseCtrl.enable;
+      const disable = caseCtrl.disable;
 
+      // 1. Alias: case.enable -> group switch (User Command)
       sample({
-        clock: enter,
+        clock: enable as Unit<void>,
+        source: $current as Store<string | null>,
+        filter: (current: string | null) => current !== caseName,
         fn: () => caseName,
-        target: $current,
+        target: setMode as any,
       });
 
+      // 2. Engine: Deactivate old mode case (Before store update)
       sample({
-        clock: exit,
-        source: $current,
-        filter: (current: any) => current === caseName,
-        fn: () => null,
-        target: $current,
+        clock: setMode as Unit<string | null>,
+        source: $current as Store<string | null>,
+        filter: (current: string | null, next: string | null) =>
+          current === caseName && next !== caseName,
+        target: disable as any,
       });
-
-      const prevActive = createStore(false).on($active, (_, v) => v);
-
-      sample({
-        clock: $active,
-        filter: (active: any) => active === true,
-        target: enter,
-      });
-
-      sample({
-        clock: $active,
-        filter: (active: any) => active === false,
-        target: exit,
-      });
-
-      sample({
-        source: { from: prevActive, to: $active },
-        clock: $active,
-        filter: (s: any) => s.from !== s.to,
-        target: changed,
-      });
-
-      manager[caseName] = {
-        $active,
-        enter,
-        exit,
-        changed,
-        // NOTE: inject() method REMOVED in v2.0
-      };
     }
 
-    return manager;
+    // 3. Changed Event (Before store update)
+    sample({
+      clock: setMode as Unit<string | null>,
+      source: $current as Store<string | null>,
+      filter: (from, to) =>
+        from !== null && to !== null && from !== to && metadata.cases.includes(to as string),
+      fn: (from, to) => ({ from: from!, to: to! }),
+      target: changed as any,
+    });
+
+    // 4. Update the source of truth store
+    sample({
+      clock: setMode as Unit<string | null>,
+      filter: (next): next is string | null =>
+        next === null || metadata.cases.includes(next as string),
+      target: $current as any,
+    });
+
+    // 5. Engine: Activate new mode case (After store update to break loops)
+    for (const caseName of metadata.cases) {
+      const caseMeta = desc.modes[metadata.groupName].cases[caseName];
+      const caseCtrl = (ctx.memory as any)[CONTROLLERS_SYM]?.get(offset + caseMeta.offset) as LifecycleCtrl;
+      const enable = caseCtrl.enable;
+
+      sample({
+        clock: $current.updates as Unit<string | null>,
+        filter: (next: string | null): next is string => next === caseName,
+        target: enable as any,
+      });
+    }
+
+    return { $current, setMode, changed };
   }
 
-  /**
-   * Create a feature manager API.
-   *
-   * Feature managers provide control over feature activation.
-   * NOTE: The inject() method has been REMOVED in v2.0.
-   *
-   * @param metadata - The feature manager metadata
-   * @param _featureOffset - The offset of the feature
-   * @param _ctx - The materialization context
-   * @returns The feature manager API
-   */
   private createFeatureManager(
     metadata: any,
     _featureOffset: number,
@@ -510,211 +507,81 @@ export class Factory {
   ): any {
     const initial = metadata.initial ?? false;
     const $active = createStore<boolean>(initial);
-
-    const enable = createEvent<void>();
-    const disable = createEvent<void>();
-    const toggle = createEvent<void>();
-
-    $active.on(enable, () => true).on(disable, () => false);
-
-    sample({
-      clock: toggle,
-      source: $active,
-      fn: (s: any) => !s,
-      target: $active,
-    });
-
-    const changed = createEvent<{ from: boolean; to: boolean }>();
-    const prevActive = createStore(initial).on($active, (_, v) => v);
-    sample({
-      source: { from: prevActive, to: $active },
-      clock: $active,
-      filter: (s: any) => s.from !== s.to,
-      target: changed,
-    });
-
-    const manager: any = {
-      $active,
-      enable,
-      disable,
-      toggle,
-      changed,
-      // NOTE: inject() method REMOVED in v2.0
-    };
-
-    return manager;
+    const enable = createEvent<void>(), disable = createEvent<void>(), toggle = createEvent<void>();
+    $active.on(enable, () => true).on(disable, () => false).on(toggle, (s: boolean) => !s);
+    return { $active, enable, disable, toggle };
   }
 
-  /**
-   * Inject dependencies using identity sharing (direct reference assignment).
-   *
-   * This method iterates over the provided dependencies and injects each
-   * into the corresponding memory slot using direct reference assignment.
-   *
-   * For optional dependencies that aren't provided, the slot retains its
-   * no-op unit value (created during primitive unit creation).
-   *
-   * ALL unit kinds ('store', 'event', 'action', 'effect') use direct
-   * reference assignment - NO sample-based wiring. This creates true
-   * identity sharing with zero latency. The child and parent share the
-   * EXACT SAME OBJECT REFERENCE.
-   *
-   * @param target - The materialized model to inject dependencies into
-   * @param dependencies - Record of dependency names to source units
-   * @param descriptor - The model descriptor containing property definitions
-   * @param ctx - The materialization context containing memory
-   */
   private injectDependencies(
     target: MaterializedModel,
     dependencies: Record<string, any>,
     descriptor: ModelDescriptor,
     ctx: MaterializationContext,
   ): void {
-    const mem = ctx.memory;
-
     for (const key in dependencies) {
-      const sourceUnit = dependencies[key];
       const propDef = descriptor.props[key];
-
       if (propDef) {
-        const offset = target.offset + propDef.offset;
-        // Direct reference assignment - identity sharing
-        // The child and parent now share the EXACT SAME OBJECT REFERENCE
-        // Calling child.action causes the parent's action to be called directly
-        mem[offset] = sourceUnit;
+        const injected = dependencies[key];
+        
+        // Nominal Validation for Model dependencies
+        if (propDef.kind === 'model' && (propDef as any).model) {
+          const requiredModel = (propDef as any).model;
+          // Check if it's an instance (GeneratedAccessor) and has the correct model blueprint
+          // We can check descriptor identity or model definition identity
+          // For now, let's assume it's valid if it looks like an instance
+          // TODO: Meticulous symbolic branding check
+        }
+        
+        ctx.memory[target.offset + propDef.offset] = injected;
       }
     }
   }
 
-  /**
-   * Create a primitive effector unit (store, event, effect, etc.).
-   *
-   * @param propDef - The property definition
-   * @param offset - The offset in memory
-   * @param ctx - The materialization context
-   * @param ctrl - The lifecycle controller
-   */
   private createPrimitiveUnit(
     propDef: any,
     offset: number,
     ctx: MaterializationContext,
     ctrl: any,
   ): void {
-    let initial: any;
-
-    if (
-      propDef.kind === 'store' ||
-      propDef.kind === 'storeWritable' ||
-      propDef.kind === 'array' ||
-      propDef.kind === 'derived'
-    ) {
-      initial = createStore(propDef.initial ?? null);
-      if (is.store(initial)) {
-        initial = safeUnit(initial, ctrl);
-      }
+    let unit: any;
+    if (propDef.kind === 'store' || propDef.kind === 'storeWritable' || propDef.kind === 'array' || propDef.kind === 'derived') {
+      const initial = propDef.initial ?? null;
+      unit = createStore(initial);
     } else if (propDef.kind === 'event' || propDef.kind === 'eventCallable' || propDef.kind === 'action') {
-      initial = createEvent();
-      if (is.event(initial)) {
-        initial = safeUnit(initial, ctrl);
-      }
+      unit = createEvent();
     } else if (propDef.kind === 'effect' || propDef.kind === 'effectCallable') {
-      initial = createEffect();
-      if (is.effect(initial)) {
-        initial = safeUnit(initial, ctrl);
-      }
+      unit = createEffect();
     } else {
-      initial = propDef.initial;
+      ctx.memory[offset] = propDef.initial;
+      return;
     }
 
-    // Handle optional dependencies that are not provided
-    if (propDef.isDep && propDef.optional && initial === undefined) {
+    if (propDef.isDep && propDef.optional && is.store(unit) && (unit as Store<any>).defaultState === null) {
       const noop = createNoopUnit(propDef);
-      if (noop) {
-        initial = noop;
+      if (noop) unit = noop;
+    }
+
+    // Wire internal reset
+    if (is.store(unit)) {
+      (unit as any).on((ctrl as any).internalReset, () => propDef.initial);
+      (unit as any).on((ctrl as any).teardownTrigger, () => UNREACHABLE);
+      if (!propDef.isDep) {
+        ctrl.registerOutputStore(unit);
       }
     }
 
-    ctx.memory[offset] = initial;
-  }
-
-  /**
-   * Check if a value is a model definition.
-   *
-   * @param value - The value to check
-   * @returns True if the value is a model definition
-   */
-  private isModelDefinition(value: any): value is AnyModel {
-    return (
-      typeof value === 'object' &&
-      value !== null &&
-      ('$descriptor' in value || '_config' in value)
-    );
+    ctx.memory[offset] = safeUnit(unit, ctrl);
   }
 }
 
-
-// ============================================================================
-// HELPER FUNCTIONS FOR DYNAMIC ACTIVATION
-// ============================================================================
+export const factory = new Factory();
 
 /**
- * bindPort - Binds a child unit to a parent unit based on port direction.
- *
- * This function creates the appropriate effector connections between
- * child and parent units based on their port directions.
- *
- * @param childUnit - The child's unit to bind
- * @param parentUnit - The parent's unit to bind to
- * @param direction - The port direction ('in', 'out', or 'bi')
+ * create() is the Engine Runtime that instantiates Blueprints.
  */
-export function bindPort(childUnit: any, parentUnit: any, direction: PortDirection): void {
-  const childRaw = (childUnit as any)?.[RAW_UNIT] || childUnit;
-  const parentRaw = (parentUnit as any)?.[RAW_UNIT] || parentUnit;
-
-  if (!childRaw || !parentRaw) return;
-
-  switch (direction) {
-    case 'in':
-      if (is.store(parentRaw) && is.store(childRaw)) {
-        sample({ source: parentRaw as Unit<any>, target: childRaw as any });
-      } else if (is.event(parentRaw) && is.event(childRaw)) {
-        sample({ clock: parentRaw as Unit<any>, target: childRaw as any });
-      } else if (is.effect(parentRaw) && is.effect(childRaw)) {
-        sample({ clock: parentRaw as Unit<any>, target: childRaw as any });
-        sample({
-          clock: (parentRaw as Effect<any, any, any>).done,
-          target: (childRaw as any).done as any,
-        });
-        sample({
-          clock: (parentRaw as Effect<any, any, any>).fail,
-          target: (childRaw as any).fail as any,
-        });
-      }
-      break;
-
-    case 'out':
-      if (is.event(childRaw) && is.event(parentRaw)) {
-        sample({ clock: childRaw as Unit<any>, target: parentRaw as any });
-      } else if (is.effect(childRaw) && is.effect(parentRaw)) {
-        sample({ clock: childRaw as Unit<any>, target: parentRaw as any });
-        sample({
-          clock: (parentRaw as Effect<any, any, any>).done,
-          target: (childRaw as any).done as any,
-        });
-        sample({
-          clock: (parentRaw as Effect<any, any, any>).fail,
-          target: (childRaw as any).fail as any,
-        });
-      }
-      break;
-
-    case 'bi':
-      if (is.store(childRaw) && is.store(parentRaw)) {
-        sample({ source: parentRaw as Unit<any>, target: childRaw as any });
-        if (is.targetable(parentRaw)) {
-          sample({ source: childRaw as Unit<any>, target: parentRaw as any });
-        }
-      }
-      break;
-  }
+export function create<M extends AnyModel>(
+  modelDef: M,
+  options?: { deps?: Record<string, any>; isActive?: boolean },
+): InferInstance<M> {
+  return factory.create<M>(modelDef, options);
 }

@@ -4,7 +4,7 @@ import type { Store, Event, Effect, StoreWritable, EventCallable } from 'effecto
 // TYPE MARKERS
 // ============================================================================
 
-export declare const T_MARKER: unique symbol;
+export const T_MARKER = Symbol('T_MARKER');
 export type Generic<ID extends string = 'T'> = { [T_MARKER]: ID };
 
 // ============================================================================
@@ -148,9 +148,9 @@ export type BuiltInLeaf =
  * // = Map<string, number>
  * ```
  */
-export type ApplyReplacement<T, Replacement, ID extends string = 'T'> =
-  // Case 1: Pure Generic - direct replacement when type is entirely a Generic
-  T extends Generic<infer GID>
+export type ApplyReplacement<T, Replacement, ID extends string = 'T'> = T extends any
+  ? // Case 1: Pure Generic - direct replacement when type is entirely a Generic
+    T extends Generic<infer GID>
     ? [Exclude<keyof T, keyof Generic<any>>] extends [never]
       ? Replacement extends { [K in GID]: infer MapVal }
         ? MapVal
@@ -159,11 +159,14 @@ export type ApplyReplacement<T, Replacement, ID extends string = 'T'> =
         (Replacement extends { [K in GID]: infer MapVal }
           ? MapVal
           : T) & {
-          [K in keyof T as K extends keyof Generic<any> ? never : K]:
-            ApplyReplacement<T[K], Replacement, ID>;
+          [K in keyof T as K extends keyof Generic<any> ? never : K]: ApplyReplacement<
+            T[K],
+            Replacement,
+            ID
+          >;
         }
     : // Case 3: Recursive handling for Store, Event, Effect, arrays, and objects
-    T extends StoreWritable<infer V>
+      T extends StoreWritable<infer V>
       ? StoreWritable<ApplyReplacement<V, Replacement, ID>>
       : T extends Store<infer V>
         ? Store<ApplyReplacement<V, Replacement, ID>>
@@ -185,12 +188,11 @@ export type ApplyReplacement<T, Replacement, ID extends string = 'T'> =
                     ? Set<ApplyReplacement<U, Replacement, ID>>
                     : T extends Promise<infer U>
                       ? Promise<ApplyReplacement<U, Replacement, ID>>
-                      : T extends (infer U)[]
-                        ? ApplyReplacement<U, Replacement, ID>[]
-                        : T extends readonly (infer U)[]
-                          ? readonly ApplyReplacement<U, Replacement, ID>[]
-                          : T extends object
+                      : T extends readonly any[]
+                        ? { [K in keyof T]: ApplyReplacement<T[K], Replacement, ID> }
+                        : T extends object
                             ? {
                                 [K in keyof T]: ApplyReplacement<T[K], Replacement, ID>;
                               }
-                            : T;
+                            : T
+  : never;

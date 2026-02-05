@@ -1,10 +1,14 @@
-import type { Generic, T_MARKER } from './mapper';
+import type { Generic } from './mapper';
+import { T_MARKER } from './mapper';
+
+// Re-export T_MARKER for use in model.ts
+export { T_MARKER } from './mapper';
 
 /**
  * UnitKind - The kind of unit defined in the API.
  * One of: 'store', 'event', 'action', 'effect'
  */
-export type UnitKind = 'store' | 'event' | 'action' | 'effect';
+export type UnitKind = 'store' | 'event' | 'action' | 'effect' | 'model';
 
 /**
  * UnitDirection - The data flow direction of the unit.
@@ -45,27 +49,30 @@ export interface EffectConfig {
   optional?: boolean;
 }
 
+export type DefStore<T> = { kind: 'store'; direction: 'in'; default?: T; id?: string; optional?: boolean };
+export type DefStoreWritable<T> = { kind: 'storeWritable'; direction: 'bi'; default?: T; id?: string; optional?: boolean };
+export type DefEvent<T> = { kind: 'event'; direction: 'in'; _payload?: T; id?: string; optional?: boolean };
+export type DefEventCallable<T> = { kind: 'eventCallable'; direction: 'out'; _payload?: T; id?: string; optional?: boolean };
+export type DefAction<T> = { kind: 'action'; direction: 'bi'; _payload?: T; id?: string; optional?: boolean };
+export type DefEffect<P, D, F = Error> = { kind: 'effect'; direction: 'in' | 'bi'; _p?: P; _d?: D; _f?: F; id?: string; optional?: boolean };
+export type DefEffectCallable<P, D, F = Error> = { kind: 'effectCallable'; direction: 'out'; _p?: P; _d?: D; _f?: F; id?: string; optional?: boolean };
 /**
  * UnitDefinition - A definition of a model unit property.
- * Contains the kind, direction, and optional metadata.
+ * Discriminated union of all possible unit types.
  */
-export interface UnitDefinition<
+export type UnitDefinition<
   T = unknown,
   P = unknown,
   D = unknown,
   F = unknown,
-> {
-  /** The kind of unit being defined */
-  kind: UnitKind;
-  /** The data flow direction of the unit */
-  direction: UnitDirection;
-  /** Optional default value (for stores) */
-  default?: T;
-  /** Optional identifier for the unit */
-  id?: string;
-  /** Whether the unit is optional (can be omitted) */
-  optional?: boolean;
-}
+> =
+  | DefStore<T>
+  | DefStoreWritable<T>
+  | DefEvent<T>
+  | DefEventCallable<T>
+  | DefAction<T>
+  | DefEffect<P, D, F>
+  | DefEffectCallable<P, D, F>;
 
 /**
  * TypeMarker - A marker for generic type parameters.
@@ -107,7 +114,7 @@ export const define = {
    * $name: define.store({ default: 'John' }),
    * ```
    */
-  store: <T = unknown>(config?: T | StoreConfig<T>): UnitDefinition<T> => {
+  store: <T = unknown>(config?: T | StoreConfig<T>): DefStore<T> => {
     if (config === undefined || config === null) {
       return { kind: 'store', direction: 'in' };
     }
@@ -132,7 +139,7 @@ export const define = {
    * messageReceived: define.event<string>({ id: 'msg' }),
    * ```
    */
-  event: <T = void>(config?: EventConfig): UnitDefinition<T> => ({
+  event: <T = void>(config?: EventConfig): DefEvent<T> => ({
     kind: 'event',
     direction: 'in',
     ...config,
@@ -154,7 +161,7 @@ export const define = {
    * toggle: define.action(),
    * ```
    */
-  action: <T = void>(config?: EventConfig): UnitDefinition<T> => ({
+  action: <T = void>(config?: EventConfig): DefAction<T> => ({
     kind: 'action',
     direction: 'bi',
     ...config,
@@ -180,7 +187,7 @@ export const define = {
    */
   effect: <P = any, D = any, F = Error>(
     config?: EffectConfig,
-  ): UnitDefinition<unknown, P, D, F> => ({
+  ): DefEffect<P, D, F> => ({
     kind: 'effect',
     direction: 'bi',
     ...config,

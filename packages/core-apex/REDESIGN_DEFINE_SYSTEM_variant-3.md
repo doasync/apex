@@ -101,7 +101,7 @@ Apex v2.0, codenamed **"The Iron Graph,"** is not just a library; it is a struct
 
 ### 1.1. The "Single Ownership" Doctrine (The Rust Philosophy)
 
-The most dangerous feature of a shared-state system is **promiscuous mutation**. In vanilla state management, a `StoreWritable` can be updated from any part of the application. While convenient for prototypes, this becomes an architectural poison in large-scale systems, especially those assisted by AI agents or disparate teams. If two features concurrently attempt to update the same store in conflicting ways, the result is non-deterministic behavior and "state drift."
+The most dangerous feature of a shared-state system is **promiscuous mutation**. In vanilla state management, a writable store can be updated from any part of the application. While convenient for prototypes, this becomes an architectural poison in large-scale systems, especially those assisted by AI agents or disparate teams. If two features concurrently attempt to update the same store in conflicting ways, the result is non-deterministic behavior and "state drift."
 
 Apex v2.0 enforces a strict **Single Ownership** doctrine, heavily inspired by the Rust programming language. In our model, **Data has one owner, and only that owner holds the right to mutate it.**
 
@@ -223,7 +223,7 @@ When the model is disabled, its Core is **Atomically Evaporated**. All local uni
 
 ### 3.4. Identity-Based Linking: Passing by Reference, Not by Sync
 
-In the Iron Graph, bidirectional units (`action` and `effect`) use **Identity Sharing**. When a parent model injects a dependency into a child's `deps`, it passes the physical pointer (reference) of its own unit. This provides a zero-overhead, truly bidirectional connection with no "one-tick lag." For unidirectional ports (`store` and `event`), we maintain standard `sample` wiring to preserve clear data ownership.
+In the Iron Graph, units use **Identity Sharing**. When a parent model injects a dependency into a child's `deps`, it passes the physical pointer (reference) of its own unit. This provides a zero-overhead, truly bidirectional connection with no "one-tick lag."
 
 ---
 

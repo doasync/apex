@@ -5,7 +5,14 @@
 
 // Model Definition & Configuration
 export { model } from './src/model';
-export type { Model, ModelConfig, ModelDescriptor, ImplContext } from './src/types';
+export type {
+  Model,
+  ModelConfig,
+  ModelDescriptor,
+  ModelConfigV2,
+  SetupContext,
+  SetupEnvironment,
+} from './src/types';
 
 // Definition Construction
 export { define } from './src/definitions';
@@ -22,7 +29,15 @@ export type { Path, PathValue } from './src/paths';
 export { redefine } from './src/redefine';
 
 // Lifecycle & low-level Utilities
-export { unsafeZombieAccess, RAW_UNIT } from './src/lifecycle';
+export {
+  unsafeZombieAccess,
+  RAW_UNIT,
+  UNREACHABLE,
+  LifecycleCtrl,
+} from './src/lifecycle';
+
+// Runtime safety
+export { RuntimePanic } from './src/accessor';
 
 // Definition Types
 export type {

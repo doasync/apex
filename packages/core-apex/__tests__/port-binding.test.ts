@@ -12,7 +12,7 @@ describe('Port Direction Binding', () => {
       api: {
         $received: define.store(0),
       },
-      impl: ({ deps, api }) => {
+      setup: ({ deps, api }) => {
         sample({ clock: deps.ev, target: api.$received });
         sample({ source: deps.$s, target: api.$received });
       },
@@ -45,7 +45,7 @@ describe('Port Direction Binding', () => {
       api: {
         trigger: define.eventCallable<number>(),
       },
-      impl: () => {
+      setup: () => {
         // internal logic can trigger it
       },
     });
@@ -57,7 +57,7 @@ describe('Port Direction Binding', () => {
       features: {
         child: Child,
       },
-      impl: ({ api }) => {
+      setup: ({ api }) => {
         sample({
           clock: api.child.trigger,
           target: api.$result,
@@ -79,7 +79,7 @@ describe('Port Direction Binding', () => {
       deps: {
         $shared: define.storeWritable(0),
       },
-      impl: () => {
+      setup: () => {
         // child can update it
       },
     });

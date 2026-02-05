@@ -11,7 +11,7 @@ describe('feature.inject() runtime API', () => {
     api: {
       $output: define.store(0),
     },
-    impl: ({ deps, api }) => {
+    setup: ({ deps, api }) => {
       sample({
         clock: deps.ev,
         target: api.$output,
@@ -67,7 +67,7 @@ describe('feature.inject() runtime API', () => {
       api: {
         $out: define.store(0),
       },
-      impl: ({ deps, api }) => {
+      setup: ({ deps, api }) => {
         sample({ source: deps.$opt, target: api.$out });
       },
     });

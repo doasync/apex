@@ -590,8 +590,8 @@ type LegacyPublicStore = ResolveUnit<LegacyStoreDef, 'public'>;
 type LegacyPublicStoreCheck = LegacyPublicStore extends Store<number> ? true : false;
 const _legacyPublicStore: LegacyPublicStoreCheck = true;
 
-type LegacyImplStore = ResolveUnit<LegacyStoreDef, 'impl'>;
-const _legacyImplStore: LegacyImplStore extends StoreWritable<number> ? true : false = true;
+type LegacySetupStore = ResolveUnit<LegacyStoreDef, 'setup'>;
+const _legacySetupStore: LegacySetupStore extends StoreWritable<number> ? true : false = true;
 
 // Test ResolveUnit with event definitions
 type LegacyEventDef = {
@@ -603,8 +603,8 @@ type LegacyEventDef = {
 type LegacyPublicEvent = ResolveUnit<LegacyEventDef, 'public'>;
 const _legacyPublicEvent: LegacyPublicEvent extends Event<string> ? true : false = true;
 
-type LegacyImplEvent = ResolveUnit<LegacyEventDef, 'impl'>;
-const _legacyImplEvent: LegacyImplEvent extends EventCallable<string> ? true : false = true;
+type LegacySetupEvent = ResolveUnit<LegacyEventDef, 'setup'>;
+const _legacySetupEvent: LegacySetupEvent extends EventCallable<string> ? true : false = true;
 
 // ============================================================================
 // SECTION 7: AccessContext Type Tests
@@ -618,7 +618,7 @@ const _legacyImplEvent: LegacyImplEvent extends EventCallable<string> ? true : f
 
 // Test AccessContext types
 const _publicContext: AccessContext = 'public';
-const _implContext: AccessContext = 'impl';
+const _setupContext: AccessContext = 'setup';
 
 // Test AccessContextV2 types
 const _publicContextV2: AccessContextV2 = 'public';
