@@ -167,9 +167,9 @@ type EffectDefinition = UnitDefinition<void, string, Error> & {
 type PublicStore = ResolveUnitV2<StoreDefinition, 'public'>;
 const _publicStoreCheck: PublicStore extends Store<number> ? true : false = true;
 
-// Test store resolution in setup context (writable)
-type SetupStore = ResolveUnitV2<StoreDefinition, 'setup'>;
-const _setupStoreCheck: SetupStore extends StoreWritable<number> ? true : false = true;
+// Test store resolution in impl context (writable)
+type ImplStore = ResolveUnitV2<StoreDefinition, 'impl'>;
+const _implStoreCheck: ImplStore extends StoreWritable<number> ? true : false = true;
 
 // Test that public store is NOT writable
 const _publicStoreNotWritable: PublicStore extends StoreWritable<number> ? false : true = true;
@@ -178,9 +178,9 @@ const _publicStoreNotWritable: PublicStore extends StoreWritable<number> ? false
 type PublicEvent = ResolveUnitV2<EventDefinition, 'public'>;
 const _publicEventCheck: PublicEvent extends Event<string> ? true : false = true;
 
-// Test event resolution in setup context (callable)
-type SetupEvent = ResolveUnitV2<EventDefinition, 'setup'>;
-const _setupEventCheck: SetupEvent extends EventCallable<string> ? true : false = true;
+// Test event resolution in impl context (callable)
+type ImplEvent = ResolveUnitV2<EventDefinition, 'impl'>;
+const _implEventCheck: ImplEvent extends EventCallable<string> ? true : false = true;
 
 // Test that public event is NOT callable
 const _publicEventNotCallable: PublicEvent extends EventCallable<string> ? false : true = true;
@@ -190,14 +190,14 @@ type PublicAction = ResolveUnitV2<ActionDefinition, 'public'>;
 type PublicActionCheck = PublicAction extends EventCallable<boolean> ? true : false;
 const _publicActionCheck: PublicActionCheck = true;
 
-// Test action resolution in setup context (same as public)
-type SetupAction = ResolveUnitV2<ActionDefinition, 'setup'>;
-type SetupActionCheck = SetupAction extends EventCallable<boolean> ? true : false;
-const _setupActionCheck: SetupActionCheck = true;
+// Test action resolution in impl context (same as public)
+type ImplAction = ResolveUnitV2<ActionDefinition, 'impl'>;
+type ImplActionCheck = ImplAction extends EventCallable<boolean> ? true : false;
+const _implActionCheck: ImplActionCheck = true;
 
 // Verify action types are identical in both contexts
-type ActionTypesMatch = PublicAction extends SetupAction
-  ? SetupAction extends PublicAction
+type ActionTypesMatch = PublicAction extends ImplAction
+  ? ImplAction extends PublicAction
     ? true
     : false
   : false;
@@ -208,14 +208,14 @@ type PublicEffect = ResolveUnitV2<EffectDefinition, 'public'>;
 type PublicEffectCheck = PublicEffect extends Effect<void, string, Error> ? true : false;
 const _publicEffectCheck = true as PublicEffectCheck;
 
-// Test effect resolution in setup context (same as public)
-type SetupEffect = ResolveUnitV2<EffectDefinition, 'setup'>;
-type SetupEffectCheck = SetupEffect extends Effect<void, string, Error> ? true : false;
-const _setupEffectCheck = true as SetupEffectCheck;
+// Test effect resolution in impl context (same as public)
+type ImplEffect = ResolveUnitV2<EffectDefinition, 'impl'>;
+type ImplEffectCheck = ImplEffect extends Effect<void, string, Error> ? true : false;
+const _implEffectCheck = true as ImplEffectCheck;
 
 // Verify effect types are identical in both contexts
-type EffectTypesMatch = PublicEffect extends SetupEffect
-  ? SetupEffect extends PublicEffect
+type EffectTypesMatch = PublicEffect extends ImplEffect
+  ? ImplEffect extends PublicEffect
     ? true
     : false
   : false;
@@ -262,26 +262,25 @@ type MatPublicEffectCheck =
   MaterializedPublic['effect'] extends Effect<void, string, Error> ? true : false;
 const _matPublicEffect: MatPublicEffectCheck = true;
 
-// Test materialization in setup context using ResolveShapeV2
-type MaterializedSetup = ResolveShapeV2<TestModelApi, 'setup'>;
+// Test materialization in impl context using ResolveShapeV2
+type MaterializedImpl = ResolveShapeV2<TestModelApi, 'impl'>;
 
 // Verify store is writable
-type MatSetupStoreCheck = MaterializedSetup['store'] extends StoreWritable<number> ? true : false;
-const _matSetupStore: MatSetupStoreCheck = true;
+type MatImplStoreCheck = MaterializedImpl['store'] extends StoreWritable<number> ? true : false;
+const _matImplStore: MatImplStoreCheck = true;
 
 // Verify event is callable
-type MatSetupEventCheck = MaterializedSetup['event'] extends EventCallable<string> ? true : false;
-const _matSetupEvent: MatSetupEventCheck = true;
+type MatImplEventCheck = MaterializedImpl['event'] extends EventCallable<string> ? true : false;
+const _matImplEvent: MatImplEventCheck = true;
 
 // Verify action is callable (same as public)
-type MatSetupActionCheck =
-  MaterializedSetup['action'] extends EventCallable<boolean> ? true : false;
-const _matSetupAction: MatSetupActionCheck = true;
+type MatImplActionCheck = MaterializedImpl['action'] extends EventCallable<boolean> ? true : false;
+const _matImplAction: MatImplActionCheck = true;
 
 // Verify effect is callable (same as public)
-type MatSetupEffectCheck =
-  MaterializedSetup['effect'] extends Effect<void, string, Error> ? true : false;
-const _matSetupEffect: MatSetupEffectCheck = true;
+type MatImplEffectCheck =
+  MaterializedImpl['effect'] extends Effect<void, string, Error> ? true : false;
+const _matImplEffect: MatImplEffectCheck = true;
 
 // Test that public materialization does not include writable store
 // Note: In TypeScript, Store is assignable to StoreWritable, so this assertion would fail
@@ -292,16 +291,16 @@ type MaterializedOnePublic = MaterializeOne<UnitDefinition<number>, 'public'>;
 type MatOnePublicCheck = MaterializedOnePublic extends Store<number> ? true : false;
 const _matOnePublic: MatOnePublicCheck = true;
 
-type MaterializedOneSetup = MaterializeOne<UnitDefinition<string>, 'setup'>;
-type MatOneSetupCheck = MaterializedOneSetup extends StoreWritable<string> ? true : false;
-const _matOneSetup: MatOneSetupCheck = true;
+type MaterializedOneImpl = MaterializeOne<UnitDefinition<string>, 'impl'>;
+type MatOneImplCheck = MaterializedOneImpl extends StoreWritable<string> ? true : false;
+const _matOneImpl: MatOneImplCheck = true;
 
 // Test MaterializeOne with non-materializable types (pass-through)
 type MaterializedOnePlain = MaterializeOne<string, 'public'>;
 type MatOnePlainCheck = MaterializedOnePlain extends string ? true : false;
 const _matOnePlain: MatOnePlainCheck = true;
 
-type MaterializedOneObject = MaterializeOne<{ foo: number }, 'setup'>;
+type MaterializedOneObject = MaterializeOne<{ foo: number }, 'impl'>;
 type MatOneObjectCheck = MaterializedOneObject extends { foo: number } ? true : false;
 const _matOneObject: MatOneObjectCheck = true;
 
@@ -319,13 +318,13 @@ type MatDepsPublicEventCheck =
   MaterializedDepsPublic['depEvent'] extends Event<string> ? true : false;
 const _matDepsPublicEvent: MatDepsPublicEventCheck = true;
 
-type MaterializedDepsSetup = MaterializeDeps<TestDeps, 'setup'>;
-type MatDepsSetupStoreCheck =
-  MaterializedDepsSetup['depStore'] extends StoreWritable<number> ? true : false;
-const _matDepsSetupStore: MatDepsSetupStoreCheck = true;
-type MatDepsSetupEventCheck =
-  MaterializedDepsSetup['depEvent'] extends EventCallable<string> ? true : false;
-const _matDepsSetupEvent: MatDepsSetupEventCheck = true;
+type MaterializedDepsImpl = MaterializeDeps<TestDeps, 'impl'>;
+type MatDepsImplStoreCheck =
+  MaterializedDepsImpl['depStore'] extends StoreWritable<number> ? true : false;
+const _matDepsImplStore: MatDepsImplStoreCheck = true;
+type MatDepsImplEventCheck =
+  MaterializedDepsImpl['depEvent'] extends EventCallable<string> ? true : false;
+const _matDepsImplEvent: MatDepsImplEventCheck = true;
 
 // ============================================================================
 // SECTION 4: ApplyReplacement Type Tests
@@ -590,8 +589,8 @@ type LegacyPublicStore = ResolveUnit<LegacyStoreDef, 'public'>;
 type LegacyPublicStoreCheck = LegacyPublicStore extends Store<number> ? true : false;
 const _legacyPublicStore: LegacyPublicStoreCheck = true;
 
-type LegacySetupStore = ResolveUnit<LegacyStoreDef, 'setup'>;
-const _legacySetupStore: LegacySetupStore extends StoreWritable<number> ? true : false = true;
+type LegacyImplStore = ResolveUnit<LegacyStoreDef, 'impl'>;
+const _legacyImplStore: LegacyImplStore extends StoreWritable<number> ? true : false = true;
 
 // Test ResolveUnit with event definitions
 type LegacyEventDef = {
@@ -603,8 +602,8 @@ type LegacyEventDef = {
 type LegacyPublicEvent = ResolveUnit<LegacyEventDef, 'public'>;
 const _legacyPublicEvent: LegacyPublicEvent extends Event<string> ? true : false = true;
 
-type LegacySetupEvent = ResolveUnit<LegacyEventDef, 'setup'>;
-const _legacySetupEvent: LegacySetupEvent extends EventCallable<string> ? true : false = true;
+type LegacyImplEvent = ResolveUnit<LegacyEventDef, 'impl'>;
+const _legacyImplEvent: LegacyImplEvent extends EventCallable<string> ? true : false = true;
 
 // ============================================================================
 // SECTION 7: AccessContext Type Tests
@@ -618,11 +617,11 @@ const _legacySetupEvent: LegacySetupEvent extends EventCallable<string> ? true :
 
 // Test AccessContext types
 const _publicContext: AccessContext = 'public';
-const _setupContext: AccessContext = 'setup';
+const _implContext: AccessContext = 'impl';
 
 // Test AccessContextV2 types
 const _publicContextV2: AccessContextV2 = 'public';
-const _setupContextV2: AccessContextV2 = 'setup';
+const _implContextV2: AccessContextV2 = 'impl';
 
 // ============================================================================
 // SECTION 8: UnitKind and UnitDirection Type Tests
@@ -673,13 +672,12 @@ type CompletePublicFetchUserCheck =
   CompletePublicShape['fetchUser'] extends Effect<number, User, Error> ? true : false;
 const _completePublicFetchUser: CompletePublicFetchUserCheck = true;
 
-type CompleteSetupShape = ResolveShapeV2<CompleteModelApi, 'setup'>;
-type CompleteSetupCountCheck =
-  CompleteSetupShape['$count'] extends StoreWritable<number> ? true : false;
-const _completeSetupCount: CompleteSetupCountCheck = true;
-type CompleteSetupResetCheck =
-  CompleteSetupShape['reset'] extends EventCallable<void> ? true : false;
-const _completeSetupReset: CompleteSetupResetCheck = true;
+type CompleteImplShape = ResolveShapeV2<CompleteModelApi, 'impl'>;
+type CompleteImplCountCheck =
+  CompleteImplShape['$count'] extends StoreWritable<number> ? true : false;
+const _completeImplCount: CompleteImplCountCheck = true;
+type CompleteImplResetCheck = CompleteImplShape['reset'] extends EventCallable<void> ? true : false;
+const _completeImplReset: CompleteImplResetCheck = true;
 
 // Test model with generic types - Use ApplyReplacement to resolve generics
 type GenericModelApi = {
@@ -719,21 +717,21 @@ export type {
 
   // ResolveUnit test types
   PublicStore,
-  SetupStore,
+  ImplStore,
   PublicEvent,
-  SetupEvent,
+  ImplEvent,
   PublicAction,
-  SetupAction,
+  ImplAction,
   PublicEffect,
-  SetupEffect,
+  ImplEffect,
 
   // Materialize test types
   MaterializedPublic,
-  MaterializedSetup,
+  MaterializedImpl,
   MaterializedOnePublic,
-  MaterializedOneSetup,
+  MaterializedOneImpl,
   MaterializedDepsPublic,
-  MaterializedDepsSetup,
+  MaterializedDepsImpl,
 
   // ApplyReplacement test types
   PureGeneric,

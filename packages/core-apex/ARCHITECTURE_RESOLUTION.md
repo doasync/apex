@@ -17,8 +17,8 @@ Apex v2.0 finalizes its transition to a pure **Data-Oriented Design**. This docu
 
 1.  **Model as Blueprint**: The `model({...})` function returns a plain, branded configuration object. It has **no** instantiation methods. Its sole purpose is to define a schema.
 2.  **Universal Factory (`create`)**: `create()` is the **sole entry point** for generating live instances from blueprints. It handles single models, feature sets, and mode groups through a unified configuration object.
-3.  **Active by Default**: Instances created via `create()` are enabled by default. Their `setup()` function runs immediately, and their `__.$active` store is initialized to `true`.
-4.  **Optional Implementation (`setup`)**: A model blueprint is valid even without a `setup` function. The engine still handles allocation and lifecycle, creating a "passive data container."
+3.  **Active by Default**: Instances created via `create()` are enabled by default. Their `impl()` function runs immediately, and their `__.$active` store is initialized to `true`.
+4.  **Optional Implementation (`impl`)**: A model blueprint is valid even without a `impl` function. The engine still handles allocation and lifecycle, creating a "passive data container."
 5.  **API Clarity**: Public data/interaction ports (`api`) are exposed at the top level of an instance or feature. Lifecycle and state management controls are nested under a reserved `__` property.
 
 ---
@@ -130,9 +130,9 @@ The Iron Graph is a hierarchical system. Understanding how instances relate as p
 
 ### 5.1 The Principle of Cascading Lifecycles ("Power Waterfall")
 
-When an instance is created within the `setup` function of another instance, its lifecycle becomes **implicitly bound** to its parent.
+When an instance is created within the `impl` function of another instance, its lifecycle becomes **implicitly bound** to its parent.
 
-- **Mechanism**: The parent's `setup` runs within an Effector `region` (scope). Any `create()` call inside this function automatically places the child's lifecycle units and core logic within that same region.
+- **Mechanism**: The parent's `impl` runs within an Effector `region` (scope). Any `create()` call inside this function automatically places the child's lifecycle units and core logic within that same region.
 - **Effect**: If the parent is disabled (via `parent.__.disable()`), its region is cleared via `clearNode()`. This triggers a **cascading cleanup**, automatically and synchronously disabling all children and grandchildren created within that scope.
 - **Result**: "Zombie" children (active logic whose parent is disabled) are impossible by construction.
 
@@ -141,7 +141,7 @@ When an instance is created within the `setup` function of another instance, its
 Dependencies flow explicitly from parent to child. There is no implicit "context" or ambient state. To pass a dependency from a grandparent to a grandchild, it must be passed through the parent.
 
 ```typescript
-// Grandparent.setup:
+// Grandparent.impl:
 const logger = create({ model: LoggerModel });
 const parent = create({
   model: ParentModel,
@@ -151,7 +151,7 @@ const parent = create({
 // Parent.model.ts:
 const ParentModel = model({
   deps: { logger: LoggerModel }, // Must declare the dependency
-  setup: ({ deps }) => {
+  impl: ({ deps }) => {
     // Parent acts as a conduit
     const grandchild = create({
       model: GrandchildModel,
@@ -165,7 +165,7 @@ This ensures that all data flow is traceable and type-safe at every level of the
 
 ### 5.3 The Chain of Command (Orchestration Rights)
 
-Ownership dictates control. An instance can only manage the lifecycle of instances it **directly creates** within its `setup` function.
+Ownership dictates control. An instance can only manage the lifecycle of instances it **directly creates** within its `impl` function.
 
 - **`Grandparent`** can call `parent.__.disable()`.
 - **`Parent`** can call `grandchild.__.disable()`.
@@ -186,12 +186,12 @@ When a consumer holds an instance, it is the **Orchestrator**. It has full contr
 - **Permissions**: Can call `instance.__.enable()`, `instance.__.disable()`, `instance.__.toggle()`.
 - **Restrictions**: **CANNOT** directly manipulate the lifecycle of internal parts. For example, to enable a specific mode, one must use the group controller: `instance.nav.__.setMode('login')`, not `instance.nav.login.__.enable()`.
 
-### 6.2 Private (`setup`) Context
+### 6.2 Private (`impl`) Context
 
-Inside a model's `setup` function, the model is the **Owner** of its own state and the **Orchestrator of any children it creates**. The `context` argument provides privileged access.
+Inside a model's `impl` function, the model is the **Owner** of its own state and the **Orchestrator of any children it creates**. The `context` argument provides privileged access.
 
 ```typescript
-setup: (context) => {
+impl: (context) => {
   // 1. Privileged access to OWN lifecycle
   // context.__.$active is StoreWritable<boolean>
 
@@ -229,7 +229,7 @@ sample({
 
 When an instance's `disable()` command is executed:
 
-1.  Its `setup`-defined `coreNode` is destroyed via `clearNode()`. All internal logic evaporates.
+1.  Its `impl`-defined `coreNode` is destroyed via `clearNode()`. All internal logic evaporates.
 2.  Its public API ports enter the **High-Z State**. Stores emit an `UNREACHABLE` symbol, and actions/effects are gated.
 3.  Any attempt to call an action on a disabled instance's API results in an immediate **Runtime Panic**. This is the "Loud Error" principle in action, preventing silent failures.
 
@@ -237,11 +237,11 @@ When an instance's `disable()` command is executed:
 
 ## 8. Deprecations & Finalized Patterns
 
-| Concept           | Resolution                                                                  |
-| :---------------- | :-------------------------------------------------------------------------- |
-| **Model**         | Pure blueprint object (`mapGeneric` is a design-time utility).              |
-| **Instantiation** | Universal `create(config)` function only. `Model.use()` is **REMOVED**.     |
-| **Setup Context** | `modes` and `features` managers are **REMOVED** from the `setup` signature. |
-| **Accessors**     | Top-level API access, with lifecycle/group controls nested under `__`.      |
-| **Ownership**     | `$active` is only writable from within the owner's `setup` context.         |
-| **Safety**        | High-Z states throw runtime errors. Strict typing prevents illegal wiring.  |
+| Concept           | Resolution                                                                 |
+| :---------------- | :------------------------------------------------------------------------- |
+| **Model**         | Pure blueprint object (`mapGeneric` is a design-time utility).             |
+| **Instantiation** | Universal `create(config)` function only. `Model.use()` is **REMOVED**.    |
+| **Impl Context**  | `modes` and `features` managers are **REMOVED** from the `impl` signature. |
+| **Accessors**     | Top-level API access, with lifecycle/group controls nested under `__`.     |
+| **Ownership**     | `$active` is only writable from within the owner's `impl` context.         |
+| **Safety**        | High-Z states throw runtime errors. Strict typing prevents illegal wiring. |

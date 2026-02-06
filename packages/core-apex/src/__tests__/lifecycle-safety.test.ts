@@ -78,7 +78,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
         $data: define.store(0),
         update: define.action<number>(),
       },
-      setup: (context) => {
+      impl: (context) => {
         sample({
           clock: context.api.update,
           target: context.api.$data,
@@ -129,8 +129,8 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       api: {
         $input: define.store<number | typeof UNREACHABLE>(0),
       },
-      setup: (context) => {
-        // v2.0: In setup, use combine for logic and sample for side-effects
+      impl: (context) => {
+        // v2.0: In impl, use combine for logic and sample for side-effects
         const $derived = combine(context.api.child.$data, (v) => v);
         sample({
           clock: [context.mounted, $derived],
@@ -144,7 +144,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
     const parent = create(ParentModel, { isActive: false });
     const scope = fork();
 
-    // Activation in scope triggers setup and initial signals
+    // Activation in scope triggers impl and initial signals
     await allSettled(parent.__.enable, { scope });
 
     unsafeZombieAccess(() => {
@@ -172,7 +172,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       api: {
         $combined: define.store<number | typeof UNREACHABLE>(0),
       },
-      setup: (context) => {
+      impl: (context) => {
         const derived = combine(context.api.child.$x, context.api.child.$y, (x, y) => {
           if (x === UNREACHABLE || y === UNREACHABLE) return UNREACHABLE;
           return (x as number) + (y as number);
@@ -190,7 +190,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
     const parent = create(ParentModel, { isActive: false });
     const scope = fork();
 
-    // Activation in scope triggers setup and initial signals
+    // Activation in scope triggers impl and initial signals
     await allSettled(parent.__.enable, { scope });
 
     expect(scope.getState(parent.$combined)).toBe(30);
@@ -207,15 +207,15 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
   // Mode Exclusivity (Closed Sums)
   // =================================================================
 
-  test('Mode Exclusivity: Mode.A teardown occurs before Mode.B setup', async () => {
-    let modeASetupCalled = false;
+  test('Mode Exclusivity: Mode.A teardown occurs before Mode.B impl', async () => {
+    let modeAImplCalled = false;
     let modeATeardownCalled = false;
-    let modeBSetupCalled = false;
+    let modeBImplCalled = false;
 
     const ModeAModel = model({
       api: { $state: define.store('A') },
-      setup: (context) => {
-        modeASetupCalled = true;
+      impl: (context) => {
+        modeAImplCalled = true;
         context.__.$active.watch((active) => {
           if (!active) modeATeardownCalled = true;
         });
@@ -224,8 +224,8 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
 
     const ModeBModel = model({
       api: { $state: define.store('B') },
-      setup: () => {
-        modeBSetupCalled = true;
+      impl: () => {
+        modeBImplCalled = true;
       },
     });
 
@@ -236,7 +236,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
           B: ModeBModel,
         },
       },
-      setup: (context) => {
+      impl: (context) => {
         // Start in Mode A
         context.api.state.A.__.enable();
       },
@@ -250,13 +250,13 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
 
     // Initially in Mode A
     expect(scope.getState(instance.state.__.$current)).toBe('A');
-    expect(modeASetupCalled).toBe(true);
+    expect(modeAImplCalled).toBe(true);
 
     // Switch to Mode B
     await allSettled(instance.state.B.__.enable, { scope });
 
     expect(scope.getState(instance.state.__.$current)).toBe('B');
     expect(modeATeardownCalled).toBe(true);
-    expect(modeBSetupCalled).toBe(true);
+    expect(modeBImplCalled).toBe(true);
   });
 });

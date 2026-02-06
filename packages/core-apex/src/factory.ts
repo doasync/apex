@@ -114,7 +114,7 @@ export class Factory {
     // @ts-ignore
     mem[CONTROLLERS].set(0, rootCtrl);
 
-    // Power Waterfall: Register with parent if created inside setup
+    // Power Waterfall: Register with parent if created inside impl
     const parentExecutingCtrl = getExecutingCtrl();
     if (parentExecutingCtrl) {
       parentExecutingCtrl.addChild(rootCtrl);
@@ -228,12 +228,12 @@ export class Factory {
       }
     }
 
-    // Wire setup logic recursively after injection
-    this.wireSetupRecursive(modelDef, materialized.instance, 0, ctx);
+    // Wire impl logic recursively after injection
+    this.wireImplRecursive(modelDef, materialized.instance, 0, ctx);
 
     // Active by Default in v2.0
     if (shouldActivate) {
-      // Force synchronous enable for the root model to ensure setup runs immediately
+      // Force synchronous enable for the root model to ensure impl runs immediately
       rootCtrl.engineEnable(true);
     }
 
@@ -247,7 +247,7 @@ export class Factory {
 
   private drainQueue() {
     if (this.isDraining) return;
-    // Linearization: If a setup is already in progress, wait for it to finish.
+    // Linearization: If a impl is already in progress, wait for it to finish.
     // The finally block in engineEnable will trigger the next drain.
     if (_INTERNALS.isQueueProcessing) return;
 
@@ -290,7 +290,7 @@ export class Factory {
     };
   }
 
-  private wireSetupRecursive(
+  private wireImplRecursive(
     modelDef: AnyModel,
     instance: any,
     offset: number,
@@ -299,7 +299,7 @@ export class Factory {
     const desc = modelDef.$descriptor;
 
     // Wire this level
-    this.wireSetup(modelDef, instance, offset, ctx);
+    this.wireImpl(modelDef, instance, offset, ctx);
 
     // Recurse into nested models in API
     for (const key in desc.props) {
@@ -308,7 +308,7 @@ export class Factory {
         const nestedOffset = offset + propDef.offset;
         const nestedInstance = ctx.memory[nestedOffset];
         if (nestedInstance) {
-          this.wireSetupRecursive(propDef.model, nestedInstance, nestedOffset, ctx);
+          this.wireImplRecursive(propDef.model, nestedInstance, nestedOffset, ctx);
         }
       }
     }
@@ -324,7 +324,7 @@ export class Factory {
       const featureModel = isDynamic ? featureDef.model : featureDef;
 
       if (featureInstance && featureModel) {
-        this.wireSetupRecursive(featureModel, featureInstance, featureOffset, ctx);
+        this.wireImplRecursive(featureModel, featureInstance, featureOffset, ctx);
       }
     }
 
@@ -343,7 +343,7 @@ export class Factory {
         const caseInstance = ctx.memory[caseOffset];
 
         if (caseInstance && modeModel) {
-          this.wireSetupRecursive(modeModel, caseInstance, caseOffset, ctx);
+          this.wireImplRecursive(modeModel, caseInstance, caseOffset, ctx);
         }
       }
     }
@@ -393,7 +393,8 @@ export class Factory {
       const isDynamic = featureDef && typeof featureDef === 'object' && '__type' in featureDef;
       // Static features: only root-level get autoEnable=true (lazy nesting)
       // Dynamic features: need initial: true for autoEnable
-      const autoEnable = (!isDynamic && ctrl.isRoot) || (isDynamic && (featureDef as any).initial === true);
+      const autoEnable =
+        (!isDynamic && ctrl.isRoot) || (isDynamic && (featureDef as any).initial === true);
       const featureCtrl = new LifecycleCtrl(`feature.${key}`, autoEnable);
       ctrl.addChild(featureCtrl, autoEnable);
 
@@ -444,7 +445,7 @@ export class Factory {
     }
   }
 
-  private wireSetup(
+  private wireImpl(
     modelDef: AnyModel,
     instance: any,
     offset: number,
@@ -491,7 +492,7 @@ export class Factory {
       if (config.api) {
         for (const key in config.api) {
           const unit = instance[key];
-          // Provide RAW unit to setup for writability
+          // Provide RAW unit to impl for writability
           apiObj[key] = unit?.[RAW_UNIT] || unit;
         }
       }
@@ -518,8 +519,8 @@ export class Factory {
         mounted,
       };
 
-      const setupFn = () => {
-        const res = config.setup ? config.setup(context) : undefined;
+      const implFn = () => {
+        const res = config.impl ? config.impl(context) : undefined;
         mounted();
 
         if (typeof res === 'function') {
@@ -580,8 +581,8 @@ export class Factory {
         }
       };
 
-      instance.ctrl.attachSetup(
-        setupFn,
+      instance.ctrl.attachImpl(
+        implFn,
         { deps: depsObj },
         ctx.memory,
         offset,

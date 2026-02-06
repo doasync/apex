@@ -11,7 +11,7 @@ describe('Orchestrator vs Consumer Patterns (7.5.1)', () => {
         update: define.action<string>(),
         readOnlyEvent: define.event<string>(),
       },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         api.$data.on(api.update, (_, val) => val);
         sample({
           clock: api.update,
@@ -28,7 +28,7 @@ describe('Orchestrator vs Consumer Patterns (7.5.1)', () => {
       api: {
         $received: define.store(''),
       },
-      setup: ({ deps, api }) => {
+      impl: ({ deps, api }) => {
         // Consumer logic
         api.$received.on(deps.dbEvent, (_, v) => v);
       },
@@ -36,7 +36,7 @@ describe('Orchestrator vs Consumer Patterns (7.5.1)', () => {
 
     // 3. Define Orchestrator (AdminModel) - Manages the assembly
     const AdminModel = model({
-      setup: () => {
+      impl: () => {
         // Orchestrator instantiates private parts
         const db = create(DBModel);
 

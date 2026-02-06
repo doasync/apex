@@ -120,8 +120,8 @@ export class Factory {
 
     const instance = new desc.AccessorClass(ctx.memory, offset, ctrl);
 
-    // Wire setup logic immediately during materialization
-    this.wireSetup(modelDef, instance, offset, ctx);
+    // Wire impl logic immediately during materialization
+    this.wireImpl(modelDef, instance, offset, ctx);
 
     return {
       instance,
@@ -203,7 +203,7 @@ export class Factory {
     }
   }
 
-  private wireSetup(
+  private wireImpl(
     modelDef: AnyModel,
     instance: any,
     offset: number,
@@ -275,9 +275,9 @@ export class Factory {
         mounted,
       };
 
-      const setupFn = () => {
+      const implFn = () => {
         mounted();
-        const res = config.setup ? (config.setup as any)(context) : undefined;
+        const res = config.impl ? (config.impl as any)(context) : undefined;
         if (res && typeof res === 'object' && !('__LOCK__' in res)) {
           for (const key in res) {
             const val = res[key];
@@ -299,8 +299,8 @@ export class Factory {
         }
       };
 
-      instance.ctrl.attachSetup(
-        setupFn,
+      instance.ctrl.attachImpl(
+        implFn,
         { deps: depsObj },
         ctx.memory,
         offset,

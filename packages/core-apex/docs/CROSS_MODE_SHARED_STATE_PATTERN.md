@@ -6,7 +6,7 @@ Apex v2.0 enforces strict **Single Ownership** doctrine with identity-based link
 
 ## 1. The Single Ownership Doctrine
 
-In Apex v2.0, **Data has exactly one owner**. Only the model that defines a store in its `setup` logic (or owns the definition in its `api`) holds the right to mutate it. External features and modes interact with this state via **Actions** (Message Passing).
+In Apex v2.0, **Data has exactly one owner**. Only the model that defines a store in its `impl` logic (or owns the definition in its `api`) holds the right to mutate it. External features and modes interact with this state via **Actions** (Message Passing).
 
 ## 2. The Orchestration Pattern
 
@@ -14,9 +14,9 @@ Since mode cases in v2.0 are materialized statically and currently do not suppor
 
 ### 2.1 Pattern Architecture
 
-1.  **Shared State Owner:** The parent model defines and owns the shared state stores and actions in its own "Nucleus" (inside its `setup`).
+1.  **Shared State Owner:** The parent model defines and owns the shared state stores and actions in its own "Nucleus" (inside its `impl`).
 2.  **Mode API Ports:** Mode cases define API properties (actions/events) that act as "Request" and "Response" ports.
-3.  **Manual Bonding:** The parent's `setup` function manually wires its internal logic to the mode cases' API ports using `sample`.
+3.  **Manual Bonding:** The parent's `impl` function manually wires its internal logic to the mode cases' API ports using `sample`.
 4.  **Lifecycle Gating:** Signals from the parent to the mode only propagate if the mode is active. Signals from the mode to the parent only trigger if the mode is active. This is enforced by Apex's internal **Active Defense** system.
 
 ### 2.2 Benefits
@@ -24,7 +24,7 @@ Since mode cases in v2.0 are materialized statically and currently do not suppor
 - **Zero Latency:** Identity-based linking ensures signals move with zero overhead.
 - **Seamless Persistence:** State remains in the parent's Nucleus when modes evaporate.
 - **Isolated Logic:** Mode-specific logic is strictly isolated and created/destroyed on switch.
-- **Explicit Wiring:** All connections are declared in the parent's `setup`, providing a clear map of data flow.
+- **Explicit Wiring:** All connections are declared in the parent's `impl`, providing a clear map of data flow.
 
 ## 3. Implementation Example
 
@@ -41,7 +41,7 @@ const WinningMode = model({
     // Port: Output to parent
     scoreRecorded: define.event<number>(),
   },
-  setup: (context) => {
+  impl: (context) => {
     sample({
       clock: context.api.triggerCelebration,
       target: context.api.$celebration,
@@ -61,7 +61,7 @@ const GameModel = model({
       losing: LosingMode,
     },
   },
-  setup: (context) => {
+  impl: (context) => {
     // A. Shared State Management
     sample({
       clock: context.api.recordScore,

@@ -9,7 +9,7 @@ const loggerFeature = model({
   api: {
     $lastLog: define.store(''),
   },
-  setup: ({ api }) => {
+  impl: ({ api }) => {
     const log = createEvent<string>();
     sample({
       clock: log,
@@ -50,7 +50,7 @@ export const GameModel = model({
     },
   },
 
-  setup: ({ api }) => {
+  impl: ({ api }) => {
     // Derived: IsLosing from ActiveMode
     sample({
       source: api.$activeMode,

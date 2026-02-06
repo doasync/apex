@@ -100,7 +100,7 @@ export class GeneratedAccessor {
       enable: new Proxy(self.ctrl.enable, {
         apply(target, thisArg, args) {
           if (!self.ctrl.isActive) {
-            self.ctrl.verifyDependenciesActive(self.ctrl.setupContext?.deps || {});
+            self.ctrl.verifyDependenciesActive(self.ctrl.implContext?.deps || {});
           }
           return Reflect.apply(target, target, args);
         },
@@ -123,7 +123,7 @@ export class GeneratedAccessor {
    */
   enable(): void {
     if (!this.ctrl.isActive) {
-      this.ctrl.verifyDependenciesActive(this.ctrl.setupContext?.deps || {});
+      this.ctrl.verifyDependenciesActive(this.ctrl.implContext?.deps || {});
     }
     this.ctrl.enable();
   }

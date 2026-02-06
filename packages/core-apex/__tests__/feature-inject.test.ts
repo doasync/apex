@@ -11,7 +11,7 @@ describe('Constructor Injection API (v2.0)', () => {
     api: {
       $output: define.store(0),
     },
-    setup: ({ deps, api }) => {
+    impl: ({ deps, api }) => {
       sample({
         clock: deps.ev,
         target: api.$output,
@@ -74,14 +74,14 @@ describe('Constructor Injection API (v2.0)', () => {
     expect(scope.getState(inst.child.$output)).toBe(200);
   });
 
-  it('should support injection into a private child via create() in setup', async () => {
+  it('should support injection into a private child via create() in impl', async () => {
     const Parent = model({
       deps: {
         $extInput: define.store(0),
         extEv: define.event<number>(),
       },
-      setup: ({ deps }) => {
-        // Private child created and wired in setup
+      impl: ({ deps }) => {
+        // Private child created and wired in impl
         const child = create(Child, {
           deps: {
             $input: deps.$extInput,
@@ -122,7 +122,7 @@ describe('Constructor Injection API (v2.0)', () => {
       api: {
         $out: define.store(0),
       },
-      setup: ({ deps, api }) => {
+      impl: ({ deps, api }) => {
         sample({ source: deps.$opt, target: api.$out });
       },
     });
@@ -159,7 +159,7 @@ describe('Constructor Injection API (v2.0)', () => {
 
     const Consumer = model({
       deps: { dep: DepModel },
-      setup: () => {},
+      impl: () => {},
     });
 
     const inst = create(Consumer, {

@@ -9,7 +9,7 @@ export const StatsModel = model({
   deps: {
     $isLosing: define.store(false),
   },
-  setup: ({ deps, api, mounted }) => {
+  impl: ({ deps, api, mounted }) => {
     const start = createEvent();
     const stop = createEvent();
 

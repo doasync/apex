@@ -60,7 +60,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
           $status: define.store('idle'),
           complete: define.action<string>(),
         },
-        setup: ({ api }) => {
+        impl: ({ api }) => {
           sample({
             clock: api.complete,
             target: api.$status,
@@ -96,7 +96,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
 
       const ParentModel = model({
         api: { $input: define.store(0) },
-        setup: ({ api }) => {
+        impl: ({ api }) => {
           const child = create(ChildModel);
 
           sample({
@@ -185,7 +185,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
 
       const ModeA = model({
         api: { $val: define.store('a') },
-        setup: () => {
+        impl: () => {
           trace.push('A_START');
           return () => trace.push('A_STOP');
         },
@@ -193,7 +193,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
 
       const ModeB = model({
         api: { $val: define.store('b') },
-        setup: () => {
+        impl: () => {
           trace.push('B_START');
           return () => trace.push('B_STOP');
         },
@@ -223,7 +223,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       expect(scope.getState(inst.nav.A.__.$active)).toBe(false);
       expect(scope.getState(inst.nav.B.__.$active)).toBe(true);
 
-      // 4. Verify teardown of A occurred BEFORE setup of B (Section 7.3.3)
+      // 4. Verify teardown of A occurred BEFORE impl of B (Section 7.3.3)
       expect(trace).toEqual(['A_START', 'A_STOP', 'B_START']);
 
       // 5. Verify A state is reset/UNREACHABLE
@@ -235,7 +235,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       });
     });
 
-    test('Nested Child in Setup: Cascading disable affects children created in setup', () => {
+    test('Nested Child in Impl: Cascading disable affects children created in impl', () => {
       const ChildModel = model({
         api: { $childData: define.store(10) },
       });
@@ -245,8 +245,8 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
           $parentData: define.store(0),
           $childData: define.store(0),
         },
-        setup: () => {
-          // Child created in setup() is part of the waterfall hierarchy
+        impl: () => {
+          // Child created in impl() is part of the waterfall hierarchy
           const child = create(ChildModel);
           return { $childData: child.$childData };
         },

@@ -20,7 +20,7 @@ export const losingModel = model({
     $intensity: define.store<number>(0),
     $color: define.store<string>('rgba(255, 0, 0, 0.3)'),
   },
-  setup: ({ deps, api }) => {
+  impl: ({ deps, api }) => {
     // 1. Score -> Intensity
     // Max intensity (100) reached at score = -20 (with multiplier 5)
     sample({

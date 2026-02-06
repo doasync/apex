@@ -6,25 +6,25 @@
 
 ---
 
-## 1. Universal Setup & Instantiation
+## 1. Universal Impl & Instantiation
 
 The transition to `create()` requires updating all tests that used legacy instantiation methods.
 
-### 1.1 Immediate Setup Verification
+### 1.1 Immediate Impl Verification
 
-Tests should now verify that `setup()` logic is executed immediately upon calling `create()` for top-level models.
+Tests should now verify that `impl()` logic is executed immediately upon calling `create()` for top-level models.
 
 ```typescript
-test('should execute setup immediately', () => {
-  let setupCalled = false;
+test('should execute impl immediately', () => {
+  let implCalled = false;
   const MyModel = model({
-    setup: () => {
-      setupCalled = true;
+    impl: () => {
+      implCalled = true;
     },
   });
 
   const instance = create(MyModel);
-  expect(setupCalled).toBe(true);
+  expect(implCalled).toBe(true);
   expect(instance.$active.getState()).toBe(true);
 });
 ```
@@ -36,7 +36,7 @@ Verify that models can be created in a disabled state if explicitly requested.
 ```typescript
 test('should create model in disabled state', () => {
   const MyModel = model({
-    setup: () => {
+    impl: () => {
       /* ... */
     },
   });
@@ -59,8 +59,8 @@ Verify that mode switching triggers the atomic transition sequence without doubl
 ```typescript
 test('should perform atomic transition', () => {
   const log: string[] = [];
-  const CaseA = model({ setup: () => log.push('A') });
-  const CaseB = model({ setup: () => log.push('B') });
+  const CaseA = model({ impl: () => log.push('A') });
+  const CaseB = model({ impl: () => log.push('B') });
 
   const App = model({
     modes: { nav: { a: CaseA, b: CaseB } },
@@ -75,13 +75,13 @@ test('should perform atomic transition', () => {
 
   // Transition to B
   app.nav.b.enable();
-  expect(log).toEqual(['A', 'B']); // No re-triggering of A setup
+  expect(log).toEqual(['A', 'B']); // No re-triggering of A impl
 });
 ```
 
 ### 2.2 Property Visibility (Public vs Private)
 
-Tests should verify that internal control units (like `enable` on a case) are protected in the public instance but available in the setup context.
+Tests should verify that internal control units (like `enable` on a case) are protected in the public instance but available in the impl context.
 
 ---
 
@@ -89,13 +89,13 @@ Tests should verify that internal control units (like `enable` on a case) are pr
 
 ### 3.1 `$active` writability
 
-Verify that `$active` can only be updated within its own `setup`.
+Verify that `$active` can only be updated within its own `impl`.
 
 ```typescript
 test('should only allow local $active updates', () => {
   const MyModel = model({
-    setup: (ctx) => {
-      // In setup, this should be valid (writable)
+    impl: (ctx) => {
+      // In impl, this should be valid (writable)
       ctx.$active.setState(false);
     },
   });
@@ -115,7 +115,7 @@ test('should evaporate logic on disable', () => {
   const trigger = createEvent();
 
   const MyModel = model({
-    setup: () => {
+    impl: () => {
       sample({ clock: trigger, fn: () => triggerCount++ });
     },
   });
@@ -153,7 +153,7 @@ test('should specialize generic blueprint', () => {
 ## 5. Summary Checklist for Test Migration
 
 - [ ] Replace all `Model.use()` with `create(Model)`.
-- [ ] Update expectations: `setup` runs on `create()`, not `.enable()`.
+- [ ] Update expectations: `impl` runs on `create()`, not `.enable()`.
 - [ ] Update Mode tests to use `group.$current` and `case.enable()`.
 - [ ] Assert that `instance.nav.a.enable()` fails if called on an instance not owned by the current scope.
 - [ ] Ensure `UNREACHABLE` state is tested for all public units after `disable()`.

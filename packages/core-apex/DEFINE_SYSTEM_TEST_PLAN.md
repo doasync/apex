@@ -8,13 +8,13 @@
 #### 1. Dual-Interface Resolution (Ownership Partition)
 
 - **External Consumer View:** Verify that accessing `instance.api.store` from outside the model resolves strictly to `Store<T | Unreachable>`.
-- **Internal Owner View:** Verify that within the `setup({ api })` function body, the same unit resolves to `StoreWritable<T>`.
+- **Internal Owner View:** Verify that within the `impl({ api })` function body, the same unit resolves to `StoreWritable<T>`.
 - **Identity Consistency:** Verify `define.action()` maintain signature (`EventCallable<T>`)
 - **Immutability Enforcement:** Assert that attempting to call `target` or `.on` on a Store from the Consumer view fails compilation (Read-Only Interface).
 
 #### 2. Model-as-Type & Nominal Typing
 
-- **Contract Satisfaction:** Define `LoggerModel`. Create `ServerFeature` with `api: { logger: LoggerModel }`. Verify `api.logger` inside `setup` auto-materializes into an object containing actual `Store`/`Event` instances matching `LoggerModel`'s blueprint.
+- **Contract Satisfaction:** Define `LoggerModel`. Create `ServerFeature` with `api: { logger: LoggerModel }`. Verify `api.logger` inside `impl` auto-materializes into an object containing actual `Store`/`Event` instances matching `LoggerModel`'s blueprint.
 - **Strict Dependency Injection:**
   - Create `GameModel` requiring `deps: { log: LoggerModel }`.
   - Attempt to pass a plain object `{ log: ... }` matching the shape. **Assert Type Error** (Missing Nominal Brand).
@@ -29,7 +29,7 @@
 
 #### 4. Inference & Materialization
 
-- **Setup Inference:** Verify that arguments passed to `setup({ api, deps })` are fully typed based on the config object, without requiring manual type annotations.
+- **Impl Inference:** Verify that arguments passed to `impl({ api, deps })` are fully typed based on the config object, without requiring manual type annotations.
 - **Recursive Materialization:** Define a model with 3 levels of nesting in `api`. Verify the leaf units are correctly materialized as Effector units in the generated Shell type.
 
 ---
@@ -46,7 +46,7 @@
 
 #### 2. Phase 2: Linking (Instantiation)
 
-- **Private Instance Isolation:** Inside `setup`, call `child = ChildModel.use()`. Verify `child` is a valid Shell but its Core (internal graph) is not yet created.
+- **Private Instance Isolation:** Inside `impl`, call `child = ChildModel.use()`. Verify `child` is a valid Shell but its Core (internal graph) is not yet created.
 - **Identity Injection:** Pass a parent action to `child.use({ deps: { action: parentAction } })`. Verify `child.deps.action === parentAction` (Physical Pointer Equality).
 - **No "Bridge" Nodes:** Inspect the Effector graph. Assert there are **zero** `sample` or `forward` nodes created _between_ the parent action and the child dependency. They must be the same node.
 
@@ -57,13 +57,13 @@
   - Link `Child` to depend on `Parent`.
   - Attempt to `.enable()` `Child` while `Parent` is disabled.
   - **Assert Throw:** `DependencyActivationError: Dependency 'Parent' is inactive.`
-- **JIT Core Construction:** Verify that `setup()` is **not** called during `.use()`, but **is** called synchronously during `.enable()`.
+- **JIT Core Construction:** Verify that `impl()` is **not** called during `.use()`, but **is** called synchronously during `.enable()`.
 - **Internal Bonding:** Trigger an action on the Shell. Verify it triggers logic inside the Core _only after_ `.enable()` is called.
 
 #### 4. Phase 4: Teardown (Evaporation)
 
 - **Atomic Cleanup:** Call `.disable()`. Verify `clearNode` is called on the model's scope.
-- **Recursive Drop:** Disable a Parent. Verify that all private child instances created within its `setup` are also disabled and cleared.
+- **Recursive Drop:** Disable a Parent. Verify that all private child instances created within its `impl` are also disabled and cleared.
 - **Volatile Reset:** Verify `define.store` resets to `initial` value.
 - **Persistent Cache:** Verify `define.cache` retains `last` value.
 
@@ -86,7 +86,7 @@
 #### 2. UNREACHABLE Semantics
 
 - **Signal Flood:**
-  - Setup `sample({ source: child.$data, target: parent.$input })`.
+  - Impl `sample({ source: child.$data, target: parent.$input })`.
   - Disable `child`.
   - Verify `parent.$input` receives `UNREACHABLE` (or the sample filters it out if guarded).
 - **Stale Data Protection:** Assert that `combine` stores derived from a disabled model instantly switch to `UNREACHABLE` state, preventing stale data propagation.
@@ -94,9 +94,9 @@
 #### 3. Mode Exclusivity (Closed Sums)
 
 - **Atomic Switch:** Define `Mode.A` and `Mode.B`. Enable A. Trigger switch to B.
-  - Verify `Mode.A` teardown occurs _before_ `Mode.B` setup.
+  - Verify `Mode.A` teardown occurs _before_ `Mode.B` impl.
   - Verify `Mode.A` state is reset.
-  - Verify `Mode.B` setup receives clean context.
+  - Verify `Mode.B` impl receives clean context.
 
 ---
 

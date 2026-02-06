@@ -99,7 +99,7 @@ describe('core-apex Memory Leak Suite', () => {
   it('Phase E: should garbage collect instances with subscriptions', async () => {
     const M = model({
       api: { $value: define.store(0) },
-      setup: (scope: any) => {
+      impl: (scope: any) => {
         const ev = createEvent();
         sample({
           clock: ev,

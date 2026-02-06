@@ -24,7 +24,7 @@ describe('Section 7.7: Adapter Transformations', () => {
         $count: define.store(0),
         increment: define.action<number>(),
       },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         sample({
           clock: api.increment,
           source: api.$count,
@@ -85,7 +85,7 @@ describe('Section 7.7: Adapter Transformations', () => {
         $count: define.store(0),
         increment: define.action<number>(),
       },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         sample({
           clock: api.increment,
           source: api.$count,
@@ -118,7 +118,7 @@ describe('Section 7.7: Adapter Transformations', () => {
       api: {
         trigger: define.event<number>(),
       },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         const fire = createEvent<number>();
         sample({ clock: fire, target: api.trigger });
         return { fire };
@@ -200,7 +200,7 @@ describe('Section 7.7: Adapter Transformations', () => {
         $value: define.store(0),
         add: define.action<number>(),
       },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         sample({ clock: api.add, source: api.$value, fn: (v, p) => v + p, target: api.$value });
       },
     });

@@ -162,7 +162,7 @@ describe('Apex Models Master Suite', () => {
       let capturedCtx = null;
       const M = model({
         deps: { fx: define.effect<void, string>() },
-        setup: ({ deps }) => {
+        impl: ({ deps }) => {
           capturedCtx = deps;
           return {};
         },
@@ -178,7 +178,7 @@ describe('Apex Models Master Suite', () => {
   describe('6. Modes Lifecycle', () => {
     const ModeA = model({
       api: { $count: define.store(0), tick: define.action<void>() },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         sample({
           clock: api.tick,
           source: api.$count,
@@ -197,7 +197,7 @@ describe('Apex Models Master Suite', () => {
           B: model({ api: { $dummy: define.store(0) } }),
         },
       },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         // Wire up $mode to reflect current active mode (Output)
         sample({
           source: api.group.__.$current,
@@ -330,7 +330,7 @@ describe('Apex Models Master Suite', () => {
     it('should work across deep structures', async () => {
       const Leaf = model({
         api: { $val: define.store(0), inc: define.action<void>() },
-        setup: ({ api }) => {
+        impl: ({ api }) => {
           sample({
             clock: api.inc,
             source: api.$val,
@@ -404,7 +404,7 @@ describe('Apex Models Master Suite', () => {
           m: {
             true: model({
               api: { ev: define.action<void>() }, // Changed to Action for input
-              setup: ({ api }) => {
+              impl: ({ api }) => {
                 sample({
                   clock: api.ev,
                   target: createEffect(internalSpy),
@@ -512,7 +512,7 @@ describe('Apex Models Master Suite', () => {
         $value3: define.store(0),
         update: define.action<number>(),
       },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         sample({
           clock: api.update,
           target: api.$value,
@@ -528,17 +528,17 @@ describe('Apex Models Master Suite', () => {
       api: {
         logFx: define.effect<string, void>(),
       },
-      setup: () => ({ lastLog: createStore('') }),
+      impl: () => ({ lastLog: createStore('') }),
     });
 
     const CombatMode = model({
       api: { $dps: define.store(100), attack: define.event() },
-      setup: () => ({ $isAggressive: createStore(true) }),
+      impl: () => ({ $isAggressive: createStore(true) }),
     });
 
     const SocialMode = model({
       api: { $charisma: define.store(10), talk: define.event<string>() },
-      setup: () => ({ $isFriendly: createStore(true) }),
+      impl: () => ({ $isFriendly: createStore(true) }),
     });
 
     const ApexMonster = model({
@@ -571,7 +571,7 @@ describe('Apex Models Master Suite', () => {
         },
       },
 
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         // Wire name setting and mode switching
         sample({
           clock: api.setName,
@@ -587,7 +587,7 @@ describe('Apex Models Master Suite', () => {
     });
 
     it('should verify ApexMonster hierarchy, results, and mode access with overrides', async () => {
-      // Setup overrides
+      // Impl overrides
       const spyLog = vi.fn();
       const instance = create(
         ApexMonster,
@@ -751,7 +751,7 @@ describe('Apex Models Master Suite', () => {
         employer: define.store('Unknown'),
         addFunds: define.action<number>(),
       },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         sample({
           clock: api.addFunds,
           source: api.$wallet,
@@ -766,7 +766,7 @@ describe('Apex Models Master Suite', () => {
         $totalFlights: define.store(0),
         incFlights: define.action(),
       },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         sample({
           clock: api.incFlights,
           source: api.$totalFlights,
@@ -782,7 +782,7 @@ describe('Apex Models Master Suite', () => {
         setAltitude: define.action<number>(),
         land: define.action<void>(),
       },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         sample({ clock: api.setAltitude, target: api.$altitude });
         return {
           $isAtCruise: api.$altitude.map((a: number) => a > 10000),
@@ -797,7 +797,7 @@ describe('Apex Models Master Suite', () => {
         takeOff: define.action<void>(),
         getPaid: define.action<void>(),
       },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         sample({
           clock: api.refuel,
           source: api.$fuelLevel,
@@ -831,7 +831,7 @@ describe('Apex Models Master Suite', () => {
           ground: GroundMode,
         },
       },
-      setup: ({ deps, api }) => {
+      impl: ({ deps, api }) => {
         const $pendingPayout = createStore(0);
 
         // Ground: Take off -> Switch to Flight

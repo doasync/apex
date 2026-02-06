@@ -157,9 +157,9 @@ export function guardEvent<T>(
 }
 
 /**
- * SetupContext for enable method - includes deps for DAC verification
+ * ImplContext for enable method - includes deps for DAC verification
  */
-export type SetupContextV2 = {
+export type ImplContextV2 = {
   deps: Record<string, any>;
 };
 
@@ -235,9 +235,9 @@ export class LifecycleCtrl {
   private children: { ctrl: LifecycleCtrl; autoEnable: boolean }[] = [];
 
   private isInitialized = false;
-  private setupFn?: () => void;
+  private implFn?: () => void;
   /** @internal */
-  public setupContext?: SetupContextV2;
+  public implContext?: ImplContextV2;
   private memory?: any[];
   private offset?: number;
   private descriptor?: ModelDescriptor;
@@ -276,7 +276,7 @@ export class LifecycleCtrl {
 
     // v2.0 Loud Error: Guard activation with DAC verification
     this.enable.watch(() => {
-      if (!this.isActive) this.verifyDependenciesActive(this.setupContext?.deps || {});
+      if (!this.isActive) this.verifyDependenciesActive(this.implContext?.deps || {});
     });
 
     sample({ clock: this.enable, target: cmdEnable });
@@ -307,16 +307,16 @@ export class LifecycleCtrl {
     this.exit();
   }
 
-  public attachSetup(
-    setupFn: () => void,
-    setupContext: SetupContextV2,
+  public attachImpl(
+    implFn: () => void,
+    implContext: ImplContextV2,
     memory: any[],
     offset: number,
     descriptor: ModelDescriptor,
     managersCache: Map<number, any>,
   ): void {
-    this.setupFn = setupFn;
-    this.setupContext = setupContext;
+    this.implFn = implFn;
+    this.implContext = implContext;
     this.memory = memory;
     this.offset = offset;
     this.descriptor = descriptor;
@@ -326,7 +326,7 @@ export class LifecycleCtrl {
   /** @internal */
   public engineEnable(force = false): void {
     // If already active AND initialized, we don't need to do anything.
-    // If active but NOT initialized (e.g. started active), we must proceed to run setup.
+    // If active but NOT initialized (e.g. started active), we must proceed to run impl.
     if (this.isActive && this.isInitialized && !force) return;
 
     if (!force && _INTERNALS.isQueueProcessing && _INTERNALS.enqueueHandler) {
@@ -335,8 +335,8 @@ export class LifecycleCtrl {
     }
 
     if (
-      !this.setupFn ||
-      !this.setupContext ||
+      !this.implFn ||
+      !this.implContext ||
       !this.descriptor ||
       !this.memory ||
       !this.managersCache
@@ -345,14 +345,14 @@ export class LifecycleCtrl {
       return;
     }
 
-    if (this.setupContext) {
-      this.verifyDependenciesActive(this.setupContext.deps);
+    if (this.implContext) {
+      this.verifyDependenciesActive(this.implContext.deps);
     }
     this.isActive = true;
     this.isInitialized = true;
     this.scope = createNode();
 
-    // Signal activation BEFORE running setup logic
+    // Signal activation BEFORE running impl logic
     this.setActivated(true);
     this.internalReset();
 
@@ -364,7 +364,7 @@ export class LifecycleCtrl {
         const prevCtrl = EXECUTING_CTRL;
         EXECUTING_CTRL = this;
         try {
-          this.setupFn!();
+          this.implFn!();
         } finally {
           setConstructionDepth(getConstructionDepth() - 1);
           EXECUTING_CTRL = prevCtrl;
@@ -458,7 +458,7 @@ export class LifecycleCtrl {
         // If dctrl === this, it means the dependency was not injected and we are using a local fallback.
         // Optional dependencies are allowed to remain local or inactive.
         const isOptional = this.descriptor?.props?.[depName]?.optional;
-        
+
         // Only throw if dependency is required (non-optional) and inactive
         if (!isOptional && !dctrl.isActive) {
           throw new Error(`DependencyActivationError: Dependency '${depName}' is inactive.`);

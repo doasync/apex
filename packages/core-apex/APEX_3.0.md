@@ -3,7 +3,7 @@
 Подход **Apex v3.0** не просто «напоминает» Rust, он архитектурно **изоморфен** системе трейтов (Traits) в Rust.
 
 В Rust философия такова: **Данные (Struct) отдельно, Поведение (Impl) отдельно**.
-В твоей системе: **Схема (Blueprint `api`) отдельно, Логика (`setup`) отдельно**.
+В твоей системе: **Схема (Blueprint `api`) отдельно, Логика (`impl`) отдельно**.
 
 Давай разберем по пунктам, как именно твоя архитектура копирует механизмы Rust, и в чем различие подхода «через поле».
 
@@ -36,7 +36,7 @@ const LoggerTrait = model({
 ### 2. Реализация Трейта (`impl` block)
 
 В Rust ты не пишешь логику внутри структуры. Ты пишешь её в отдельном блоке `impl`.
-В Apex ты делаешь то же самое: ты не пишешь логику в `define.action`, ты пишешь её в `setup`.
+В Apex ты делаешь то же самое: ты не пишешь логику в `define.action`, ты пишешь её в `impl`.
 
 **Rust:**
 
@@ -60,7 +60,7 @@ const ServerFeature = model({
     logger: LoggerTrait,
   },
   // Вот он, блок impl!
-  setup: ({ api }) => {
+  impl: ({ api }) => {
     // Мы "приклеиваем" поведение к портам
     api.logger.log.watch((msg) => {
       console.log(`Server log: ${msg}`);
@@ -69,7 +69,7 @@ const ServerFeature = model({
 });
 ```
 
-> **Ключевой момент:** Благодаря Effector, метод `log` (Action) — это просто пусковой крючок. То, что происходит _после_ нажатия (через `sample` или `watch`), определяется в `setup`. Это позволяет менять реализацию, не меняя интерфейс.
+> **Ключевой момент:** Благодаря Effector, метод `log` (Action) — это просто пусковой крючок. То, что происходит _после_ нажатия (через `sample` или `watch`), определяется в `impl`. Это позволяет менять реализацию, не меняя интерфейс.
 
 ---
 
@@ -94,7 +94,7 @@ const GameModel = model({
     // Мы принимаем любую модель, если она была создана из LoggerTrait
     logger: LoggerTrait,
   },
-  setup: ({ deps }) => {
+  impl: ({ deps }) => {
     // deps.logger гарантированно имеет метод log
     deps.logger.log('Start');
   },
@@ -115,13 +115,13 @@ const GameModel = model({
 // Реализация 1: В консоль
 const ConsoleLogger = model({
   api: { port: LoggerTrait },
-  setup: ({ api }) => api.port.log.watch(console.log),
+  impl: ({ api }) => api.port.log.watch(console.log),
 });
 
 // Реализация 2: На сервер
 const RemoteLogger = model({
   api: { port: LoggerTrait },
-  setup: ({ api }) => sample({ clock: api.port.log, target: sendRequestFx }),
+  impl: ({ api }) => sample({ clock: api.port.log, target: sendRequestFx }),
 });
 
 // Использование
@@ -175,7 +175,7 @@ const app2 = create({ model: GameModel, deps: { logger: create(RemoteLogger).por
 Твой подход с номинальными типами моделей:
 
 1.  **Блюпринт = Trait Definition.**
-2.  **Setup = Impl Block.**
+2.  **Impl = Impl Block.**
 3.  **Deps Type Check = Trait Bounds.**
 4.  **Composition via API fields = ECS Component pattern.**
 
@@ -248,7 +248,7 @@ const doc = create({ modes: DocumentEnum });
 
 // 1. Старая логика Passport уничтожается (clearNode).
 //    Сторы Passport сбрасываются (если не cache).
-// 2. Запускается setup для IdCard.
+// 2. Запускается impl для IdCard.
 doc.__.setMode('IdCard');
 ```
 
@@ -317,7 +317,7 @@ const UserFeature = model({
     $id: define.store(0), // Общее
     doc: DocumentEnum, // Вариативное
   },
-  setup: ({ api }) => {
+  impl: ({ api }) => {
     // Мы создаем энам и внедряем в него общее состояние
     create({
       modes: DocumentEnum,
@@ -345,10 +345,10 @@ const UserFeature = model({
 
 ##### 2. Реализация: Блок Impl
 
-В Rust данные структуры отделены от логики через блок **`impl Trait for Struct`**. В Apex v3.0 логика отделена от схемы через функцию **`setup()`**.
+В Rust данные структуры отделены от логики через блок **`impl Trait for Struct`**. В Apex v3.0 логика отделена от схемы через функцию **`impl()`**.
 
 - **Rust:** В блоке `impl` вы пишете тело функции `drive`.
-- **Apex:** Внутри `setup` вы пишете `sample`, который срабатывает на `drive`.
+- **Apex:** Внутри `impl` вы пишете `sample`, который срабатывает на `drive`.
   Это «прошивка» — момент, когда мертвые порты API оживают и связываются с реальной бизнес-логикой.
 
 ##### 3. Ограничения: Trait Bounds
@@ -364,7 +364,7 @@ Rust гарантирует безопасность через **`fn foo<T: Tra
 Rust использует **`enum`** для создания типов, которые могут быть чем-то одним из списка. Apex v3.0 реализует это через **`create({ modes: ... })`**.
 
 - **Rust:** Перечисление вариантов, где каждый может нести свои данные.
-- **Apex:** Словарь моделей (вариантов), где каждый — это изолированный `setup` со своим стейтом.
+- **Apex:** Словарь моделей (вариантов), где каждый — это изолированный `impl` со своим стейтом.
   Это «револьверный механизм» — архитектурная гарантия того, что в системе в один момент времени существует только одна активная реальность.
 
 ##### 5. Исключительность: Владение данными
@@ -443,7 +443,7 @@ const PlayerBundle = model({
 `fn movement_system(query: Query<(&mut Transform, &Velocity)>)`
 
 **Как это применить в Apex v3.0:**
-Твоя функция `setup` в родительской модели — это и есть **System**.
+Твоя функция `impl` в родительской модели — это и есть **System**.
 Она берет `api` (где лежат компоненты) и связывает их.
 
 **Идея:** "Behavior as a Component".
@@ -457,7 +457,7 @@ const PhysicsSystem = model({
     // System Query: "Мне нужно что-то, у чего есть координаты"
     target: Transform,
   },
-  setup: ({ deps }) => {
+  impl: ({ deps }) => {
     // Вся логика движения ТУТ.
     // Transform ничего не знает о том, как он двигается.
     setInterval(() => deps.target.$x.map((x) => x + 1), 1000);
@@ -472,7 +472,7 @@ const GameLevel = model({
     // System attached to Entity
     physics: PhysicsSystem,
   },
-  setup: ({ api }) => {
+  impl: ({ api }) => {
     // Linking System to Component
     create({
       model: PhysicsSystem,
@@ -574,7 +574,7 @@ const App = model({
 Сейчас Apex v3.0 идеально подходит для **статических** структур (Страница -> Сайдбар -> Виджет). Но что, если у тебя список из 500 задач, и у каждой задачи есть своя сложная логика (режимы редактирования, анимации, локальные сторы)?
 
 **Проблема:**
-Создавать 500 статических моделей вручную (`todos: { 1: Model, 2: Model... }`) невозможно. Использовать обычный массив сторов (`$todos: Store<Todo[]>`) лишает тебя инкапсуляции логики (у каждого Todo не будет своего `setup` и жизненного цикла).
+Создавать 500 статических моделей вручную (`todos: { 1: Model, 2: Model... }`) невозможно. Использовать обычный массив сторов (`$todos: Store<Todo[]>`) лишает тебя инкапсуляции логики (у каждого Todo не будет своего `impl` и жизненного цикла).
 
 **Решение: `define.list`**
 Это фабрика динамических инстансов. Она управляет массивом дочерних "чипов".
@@ -589,11 +589,11 @@ const TodoList = model({
     items: define.list(TodoItem, { key: 'id' }),
     add: define.action<string>()
   },
-  setup: ({ api }) => {
+  impl: ({ api }) => {
     // 1. Spawning (Рождение)
     sample({
       clock: api.add,
-      target: api.items.spawn // Создает новый инстанс TodoItem, запускает его setup
+      target: api.items.spawn // Создает новый инстанс TodoItem, запускает его impl
     });
 
     // 2. Querying (Массовая работа)
@@ -622,16 +622,16 @@ Prop Drilling в `deps`.
 // definition
 const LogCap = define.capability(LoggerModel); // Тип токена
 
-// root setup
+// root impl
 create({
   model: Root,
   // Внедряем в "Эфир"
   caps: [provide(LogCap, loggerInstance)],
 });
 
-// child (level 10 deep) setup
+// child (level 10 deep) impl
 const DeepChild = model({
-  setup: ({ useCapability }) => {
+  impl: ({ useCapability }) => {
     // Магия: достаем из контекста, не требуя этого явно в deps родителя
     const logger = useCapability(LogCap);
     logger.log('Hello from deep');
@@ -648,7 +648,7 @@ const DeepChild = model({
 В Rust есть экосистема **Tower** (для серверов), где ты можешь обернуть любой сервис в слой логгирования, таймаутов или метрик, не меняя сам сервис.
 
 **Проблема:**
-Ты хочешь добавить телеметрию (Sentry / Analytics) ко всем экшенам во всех моделях приложения. Писать это в каждом `setup` — безумие.
+Ты хочешь добавить телеметрию (Sentry / Analytics) ко всем экшенам во всех моделях приложения. Писать это в каждом `impl` — безумие.
 
 **Решение: Factory Middleware**
 Так как `create()` — это единственный вход, мы можем перехватывать создание инстансов.

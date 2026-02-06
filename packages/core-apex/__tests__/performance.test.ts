@@ -229,7 +229,7 @@ describe('3. Linear Execution Verification (O(N) Update Propagation)', () => {
 
       const M = model({
         api: apiDefinition,
-        setup(ctx) {
+        impl(ctx) {
           const api = ctx.api;
           // Wire the chain manually using sample
           let current = api.$source;
@@ -285,7 +285,7 @@ describe('3. Linear Execution Verification (O(N) Update Propagation)', () => {
 
       const M = model({
         api: apiDefinition,
-        setup(ctx) {
+        impl(ctx) {
           const api = ctx.api;
           // Connect action to source
           sample({

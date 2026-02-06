@@ -63,7 +63,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
           $counter: define.store(42),
           $flag: define.store(false),
         },
-        setup: (context) => {
+        impl: (context) => {
           sample({
             clock: context.api.$data,
             target: context.api.$counter,
@@ -134,14 +134,14 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
 
   describe('Phase 2: Linking (Instantiation)', () => {
     test('Private Instance Isolation: create() produces independent instances', () => {
-      const setupCalls: string[] = [];
+      const implCalls: string[] = [];
 
       const ChildModel = model({
         api: {
           $childData: define.store('child'),
         },
-        setup: () => {
-          setupCalls.push('child');
+        impl: () => {
+          implCalls.push('child');
         },
       });
 
@@ -149,7 +149,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
         api: {
           $parentData: define.store('parent'),
         },
-        setup: () => {
+        impl: () => {
           const child = create(ChildModel);
           return { child };
         },
@@ -159,8 +159,8 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
       const parent1 = create(ParentModel);
       const parent2 = create(ParentModel);
 
-      // Verify setup was called for each
-      expect(setupCalls).toEqual(['child', 'child']);
+      // Verify impl was called for each
+      expect(implCalls).toEqual(['child', 'child']);
 
       // Verify instances are independent
       expect(parent1.child).toBeDefined();
@@ -186,8 +186,8 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
         deps: {
           parentAction: define.action<number>(),
         },
-        setup: (context) => {
-          // console.log(`[ChildModel] setup running, active=${context.__.$active.getState()}`);
+        impl: (context) => {
+          // console.log(`[ChildModel] impl running, active=${context.__.$active.getState()}`);
           context.deps.parentAction.watch((value) => {
             // console.log(`[ChildModel] action watch fire: ${value}`);
             childActionValues.push(value);
@@ -237,7 +237,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
           $count: define.store(0),
           increment: define.action<void>(),
         },
-        setup: (context) => {
+        impl: (context) => {
           sample({
             clock: context.api.increment,
             source: context.api.$count,
@@ -351,33 +351,33 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
       expect(child.__.$active.getState()).toBe(true);
     });
 
-    test('JIT Core Construction: setup() runs synchronously during creation (v2.0 active by default)', () => {
-      const setupCalled = vi.fn();
+    test('JIT Core Construction: impl() runs synchronously during creation (v2.0 active by default)', () => {
+      const implCalled = vi.fn();
 
       const TestModel = model({
-        setup: () => {
-          setupCalled();
+        impl: () => {
+          implCalled();
         },
       });
 
       create(TestModel);
-      expect(setupCalled).toHaveBeenCalled();
+      expect(implCalled).toHaveBeenCalled();
     });
 
-    test('JIT Core Construction: setup() not called when isActive: false', () => {
-      const setupCalled = vi.fn();
+    test('JIT Core Construction: impl() not called when isActive: false', () => {
+      const implCalled = vi.fn();
 
       const TestModel = model({
-        setup: () => {
-          setupCalled();
+        impl: () => {
+          implCalled();
         },
       });
 
       // Create with isActive: false
       const instance = create(TestModel, { isActive: false });
 
-      // Setup should not have been called
-      expect(setupCalled).not.toHaveBeenCalled();
+      // Impl should not have been called
+      expect(implCalled).not.toHaveBeenCalled();
       expect(instance.__.$active.getState()).toBe(false);
     });
 
@@ -389,7 +389,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
           $data: define.store(0),
           update: define.action<number>(),
         },
-        setup: (context) => {
+        impl: (context) => {
           sample({
             clock: context.api.update,
             target: context.api.$data,
@@ -468,7 +468,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
           $data: define.store(0),
           update: define.action<number>(),
         },
-        setup: (context) => {
+        impl: (context) => {
           sample({
             clock: context.api.update,
             target: context.api.$data,
@@ -505,7 +505,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
           $data: define.store(0),
           update: define.action<number>(),
         },
-        setup: (context) => {
+        impl: (context) => {
           sample({
             clock: context.api.update,
             target: context.api.$data,
@@ -522,7 +522,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
       instance.__.disable();
 
       // After disable, store is no longer accessible in forked scope
-      // In this setup, stores in scope return current state unless manually reset
+      // In this impl, stores in scope return current state unless manually reset
       // or using a mechanism that forces UNREACHABLE into the scope.
     });
 
@@ -534,7 +534,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
         api: {
           $childData: define.store('child'),
         },
-        setup: () => {
+        impl: () => {
           return () => {
             childCleanup.push('child');
           };
@@ -545,7 +545,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
         api: {
           $parentData: define.store('parent'),
         },
-        setup: () => {
+        impl: () => {
           const child = create(ChildModel);
           return {
             child,
@@ -581,7 +581,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
         api: {
           $value: define.store('leaf'),
         },
-        setup: () => {
+        impl: () => {
           return () => cleanupOrder.push('leaf');
         },
       });
@@ -590,7 +590,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
         api: {
           $value: define.store('branch'),
         },
-        setup: () => {
+        impl: () => {
           const leaf = create(LeafModel);
           return { leaf, cleanup: () => cleanupOrder.push('branch') };
         },
@@ -600,7 +600,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
         api: {
           $value: define.store('root'),
         },
-        setup: () => {
+        impl: () => {
           const branch = create(BranchModel);
           return { branch, cleanup: () => cleanupOrder.push('root') };
         },
@@ -631,7 +631,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
           $volatile: define.store('initial'),
           update: define.action<string>(),
         },
-        setup: (context) => {
+        impl: (context) => {
           sample({
             clock: context.api.update,
             target: context.api.$volatile,
@@ -659,7 +659,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
           $count: define.store(0),
           increment: define.action<void>(),
         },
-        setup: (context) => {
+        impl: (context) => {
           sample({
             clock: context.api.increment,
             source: context.api.$count,
@@ -695,7 +695,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
           $data: define.store(0),
           update: define.action<number>(),
         },
-        setup: (context) => {
+        impl: (context) => {
           sample({
             clock: context.api.update,
             target: context.api.$data,
@@ -730,7 +730,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
         api: {
           $value: define.store('child'),
         },
-        setup: () => {
+        impl: () => {
           return () => {
             cleanupLog.push('child-cleanup');
           };
@@ -741,7 +741,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
         api: {
           $value: define.store('parent'),
         },
-        setup: () => {
+        impl: () => {
           const child = create(ChildModel);
           return {
             child,

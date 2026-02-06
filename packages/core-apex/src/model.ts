@@ -69,7 +69,7 @@ interface GenericMapping {
  * @template deps - The deps definition type
  * @template Features - The features type (nested models)
  * @template Modes - The modes type (mode groups)
- * @template Result - The result type from the setup function
+ * @template Result - The result type from the impl function
  * @param config - The model configuration
  * @returns A Model object with _config and $descriptor
  */

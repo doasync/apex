@@ -259,7 +259,7 @@ const PassengerFeature = model({
     logger: LoggerModel.active(false)
   },
 
-  setup: ({ api }) => {
+  impl: ({ api }) => {
     // 3. Unified Access
     api.doc.__.set('IdCard');
     api.payment.process();

@@ -12,13 +12,13 @@ The most critical change is the removal of `StoreWritable` from the public API. 
 
 - **Concept:** When `define.store(initial)` is used, the generated TypeScript type for the public instance will be `Store<T>` (Read-Only). When `define.event<T>()` is used, the generated TypeScript type for the public instance will be `Event<T>` (Listen-Only).
 - **Implementation:** The internal factory will still create a standard effector `Store`/`Event`, but the TypeScript will ensure mutation or calling never happens from the outside.
-- **Setup Context Privilege:** Inside the `setup` function, the context will expose these units as `StoreWritable<T>` and `EventCallable<T>`. This grants the Model exclusive rights to mutate its own state.
+- **Impl Context Privilege:** Inside the `impl` function, the context will expose these units as `StoreWritable<T>` and `EventCallable<T>`. This grants the Model exclusive rights to mutate its own state.
 
 #### 1.2. Mutation via Actions Only
 
 - **Concept:** To change state from the outside, consumers must call an `action`.
-- **Flow:** External Consumer → Call `action` → Model listens to `action` in `setup` → Model mutates `store`.
-- **Benefit:** All state transitions are centralized within the model's `setup`, making the data flow traceable and deterministic.
+- **Flow:** External Consumer → Call `action` → Model listens to `action` in `impl` → Model mutates `store`.
+- **Benefit:** All state transitions are centralized within the model's `impl`, making the data flow traceable and deterministic.
 
 ---
 
@@ -48,11 +48,11 @@ We will aggressively prune and rename the `define` API to match the Revised Matr
 - **Remove `define.val`:** Redundant. Use `define.store()`.
 - **Remove `define.array`:** Redundant. Use `define.store<T[]>(...)`.
 - **Remove Read-Only `define.effect`:** An effect implies an action. It is inherently bidirectional/callable.
-- **Remove `define.derivedStore` and `define.derivedEvent`:** Complexity is unwarranted; all computed data should be generated via `sample` and `combine` inside `setup` and targeted at a standard `define.store`.
+- **Remove `define.derivedStore` and `define.derivedEvent`:** Complexity is unwarranted; all computed data should be generated via `sample` and `combine` inside `impl` and targeted at a standard `define.store`.
 
 #### 3.2. Renames and Redefinitions (The v2.0 Matrix)
 
-| Method            | Kind       | Direction | Public Type        | Setup Type         |
+| Method            | Kind       | Direction | Public Type        | Impl Type          |
 | :---------------- | :--------- | :-------- | :----------------- | :----------------- |
 | `define.store()`  | `'store'`  | `'in'`    | `Store<T>`         | `StoreWritable<T>` |
 | `define.event()`  | `'event'`  | `'in'`    | `Event<T>`         | `EventCallable<T>` |
@@ -65,11 +65,11 @@ We will aggressively prune and rename the `define` API to match the Revised Matr
 
 #### Phase 1: Type System Reconstruction
 
-We must rewrite `types.ts` to enforce the "Public vs. Setup" view split and the "Model as Type" mechanism.
+We must rewrite `types.ts` to enforce the "Public vs. Impl" view split and the "Model as Type" mechanism.
 
-1.  **Contextual Resolution:** Update `ResolveUnit<Def, Context>` to enforce the correct Public vs. Setup types for all kinds.
+1.  **Contextual Resolution:** Update `ResolveUnit<Def, Context>` to enforce the correct Public vs. Impl types for all kinds.
 2.  **Model as Type:** Implement the type mapping that allows a model definition in `api` or `deps` to be recursively materialized into the correct effector types (`Materialize<Model>`).
-3.  **Strict Deps:** Ensure `deps` definitions resolve to the correct nominal and non-writable types in the `setup` arguments.
+3.  **Strict Deps:** Ensure `deps` definitions resolve to the correct nominal and non-writable types in the `impl` arguments.
 
 #### Phase 2: Descriptor Analysis Update
 
@@ -86,7 +86,7 @@ Update `factory.ts` to handle the new lifecycle and Identity Linking.
 3.  **Injection (Identity Logic):**
     - If the target definition is `'action'` or `'effect'`, implement **Identity Sharing** (direct reference assignment).
     - If the target is `'store'` or `'event'`, implement standard `sample`-based unidirectional wiring.
-4.  **Setup Execution:** Execute `setup`, providing the correctly typed and materialized `api` and `deps`.
+4.  **Impl Execution:** Execute `impl`, providing the correctly typed and materialized `api` and `deps`.
 
 #### Phase 4: Collision & Safety Checks
 
@@ -99,4 +99,4 @@ Update `factory.ts` to handle the new lifecycle and Identity Linking.
 2.  **Codemod Strategy:**
     - `define.eventCallable` → `define.action`
     - `define.effectCallable` → `define.effect`
-    - Existing `define.derivedStore`/`Event` usage → Replace with standard `define.store()` and move the logic into the `setup` function using `sample` or `combine`.
+    - Existing `define.derivedStore`/`Event` usage → Replace with standard `define.store()` and move the logic into the `impl` function using `sample` or `combine`.

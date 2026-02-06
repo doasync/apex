@@ -68,7 +68,7 @@ describe('Generics Stress Tests', () => {
 
     it('should handle Promise of generic', () => {
       const $T = define.type();
-      // Note: Store cannot strictly hold a Promise directly in some setups without issues, but valid type-wise
+      // Note: Store cannot strictly hold a Promise directly in some impls without issues, but valid type-wise
       // Or we can use it in Event payload
       const AsyncModel = model({
         props: {

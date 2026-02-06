@@ -105,19 +105,19 @@ export type CollisionDetected<Msg extends string> = {
 } & { __LOCK__: never };
 
 /**
- * ValidateResult - Validates that the Result returned by a model's setup function
+ * ValidateResult - Validates that the Result returned by a model's impl function
  * does not collide with any keys in the scope (API, Features, Modes).
  *
  * @remarks
  * **v2.0 Compatibility:**
- * - Works with v2.0 setup function
+ * - Works with v2.0 impl function
  * - Validates that the returned result doesn't conflict with any existing keys
  * - Applies to both direct definitions and nested model references
  *
  * This ensures that the model's implementation cannot return properties that
  * would shadow or conflict with the model's configured API, Features, or Modes.
  *
- * @template Result - The Result type from the setup function function.
+ * @template Result - The Result type from the impl function function.
  * @template Scope - The inferred scope type (API + Features + Modes).
  * @returns Result if no collision detected, otherwise CollisionDetected with error message.
  *

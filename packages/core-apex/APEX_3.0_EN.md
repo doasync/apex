@@ -11,14 +11,14 @@
 
 Apex v3.0 is not merely a reactive state management library; it is an architectural framework that is **isomorphic** to the type system and memory model of the **Rust programming language** and the **Entity Component System (ECS)** patterns found in modern game engines like **Bevy**.
 
-The fundamental philosophy relies on the strict separation of **Schema** (Data/Structure) and **Logic** (Behavior/Implementation). By mapping Rust's Traits, Impls, and Enums—alongside Bevy's Bundles and Systems—to Apex's Blueprints, Setups, and Mode Groups, we achieve a frontend architecture that guarantees type safety, resource exclusivity, and the total elimination of "Zombie Logic."
+The fundamental philosophy relies on the strict separation of **Schema** (Data/Structure) and **Logic** (Behavior/Implementation). By mapping Rust's Traits, Impls, and Enums—alongside Bevy's Bundles and Systems—to Apex's Blueprints, Impls, and Mode Groups, we achieve a frontend architecture that guarantees type safety, resource exclusivity, and the total elimination of "Zombie Logic."
 
 ---
 
 ## 1. The Trait System (Open Sum Types)
 
 In Rust, the philosophy is defined as: **Data (Struct) is separate from Behavior (Impl).**
-In Apex v3.0, this is mirrored as: **Schema (Blueprint `api`) is separate from Logic (`setup`).**
+In Apex v3.0, this is mirrored as: **Schema (Blueprint `api`) is separate from Logic (`impl`).**
 
 ### 1.1 Blueprint as Definition (The Trait)
 
@@ -44,9 +44,9 @@ const LoggerTrait = model({
 });
 ```
 
-### 1.2 Setup as Implementation (The `impl` Block)
+### 1.2 Impl as Implementation (The `impl` Block)
 
-Rust forbids placing logic inside the struct definition; it requires a separate `impl` block. Apex enforces the same pattern: logic is forbidden in the `api` definition and resides exclusively in `setup`.
+Rust forbids placing logic inside the struct definition; it requires a separate `impl` block. Apex enforces the same pattern: logic is forbidden in the `api` definition and resides exclusively in `impl`.
 
 **Rust:**
 
@@ -70,7 +70,7 @@ const ServerFeature = model({
     logger: LoggerTrait,
   },
   // The 'impl' block
-  setup: ({ api }) => {
+  impl: ({ api }) => {
     // We "glue" behavior to the ports
     api.logger.log.watch((msg) => {
       console.log(`Server log: ${msg}`);
@@ -79,7 +79,7 @@ const ServerFeature = model({
 });
 ```
 
-> **Architectural Note:** In Apex, the `log` Action is merely a trigger. The actual behavior is defined declaratively in `setup`. This allows the implementation to change without altering the public interface (Contract).
+> **Architectural Note:** In Apex, the `log` Action is merely a trigger. The actual behavior is defined declaratively in `impl`. This allows the implementation to change without altering the public interface (Contract).
 
 ### 1.3 Dependency Injection as Trait Bounds
 
@@ -102,7 +102,7 @@ const GameModel = model({
     // Accepts any model, provided it was created from LoggerTrait
     logger: LoggerTrait,
   },
-  setup: ({ deps }) => {
+  impl: ({ deps }) => {
     // deps.logger is guaranteed to have the log method
     deps.logger.log('Start');
   },
@@ -119,13 +119,13 @@ Just as Rust allows swapping implementations (`ConsoleLogger` vs `FileLogger`) a
 // Implementation 1: Console
 const ConsoleLogger = model({
   api: { port: LoggerTrait },
-  setup: ({ api }) => api.port.log.watch(console.log),
+  impl: ({ api }) => api.port.log.watch(console.log),
 });
 
 // Implementation 2: Network
 const RemoteLogger = model({
   api: { port: LoggerTrait },
-  setup: ({ api }) => sample({ clock: api.port.log, target: sendRequestFx }),
+  impl: ({ api }) => sample({ clock: api.port.log, target: sendRequestFx }),
 });
 
 // Usage via Liskov Substitution
@@ -187,7 +187,7 @@ const UserFeature = model({
     $id: define.store(0), // Shared State
     doc: DocumentEnum, // Variant State
   },
-  setup: ({ api }) => {
+  impl: ({ api }) => {
     // Instantiate Enum and inject shared state into all variants
     create({
       modes: DocumentEnum,
@@ -219,7 +219,7 @@ doc = Document::IdCard { chip_id: "123" };
 ```typescript
 const doc = create({ modes: DocumentEnum });
 // 1. Passport logic is destroyed (clearNode). Stores reset.
-// 2. IdCard logic is created (setup runs).
+// 2. IdCard logic is created (impl runs).
 doc.__.set('IdCard');
 ```
 
@@ -288,7 +288,7 @@ const PlayerBundle = model({
 In ECS, data components have no methods. Logic lives in **Systems**.
 
 - **Bevy:** `fn movement_system(query: Query<(&mut Transform, &Velocity)>)`
-- **Apex:** The `setup` function is the **System**. It queries the `api` (components) and wires them together.
+- **Apex:** The `impl` function is the **System**. It queries the `api` (components) and wires them together.
 
 **"Behavior as a Component":**
 Instead of writing movement logic inside `Player`, Apex encourages extracting it into a `PhysicsSystem` model that accepts `Transform` as a dependency.
@@ -298,7 +298,7 @@ const PhysicsSystem = model({
   deps: {
     target: Transform, // Query: "I need something with coordinates"
   },
-  setup: ({ deps }) => {
+  impl: ({ deps }) => {
     // Logic lives here. Transform knows nothing about physics.
     setInterval(() => deps.target.$x.map((x) => x + 1), 1000);
   },
@@ -335,7 +335,7 @@ The table below defines the formal isomorphism between the systems.
 | Concept           | Rust Implementation      | Apex v3.0 Implementation  | ECS (Bevy) Analog          |
 | :---------------- | :----------------------- | :------------------------ | :------------------------- |
 | **Interface**     | `trait` definition       | `Model Blueprint`         | Component Type             |
-| **Impl**          | `impl Trait for Struct`  | `setup()` function        | System                     |
+| **Impl**          | `impl Trait for Struct`  | `impl()` function         | System                     |
 | **Constraints**   | `fn foo<T: Trait>(x: T)` | `deps: { x: TraitModel }` | Query Filter               |
 | **Variant Types** | `enum` (Closed Sum)      | `define.enum`             | State States               |
 | **Aggregation**   | `struct` fields          | `api` properties          | Bundle / Archetype         |
@@ -361,7 +361,7 @@ Currently, Apex excels at static hierarchies. Handling lists of thousands of com
       items: define.list(TodoItem, { key: 'id' }),
       add: define.action<string>(),
     },
-    setup: ({ api }) => {
+    impl: ({ api }) => {
       sample({ clock: api.add, target: api.items.spawn }); // Spawning entities
     },
   });

@@ -29,7 +29,7 @@ In a standard JavaScript application, logic and state are often intertwined. Ape
 
 Traditional state managers often rely on "Generic Sync." Apex relies on **Ownership** and **Wiring**.
 
-- **Single Owner Principle:** Every atom of state has exactly one owner: the model that defined it in its `api`. Only that owner's internal **`setup`** function has the authority to mutate that state. External consumers are granted only immutable read access.
+- **Single Owner Principle:** Every atom of state has exactly one owner: the model that defined it in its `api`. Only that owner's internal **`impl`** function has the authority to mutate that state. External consumers are granted only immutable read access.
 - **Identity-Based Linking:** Communication for control flow is achieved by physical connection. When a parent binds its port to a child's `deps`, the factory injects the parent's unit reference directly into the child's memory slot. They share the same "wire."
 - **Arbitrated Intent:** A child does not directly modify a parent. A child triggers an `action` on the parent's port. The parent, as the owner, listens to this intent and decides how to mutate its own memory.
 
@@ -41,7 +41,7 @@ The `define` API provides the factory functions that act as the "Pins" on a micr
 
 ### 2.1 The Port Table: Public vs. Private Views
 
-Apex utilizes **Dual-Type Interfaces**: the type of a unit as seen by an external consumer is strictly different from the type seen by the owner inside its `setup` function.
+Apex utilizes **Dual-Type Interfaces**: the type of a unit as seen by an external consumer is strictly different from the type seen by the owner inside its `impl` function.
 
 ### 2.2 Model as a Contract
 
@@ -82,7 +82,7 @@ The Apex engine is optimized for O(1) access and cache locality.
 Apex utilizes a dual memory model:
 
 1.  **Static Flat Layout (The Public Graph):** The **Shells** (public `api` units) of all publicly declared models are allocated during the application's Boot Phase into a flat, predictable memory structure. This is the application's permanent "PCB."
-2.  **Scoped Dynamic Allocation (The Private Implementation):** The **Cores** (internal logic from `setup`) and any private model instances are allocated dynamically when `.enable()` is called. They live within a temporary Effector scope that is dropped on deactivation. This is the ephemeral "bitstream."
+2.  **Scoped Dynamic Allocation (The Private Implementation):** The **Cores** (internal logic from `impl`) and any private model instances are allocated dynamically when `.enable()` is called. They live within a temporary Effector scope that is dropped on deactivation. This is the ephemeral "bitstream."
 
 ### 3.2 Generated Accessors (The "Zero-Proxy" Approach)
 
@@ -98,7 +98,7 @@ A critical flaw in many reactive systems is "Zombie Access"—a component reacti
 
 The model instance's memory is governed by a `LifecycleCtrl`.
 
-- **`setup()`**: Executed only when the model is energized (via `.enable()`). It builds the internal logic graph (the Core).
+- **`impl()`**: Executed only when the model is energized (via `.enable()`). It builds the internal logic graph (the Core).
 - **Deactivation (`.disable()`)**: `clearNode()` is called on the region's root. The logic graph is physically severed and evaporated.
 
 ### 4.2 The Loud Error Principle
@@ -111,25 +111,25 @@ When a model is disabled, the system performs a **Teardown Flush**. Every output
 
 ---
 
-## 5. Composition: The `setup` Implementation
+## 5. Composition: The `impl` Implementation
 
-The `setup` function is the "Linker" entry point. It runs once per activation and is the sole owner of the model's state. It is a private, encapsulated scope.
+The `impl` function is the "Linker" entry point. It runs once per activation and is the sole owner of the model's state. It is a private, encapsulated scope.
 
 ### 5.1 The Implementation Context
 
 ```typescript
-setup: ({ api, deps, mounted }) => {
+impl: ({ api, deps, mounted }) => {
   // api.myStore is now a StoreWritable<T>
   // deps.logService is a fully typed, materialized instance
   // mounted is an event that fires once the Core is bonded to the Shell
 };
 ```
 
-Inside `setup`, a developer can instantiate other models as **private implementation details**. These private instances are not part of the parent's public Shell and are automatically cleaned up when the parent is disabled.
+Inside `impl`, a developer can instantiate other models as **private implementation details**. These private instances are not part of the parent's public Shell and are automatically cleaned up when the parent is disabled.
 
 ```typescript
 const Orchestrator = model({
-  setup: () => {
+  impl: () => {
     // 1. Create a private instance. It is invisible to the outside world.
     const server = ServerFeature.use();
 

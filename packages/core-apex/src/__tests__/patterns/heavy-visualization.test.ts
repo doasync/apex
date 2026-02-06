@@ -4,7 +4,7 @@ import { createStore, sample } from 'effector';
 
 describe('Heavy Visualization Pattern (7.5.3)', () => {
   it('Verify Lazy Construction: logic is only created on enable', async () => {
-    const setupSpy = vi.fn();
+    const implSpy = vi.fn();
 
     // 1. Define Heavy Model
     const HeavyChartModel = model({
@@ -12,8 +12,8 @@ describe('Heavy Visualization Pattern (7.5.3)', () => {
         $data: define.store([]),
         render: define.action<void>(),
       },
-      setup: ({ api }) => {
-        setupSpy();
+      impl: ({ api }) => {
+        implSpy();
 
         // Simulate "Heavy" logic by creating many nodes
         for (let i = 0; i < 10; i++) {
@@ -28,42 +28,42 @@ describe('Heavy Visualization Pattern (7.5.3)', () => {
     });
 
     // 2. Test: Lazy Construction
-    // Calling create with isActive: false should NOT trigger setup
+    // Calling create with isActive: false should NOT trigger impl
     const chart = create(HeavyChartModel, { isActive: false });
 
-    expect(setupSpy).not.toHaveBeenCalled();
+    expect(implSpy).not.toHaveBeenCalled();
     expect(chart.__.$active.getState()).toBe(false);
 
     // 3. Test: On-Demand activation
     chart.__.enable();
 
-    expect(setupSpy).toHaveBeenCalledTimes(1);
+    expect(implSpy).toHaveBeenCalledTimes(1);
     expect(chart.__.$active.getState()).toBe(true);
 
     // 4. Test: Cleanup (Evaporation)
     chart.__.disable();
     expect(chart.__.$active.getState()).toBe(false);
 
-    // In v2.0, setup should run again if re-enabled
+    // In v2.0, impl should run again if re-enabled
     chart.__.enable();
-    expect(setupSpy).toHaveBeenCalledTimes(2);
+    expect(implSpy).toHaveBeenCalledTimes(2);
   });
 
   it('Verify Memory Efficiency: nodes are cleared on disable', async () => {
     // While we can't easily measure physical JS memory, we can verify
-    // that children created inside setup are disabled when parent is disabled.
+    // that children created inside impl are disabled when parent is disabled.
 
     const ChildModel = model({
       api: {
         $internal: define.store(0),
       },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         return { $internal: api.$internal };
       },
     });
 
     const ParentModel = model({
-      setup: () => {
+      impl: () => {
         const child = create(ChildModel);
         return { child };
       },

@@ -10,8 +10,8 @@ export type {
   ModelConfig,
   ModelDescriptor,
   ModelConfigV2,
-  SetupContext,
-  SetupEnvironment,
+  ImplContext,
+  ImplEnvironment,
 } from './src/types';
 
 // Definition Construction

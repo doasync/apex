@@ -140,7 +140,7 @@ describe('Section 7.4: Internals & Architecture Tests', () => {
       api: {
         $leaf: define.store('leaf'),
       },
-      setup: () => {
+      impl: () => {
         initOrder.push('LeafModel');
       },
     });
@@ -152,7 +152,7 @@ describe('Section 7.4: Internals & Architecture Tests', () => {
       api: {
         $middle: define.store('middle'),
       },
-      setup: () => {
+      impl: () => {
         initOrder.push('MiddleModel');
       },
     });
@@ -164,7 +164,7 @@ describe('Section 7.4: Internals & Architecture Tests', () => {
       api: {
         $root: define.store('root'),
       },
-      setup: () => {
+      impl: () => {
         initOrder.push('RootModel');
       },
     });
@@ -173,9 +173,9 @@ describe('Section 7.4: Internals & Architecture Tests', () => {
     const root = create(RootModel);
 
     // Verify linearized initialization order
-    // In v2, setup functions are called in order during materialization
+    // In v2, impl functions are called in order during materialization
     // The task manager linearizes nested instantiation to prevent stack overflow
-    // Note: Nested features do NOT have setup called automatically in v2
+    // Note: Nested features do NOT have impl called automatically in v2
     expect(initOrder).toContain('RootModel');
     expect(initOrder).toContain('MiddleModel');
     // LeafModel is nested inside MiddleModel, and nested features are lazy unless parent enables them
@@ -196,7 +196,7 @@ describe('Section 7.4: Internals & Architecture Tests', () => {
         $data: define.store('initial'),
         update: define.action<string>(),
       },
-      setup: (context) => {
+      impl: (context) => {
         sample({
           clock: context.api.update,
           target: context.api.$data,
@@ -236,7 +236,7 @@ describe('Section 7.4: Internals & Architecture Tests', () => {
         $data: define.store('initial'),
         update: define.action<string>(),
       },
-      setup: (context) => {
+      impl: (context) => {
         sample({
           clock: context.api.update,
           target: context.api.$data,

@@ -23,7 +23,7 @@ describe('Orchestration Pattern: Cross-Mode Shared State', () => {
       // PORT: Output to parent
       requestStatusChange: define.action<string>(),
     },
-    setup: (context) => {
+    impl: (context) => {
       // Local logic responds to ports
       sample({
         clock: context.api.onAction,
@@ -50,7 +50,7 @@ describe('Orchestration Pattern: Cross-Mode Shared State', () => {
         menu: MenuMode,
       },
     },
-    setup: (context) => {
+    impl: (context) => {
       // Parent handles shared state
       sample({
         clock: context.api.updateSharedData,

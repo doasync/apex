@@ -9,7 +9,7 @@ export { UnitDefinition, UnitKind, UnitDirection } from './definitions';
 // V2.0 TYPE SYSTEM - CONTEXT-BASED TYPE RESOLUTION
 // ============================================================================
 
-export type AccessContextV2 = 'public' | 'setup';
+export type AccessContextV2 = 'public' | 'impl';
 
 export interface TypeMarker<T> {
   __typeMarker: T;
@@ -28,11 +28,11 @@ export type ResolveUnitV2<
   D extends UnitDefinition<any>,
   Ctx extends AccessContextV2 = 'public',
 > = D extends { kind: 'store'; direction: 'in' }
-  ? Ctx extends 'setup'
+  ? Ctx extends 'impl'
     ? StoreWritable<ExtractType<D>>
     : Store<ExtractType<D>>
   : D extends { kind: 'event'; direction: 'in' }
-    ? Ctx extends 'setup'
+    ? Ctx extends 'impl'
       ? EventCallable<ExtractType<D>>
       : Event<ExtractType<D>>
     : D extends { kind: 'action'; direction: 'bi' }
@@ -120,7 +120,7 @@ export type ModeGroupController = {
 };
 
 /**
- * PrivateModeGroupController - Writable Switchboard controls for setup context.
+ * PrivateModeGroupController - Writable Switchboard controls for impl context.
  */
 export type PrivateModeGroupController = {
   /** The key of the currently active mode. Writable for the owner. */
@@ -158,11 +158,11 @@ export type InstanceLifecycle = {
 };
 
 /**
- * PrivateInstanceLifecycle - Privileged lifecycle API for setup context.
+ * PrivateInstanceLifecycle - Privileged lifecycle API for impl context.
  * Defined in ARCHITECTURE_RESOLUTION.md 6.2
  */
 export type PrivateInstanceLifecycle = {
-  /** Reactive store indicating if the instance is active (writable inside setup) */
+  /** Reactive store indicating if the instance is active (writable inside impl) */
   $active: StoreWritable<boolean>;
   /** Command to enable the instance */
   enable: EventCallable<void>;
@@ -201,20 +201,20 @@ export type FeatureDefinition =
     };
 
 /**
- * SetupContext - The single context object passed to `setup`.
+ * ImplContext - The single context object passed to `impl`.
  * Defined in ARCHITECTURE_RESOLUTION.md 6.2
  */
-export type SetupContext<
+export type ImplContext<
   Props extends Record<string, Definition> = any,
   Deps extends Record<string, Definition> = any,
   Features extends Record<string, FeatureDefinition> = Record<string, FeatureDefinition>,
   Modes extends Record<string, ModeGroup> = Record<string, ModeGroup>,
 > = {
-  /** Inputs/Dependencies (Privileged views inside setup) */
-  deps: ResolveShape<Deps, 'setup'>;
+  /** Inputs/Dependencies (Privileged views inside impl) */
+  deps: ResolveShape<Deps, 'impl'>;
   /** Outputs/State with flat accessors to modes and features */
   api: Flat<
-    ResolveShape<Props, 'setup'> & { [K in keyof Features]: InferInstance<Features[K]> } & {
+    ResolveShape<Props, 'impl'> & { [K in keyof Features]: InferInstance<Features[K]> } & {
       [G in keyof Modes]: {
         [C in keyof Modes[G]]: InferInstance<UnwrapModel<Modes[G][C]>> & {
           __: SingleModeLifecycle;
@@ -235,13 +235,13 @@ export type SetupContext<
 // 3. TYPE RESOLUTION (VIRTUAL MEMORY)
 // ============================================================================
 
-export type AccessContext = 'public' | 'setup';
+export type AccessContext = 'public' | 'impl';
 
 export type ResolveUnit<D, C extends AccessContext = 'public'> = D extends {
   kind: 'store';
   direction: 'in';
 }
-  ? C extends 'setup'
+  ? C extends 'impl'
     ? StoreWritable<ExtractType<D>>
     : Store<ExtractType<D>>
   : D extends { kind: 'storeWritable'; direction: 'bi' }
@@ -249,7 +249,7 @@ export type ResolveUnit<D, C extends AccessContext = 'public'> = D extends {
     : D extends { kind: 'action'; direction: 'bi' }
       ? EventCallable<ExtractType<D>>
       : D extends { kind: 'event'; direction: 'in' }
-        ? C extends 'setup'
+        ? C extends 'impl'
           ? EventCallable<ExtractType<D>>
           : Event<ExtractType<D>>
         : D extends { kind: 'eventCallable'; direction: 'out' }
@@ -423,7 +423,7 @@ export interface ModelConfig<
   deps?: Deps;
   features?: Features;
   modes?: Modes;
-  setup?: (context: SetupContext<Props, Deps, Features, Modes>) => Result;
+  impl?: (context: ImplContext<Props, Deps, Features, Modes>) => Result;
 }
 
 // ============================================================================

@@ -60,15 +60,15 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
   // Phase 2: Linking (Instantiation)
   // =================================================================
 
-  test('Private Instance Isolation: Child created in setup is valid and materialized', () => {
-    const childSetupCalled = vi.fn();
+  test('Private Instance Isolation: Child created in impl is valid and materialized', () => {
+    const childImplCalled = vi.fn();
 
     const ChildModel = model({
       api: {
         $childData: define.store('child'),
       },
-      setup: () => {
-        childSetupCalled();
+      impl: () => {
+        childImplCalled();
       },
     });
 
@@ -76,7 +76,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
       api: {
         $parentData: define.store('parent'),
       },
-      setup: () => {
+      impl: () => {
         const child = create(ChildModel);
         return { child };
       },
@@ -84,7 +84,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
 
     const parent = create(ParentModel);
 
-    expect(childSetupCalled).toHaveBeenCalled();
+    expect(childImplCalled).toHaveBeenCalled();
     expect(parent.child).toBeDefined();
     expect(parent.child.$childData.getState()).toBe('child');
   });
@@ -102,7 +102,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
       deps: {
         parentAction: define.action<number>(),
       },
-      setup: (context) => {
+      impl: (context) => {
         // Meticulous: verify we use context.deps
         context.deps.parentAction.watch((value) => {
           childActionValues.push(value);
@@ -173,17 +173,17 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
     expect(() => child.__.enable()).toThrow(/DependencyActivationError/);
   });
 
-  test('JIT Core Construction: setup() called during materialization', () => {
-    const setupCalled = vi.fn();
+  test('JIT Core Construction: impl() called during materialization', () => {
+    const implCalled = vi.fn();
 
     const TestModel = model({
-      setup: () => {
-        setupCalled();
+      impl: () => {
+        implCalled();
       },
     });
 
     create(TestModel);
-    expect(setupCalled).toHaveBeenCalled();
+    expect(implCalled).toHaveBeenCalled();
   });
 
   // =================================================================
@@ -196,7 +196,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
         $data: define.store(0),
         update: define.action<number>(),
       },
-      setup: (context) => {
+      impl: (context) => {
         sample({
           clock: context.api.update,
           target: context.api.$data,
@@ -224,7 +224,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
         $volatile: define.store('initial'),
         update: define.action<string>(),
       },
-      setup: (context) => {
+      impl: (context) => {
         sample({
           clock: context.api.update,
           target: context.api.$volatile,
@@ -238,7 +238,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
     expect(instance.$volatile.getState()).toBe('changed');
 
     instance.__.disable();
-    // Re-enabling re-runs setup and resets memory
+    // Re-enabling re-runs impl and resets memory
     instance.__.enable();
     expect(instance.$volatile.getState()).toBe('initial');
   });

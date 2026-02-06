@@ -903,7 +903,7 @@ Based on [`REDESIGN_DEFINE_SYSTEM_variant-1.md`](packages/core-apex/REDESIGN_DEF
 
 **v2.0 Definition Matrix:**
 
-| Method     | Kind       | Direction | Public Type        | Setup Type         |
+| Method     | Kind       | Direction | Public Type        | Impl Type          |
 | ---------- | ---------- | --------- | ------------------ | ------------------ |
 | `store()`  | `'store'`  | `'in'`    | `Store<T>`         | `StoreWritable<T>` |
 | `event()`  | `'event'`  | `'in'`    | `Event<T>`         | `EventCallable<T>` |
@@ -914,7 +914,7 @@ Based on [`REDESIGN_DEFINE_SYSTEM_variant-1.md`](packages/core-apex/REDESIGN_DEF
 
 **Phase 1: Type System Reconstruction**
 
-- Update `ResolveUnit<Def, Context>` for Public vs Setup view
+- Update `ResolveUnit<Def, Context>` for Public vs Impl view
 - Implement `Materialize<Model>` type mapping
 - Strict deps resolution
 
@@ -966,9 +966,9 @@ Based on [`REDESIGN_DEFINE_SYSTEM_variant-1.md`](packages/core-apex/REDESIGN_DEF
 
 **Current State:** The `ResolveUnit` type already has the `AccessContext` parameter and correctly returns different types based on context.
 
-**Gap:** The type system exists but the **impl** parameter type is still called `impl`. The v2.0 plan calls it `setup`.
+**Gap:** The type system exists but the **impl** parameter type is still called `impl`. The v2.0 plan calls it `impl`.
 
-**Action:** Rename `impl` to `setup` throughout the codebase.
+**Action:** Rename `impl` to `impl` throughout the codebase.
 
 #### 7.2.2 Model Materialization Type
 
@@ -1038,16 +1038,16 @@ case 'bi':
 1. Nested models in `api` (child owns the model instance)
 2. Nested models in `deps` (parent injects the model instance)
 
-#### 7.3.3 Rename `impl` to `setup`
+#### 7.3.3 Rename `impl` to `impl`
 
-**Gap:** The function property in `ModelConfig` is called `impl`. v2.0 calls it `setup`.
+**Gap:** The function property in `ModelConfig` is called `impl`. v2.0 calls it `impl`.
 
 **Impact:** High - affects user-facing API
 
 **Action:**
 
-1. Rename `impl` to `setup` in `ModelConfig` interface
-2. Update `ImplContext` to `SetupContext`
+1. Rename `impl` to `impl` in `ModelConfig` interface
+2. Update `ImplContext` to `ImplContext`
 3. Update all internal references
 4. Keep legacy `impl` as deprecated alias if needed
 
@@ -1125,7 +1125,7 @@ export const GameModel = model({
   },
   // ...
   impl: ({ api, modes, features }) => {
-    // ⚠️ Will be renamed to 'setup'
+    // ⚠️ Will be renamed to 'impl'
     // ...
   },
 });
@@ -1137,7 +1137,7 @@ export const GameModel = model({
 | ----------------------- | ----------------------------------------- |
 | `define.storeWritable`  | `define.store` (public will be read-only) |
 | `define.eventCallable`  | `define.action`                           |
-| `impl: ({ api }) => {}` | `setup: ({ api }) => {}`                  |
+| `impl: ({ api }) => {}` | `impl: ({ api }) => {}`                   |
 
 ---
 
@@ -1173,7 +1173,7 @@ export const GameModel = model({
 
 1. Remove deprecated definition methods
 2. Remove deprecated type definitions
-3. Rename `impl` to `setup`
+3. Rename `impl` to `impl`
 4. Update all internal references
 
 ### 8.2 Migration Guide Structure
@@ -1200,8 +1200,8 @@ api: {
 api: {
   $value: define.store(0),  // Public: read-only Store<T>
 },
-setup: ({ api }) => {
-  // Inside setup: full write access to api.$value as StoreWritable<T>
+impl: ({ api }) => {
+  // Inside impl: full write access to api.$value as StoreWritable<T>
 }
 ```
 
@@ -1223,7 +1223,7 @@ api: {
 }
 ```
 
-### 3. `impl` → `setup`
+### 3. `impl` → `impl`
 
 **Before:**
 
@@ -1241,7 +1241,7 @@ model({
 ```typescript
 model({
   api: {...},
-  setup: ({ api, deps }) => {
+  impl: ({ api, deps }) => {
     // Implementation
   },
 })
@@ -1251,7 +1251,7 @@ model({
 
 - `define.val` → Use `define.store` with constant value
 - `define.array` → Use `define.store<T[]>([])`
-- `define.derived` → Use `sample` or `combine` in `setup`
+- `define.derived` → Use `sample` or `combine` in `impl`
 - `define.effect` (read-only) → Use `define.effect` (callable only)
 
 ## Benefits of v2.0
@@ -1281,7 +1281,7 @@ model({
 | `storeWritable` removal | High | Existing models use writable stores in public API | Deprecation period, codemod |
 | `eventCallable` → `action` rename | High | Breaking change in core API | Dual-release strategy |
 | Identity sharing implementation | High | Complex runtime logic, memory safety issues | Thorough testing, manual review |
-| `impl` → `setup` rename | High | Affects every model definition | Documentation, automated migration tool |
+| `impl` → `impl` rename | High | Affects every model definition | Documentation, automated migration tool |
 | Port binding logic changes | High | Can break existing wiring patterns | Extensive test coverage |
 
 ### 9.2 Medium Risk Areas
@@ -1319,14 +1319,14 @@ model({
 
 2. **Complex API Surface**: Many definition types that serve similar purposes (`store` vs `storeWritable`, `val` vs `store`, etc.).
 
-3. **Type System Works**: The `AccessContext`-based type resolution already implements the Public vs Setup split needed for v2.0.
+3. **Type System Works**: The `AccessContext`-based type resolution already implements the Public vs Impl split needed for v2.0.
 
 4. **No Identity Sharing**: Current `bindPort()` uses `sample()` for all connections. v2.0 requires direct reference assignment for actions/effects.
 
 5. **Breaking Changes**: The migration requires several breaking changes:
    - Remove `storeWritable`, `val`, `array`, `derived`, read-only `effect`
    - Rename `eventCallable` → `action`, `effectCallable` → `effect`
-   - Rename `impl` → `setup`
+   - Rename `impl` → `impl`
 
 6. **Game-Apex as Test Case**: The game model demonstrates typical patterns that need migration:
    - Uses `storeWritable` for mutable state

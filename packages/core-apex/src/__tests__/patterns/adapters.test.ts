@@ -13,7 +13,7 @@ describe('Section 7.5: Adapter Functionality (7.5.2)', () => {
         $count: define.store(0),
         increment: define.action<void>(),
       },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         api.$count.on(api.increment, (s) => s + 1);
       },
     });
@@ -40,7 +40,7 @@ describe('Section 7.5: Adapter Functionality (7.5.2)', () => {
         $count: define.store(0),
         increment: define.action<number>(),
       },
-      setup: ({ api }) => {
+      impl: ({ api }) => {
         api.$count.on(api.increment, (s, p) => s + p);
       },
     });

@@ -14,7 +14,7 @@ import {
   MaterializeDeps,
   Generic,
   ApplyReplacement,
-  SetupContext,
+  ImplContext,
   ExtractType,
   ExtractTypes,
 } from '../../types';
@@ -32,27 +32,27 @@ type Assert_PublicStoreIsStore = PublicStoreType extends Store<string> ? true : 
 const _1_1: Assert_PublicStoreIsStore = true;
 
 // 1.2 Internal Owner View (Store -> StoreWritable)
-type SetupStoreType = ResolveUnitV2<StoreDef, 'setup'>;
-type Assert_SetupStoreIsWritable = SetupStoreType extends StoreWritable<string> ? true : false;
-const _1_2: Assert_SetupStoreIsWritable = true;
+type ImplStoreType = ResolveUnitV2<StoreDef, 'impl'>;
+type Assert_ImplStoreIsWritable = ImplStoreType extends StoreWritable<string> ? true : false;
+const _1_2: Assert_ImplStoreIsWritable = true;
 
 // 1.3 Identity Consistency (Action -> EventCallable in both)
 type ActionDef = UnitDefinition<number> & { kind: 'action'; direction: 'bi' };
 type PublicActionType = ResolveUnitV2<ActionDef, 'public'>;
-type SetupActionType = ResolveUnitV2<ActionDef, 'setup'>;
+type ImplActionType = ResolveUnitV2<ActionDef, 'impl'>;
 type Assert_PublicActionIsCallable = PublicActionType extends EventCallable<number> ? true : false;
-type Assert_SetupActionIsCallable = SetupActionType extends EventCallable<number> ? true : false;
+type Assert_ImplActionIsCallable = ImplActionType extends EventCallable<number> ? true : false;
 const _1_3_a: Assert_PublicActionIsCallable = true;
-const _1_3_b: Assert_SetupActionIsCallable = true;
+const _1_3_b: Assert_ImplActionIsCallable = true;
 
 // 1.4 Immutability Enforcement (Event -> Event listener vs EventCallable)
 type EventDef = UnitDefinition<void> & { kind: 'event'; direction: 'in' };
 type PublicEventType = ResolveUnitV2<EventDef, 'public'>;
-type SetupEventType = ResolveUnitV2<EventDef, 'setup'>;
+type ImplEventType = ResolveUnitV2<EventDef, 'impl'>;
 type Assert_PublicEventIsReadOnly = PublicEventType extends EventCallable<void> ? false : true;
-type Assert_SetupEventIsCallable = SetupEventType extends EventCallable<void> ? true : false;
+type Assert_ImplEventIsCallable = ImplEventType extends EventCallable<void> ? true : false;
 const _1_4_a: Assert_PublicEventIsReadOnly = true;
-const _1_4_b: Assert_SetupEventIsCallable = true;
+const _1_4_b: Assert_ImplEventIsCallable = true;
 
 // ============================================================================
 // SECTION 2: Model-as-Type & Nominal Typing
@@ -64,15 +64,15 @@ type LoggerApi = {
   addLog: UnitDefinition<string> & { kind: 'event'; direction: 'in' };
 };
 
-// Materialize as it would appear in public/setup
+// Materialize as it would appear in public/impl
 type PublicLogger = ResolveShapeV2<LoggerApi, 'public'>;
-type SetupLogger = ResolveShapeV2<LoggerApi, 'setup'>;
+type ImplLogger = ResolveShapeV2<LoggerApi, 'impl'>;
 
 type Assert_PublicLogsReadOnly =
   PublicLogger['logs'] extends StoreWritable<string[]> ? false : true;
-type Assert_SetupLogsWritable = SetupLogger['logs'] extends StoreWritable<string[]> ? true : false;
+type Assert_ImplLogsWritable = ImplLogger['logs'] extends StoreWritable<string[]> ? true : false;
 const _2_1_a: Assert_PublicLogsReadOnly = true;
-const _2_1_b: Assert_SetupLogsWritable = true;
+const _2_1_b: Assert_ImplLogsWritable = true;
 
 // 2.2 MaterializeOne
 type MatStore = MaterializeOne<
@@ -136,7 +136,7 @@ type MatDeep = ResolveShapeV2<DeepApi, 'public'>;
 type Assert_DeepMat = MatDeep['level1']['level2']['$val'] extends Store<number> ? true : false;
 const _4_1: Assert_DeepMat = true;
 
-// 4.2 Setup Inference
+// 4.2 Impl Inference
 type MockProps = {
   $v: UnitDefinition<number> & { kind: 'store'; direction: 'in' };
 };
@@ -144,8 +144,8 @@ type MockDeps = {
   log: UnitDefinition<string> & { kind: 'event'; direction: 'in' };
 };
 
-// Test SetupContext behavior
-type MockContext = SetupContext<MockProps, MockDeps, {}, {}>;
+// Test ImplContext behavior
+type MockContext = ImplContext<MockProps, MockDeps, {}, {}>;
 type Assert_ContextApiWritable =
   MockContext['api']['$v'] extends StoreWritable<number> ? true : false;
 type Assert_ContextDepsCallable =

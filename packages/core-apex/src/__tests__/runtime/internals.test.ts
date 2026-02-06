@@ -62,7 +62,7 @@ describe('Section 7.4: Internals & Architecture Tests - Exhaustive Suite', () =>
       const DEPTH = 50;
       const M_Rec = (n: number) =>
         model({
-          setup: () => {
+          impl: () => {
             creationTrace.push(n);
             if (n < DEPTH) create(M_Rec(n + 1));
           },
@@ -74,12 +74,12 @@ describe('Section 7.4: Internals & Architecture Tests - Exhaustive Suite', () =>
     test('5. Linearization: Immediate Manual Enable is also queued', () => {
       const trace: string[] = [];
       const M_P = model({
-        setup: () => {
-          trace.push('B_SETUP');
+        impl: () => {
+          trace.push('B_IMPL');
         },
       });
       const M_M = model({
-        setup: () => {
+        impl: () => {
           trace.push('A_START');
           const b = create(M_P, { isActive: false });
           b.__.enable();
@@ -88,19 +88,19 @@ describe('Section 7.4: Internals & Architecture Tests - Exhaustive Suite', () =>
       });
       create(M_M);
       // Logic: Manual call enqueues B, so B runs after A_END.
-      expect(trace).toEqual(['A_START', 'A_END', 'B_SETUP']);
+      expect(trace).toEqual(['A_START', 'A_END', 'B_IMPL']);
     });
 
     test('6. Waterfall Priority: Sibling creation order', () => {
       const log: string[] = [];
       const Child = (id: string) =>
         model({
-          setup: () => {
+          impl: () => {
             log.push(id);
           },
         });
       const Parent = model({
-        setup: () => {
+        impl: () => {
           log.push('PARENT');
           create(Child('C1'));
           create(Child('C2'));
@@ -119,7 +119,7 @@ describe('Section 7.4: Internals & Architecture Tests - Exhaustive Suite', () =>
     test('7. Scope Isolation: Multi-Instance Purity', async () => {
       const M_C = model({
         api: { $c: define.store(0), inc: define.action<void>() },
-        setup: ({ api }) => {
+        impl: ({ api }) => {
           sample({ clock: api.inc, source: api.$c, fn: (v) => v + 1, target: api.$c });
         },
       });
@@ -150,7 +150,7 @@ describe('Section 7.4: Internals & Architecture Tests - Exhaustive Suite', () =>
     test('9. Async Isolation: Race conditions between scopes', async () => {
       const M_D = model({
         api: { $res: define.store('none'), run: define.effect<string, string>() },
-        setup: ({ api }) => {
+        impl: ({ api }) => {
           sample({ clock: api.run.doneData, target: api.$res });
         },
       });

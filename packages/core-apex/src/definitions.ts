@@ -152,7 +152,7 @@ export const define = {
   /**
    * Creates a store definition.
    * Stores are unidirectional ('in') - data flows INTO the model.
-   * Public API uses Store<T> (read-only), setup uses StoreWritable<T>.
+   * Public API uses Store<T> (read-only), impl uses StoreWritable<T>.
    *
    * @template T - The type of the store's value.
    * @param config - Optional configuration (default value, id, optional flag).
@@ -173,7 +173,6 @@ export const define = {
     }
     return { kind: 'store', direction: 'in', default: config as T };
   },
-
 
   /**
    * Creates an event definition.
@@ -198,8 +197,8 @@ export const define = {
 
   /**
    * Creates an action definition.
-   * Actions are bidirectional ('bi') - callable in both public and setup contexts.
-   * Public API uses EventCallable<T>, setup uses EventCallable<T>.
+   * Actions are bidirectional ('bi') - callable in both public and impl contexts.
+   * Public API uses EventCallable<T>, impl uses EventCallable<T>.
    * Renamed from the old 'eventCallable' method.
    *
    * @template T - The type of the action's payload (defaults to void).
@@ -220,8 +219,8 @@ export const define = {
 
   /**
    * Creates an effect definition.
-   * Effects are bidirectional ('bi') - callable in both public and setup contexts.
-   * Public API uses Effect<P,D,F>, setup uses Effect<P,D,F>.
+   * Effects are bidirectional ('bi') - callable in both public and impl contexts.
+   * Public API uses Effect<P,D,F>, impl uses Effect<P,D,F>.
    * Renamed from the old 'effectCallable' method.
    *
    * @template P - The type of the effect's payload (defaults to any).

@@ -33,7 +33,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
           $count: define.store(0),
           increment: define.action<number>(),
         },
-        setup: ({ api }) => {
+        impl: ({ api }) => {
           sample({
             clock: api.increment,
             source: api.$count,
@@ -119,28 +119,28 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
   });
 
   describe('Mode Logic & State', () => {
-    test('should execute mode setup logic on activation', async () => {
-      const setupFn = vi.fn();
+    test('should execute mode impl logic on activation', async () => {
+      const implFn = vi.fn();
       const ModeA = model({
-        setup: () => {
-          setupFn();
+        impl: () => {
+          implFn();
         },
       });
       const App = model({ modes: { nav: { a: ModeA } } });
       const inst = create(App);
       const scope = fork();
 
-      // Root setup called, but mode setup NOT yet
-      expect(setupFn).not.toHaveBeenCalled();
+      // Root impl called, but mode impl NOT yet
+      expect(implFn).not.toHaveBeenCalled();
 
       await allSettled(inst.nav.a.__.enable, { scope });
-      expect(setupFn).toHaveBeenCalledTimes(1);
+      expect(implFn).toHaveBeenCalledTimes(1);
     });
 
     test('should preserve mode state when switching away and back', async () => {
       const Counter = model({
         api: { $count: define.store(0), inc: define.action<void>() },
-        setup: ({ api }) => {
+        impl: ({ api }) => {
           sample({ clock: api.inc, source: api.$count, fn: (s) => s + 1, target: api.$count });
         },
       });
@@ -154,8 +154,8 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
       expect(scope.getState(inst.nav.a.$count)).toBe(2);
 
       // Switch away - state is reset to initial if using resetMemoryState
-      // Wait, instructions say: "disable() destroys the node. Re-enabling re-runs setup."
-      // If setup runs again, it should produce fresh state.
+      // Wait, instructions say: "disable() destroys the node. Re-enabling re-runs impl."
+      // If impl runs again, it should produce fresh state.
       await allSettled(inst.nav.__.setMode, { scope, params: 'b' });
 
       // Switch back
@@ -222,7 +222,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
     test('should disable nested mode when parent mode is disabled', async () => {
       const SubMode = model({
         api: { $v: define.store('sub') },
-        setup: ({ api, __ }) => {
+        impl: ({ api, __ }) => {
           // Add some internal state to check teardown
         },
       });
@@ -250,17 +250,17 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
   });
 
   describe('Mode Transitions & Atomic Switching', () => {
-    test('should ensure old mode teardown occurs BEFORE new mode setup', async () => {
+    test('should ensure old mode teardown occurs BEFORE new mode impl', async () => {
       const trace: string[] = [];
       const ModeA = model({
-        setup: () => {
-          trace.push('a_setup');
+        impl: () => {
+          trace.push('a_impl');
           return () => trace.push('a_teardown');
         },
       });
       const ModeB = model({
-        setup: () => {
-          trace.push('b_setup');
+        impl: () => {
+          trace.push('b_impl');
           return () => trace.push('b_teardown');
         },
       });
@@ -270,11 +270,11 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
       const scope = fork();
 
       await allSettled(inst.nav.a.__.enable, { scope });
-      expect(trace).toEqual(['a_setup']);
+      expect(trace).toEqual(['a_impl']);
 
       await allSettled(inst.nav.b.__.enable, { scope });
       // Important: teardown must be first
-      expect(trace).toEqual(['a_setup', 'a_teardown', 'b_setup']);
+      expect(trace).toEqual(['a_impl', 'a_teardown', 'b_impl']);
     });
   });
 
