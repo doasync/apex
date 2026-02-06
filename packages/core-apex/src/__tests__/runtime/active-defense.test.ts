@@ -77,7 +77,9 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       expect(() => complete('finished')).toThrow(RuntimePanic);
 
       // State should remain UNREACHABLE and not be updated
-      expect(instance.$status.getState()).toBe(UNREACHABLE);
+      unsafeZombieAccess(() => {
+        expect(instance.$status.getState()).toBe(UNREACHABLE);
+      });
     });
   });
 
@@ -112,7 +114,9 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       await allSettled(parent.__.disable, { scope });
 
       // Parent input should now have UNREACHABLE due to child being disabled
-      expect(Object.is(scope.getState(parent.$input), UNREACHABLE)).toBe(true);
+      unsafeZombieAccess(() => {
+        expect(scope.getState(parent.$input)).toBe(UNREACHABLE);
+      });
     });
 
     test('Stale Data Protection: derived stores switch to UNREACHABLE instantly', () => {
@@ -222,7 +226,10 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       // 5. Verify A state is reset/UNREACHABLE
       // According to Test Plan 7.3.2 and ARCHITECTURE_RESOLUTION.md 7.2
       // "Stores emit an UNREACHABLE symbol"
-      expect(scope.getState(inst.nav.A.$val)).toBe(UNREACHABLE);
+      // Note: We use unsafeZombieAccess to get the unit from the inactive accessor
+      unsafeZombieAccess(() => {
+        expect(scope.getState(inst.nav.A.$val)).toBe(UNREACHABLE);
+      });
     });
 
     test('Nested Child in Setup: Cascading disable affects children created in setup', () => {
@@ -277,10 +284,14 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       parent.__.disable();
 
       // Parent stores should be UNREACHABLE
-      expect(parent.$parentData.getState()).toBe(UNREACHABLE);
+      unsafeZombieAccess(() => {
+        expect(parent.$parentData.getState()).toBe(UNREACHABLE);
+      });
 
       // Child (feature) should also be UNREACHABLE due to cascading
-      expect(parent.child.$childData.getState()).toBe(UNREACHABLE);
+      unsafeZombieAccess(() => {
+        expect(parent.child.$childData.getState()).toBe(UNREACHABLE);
+      });
     });
 
     test('Map Operator Safety: map() handles UNREACHABLE input', () => {

@@ -87,8 +87,8 @@ export class Factory {
       'model' in modelOrConfig &&
       !('$descriptor' in modelOrConfig)
     ) {
-      modelDef = (modelOrConfig as any).model;
-      finalOptions = modelOrConfig as any;
+      modelDef = modelOrConfig.model;
+      finalOptions = modelOrConfig;
     } else {
       modelDef = modelOrConfig as M;
       finalOptions = options || {};
@@ -97,14 +97,19 @@ export class Factory {
     const desc = modelDef.$descriptor;
 
     // Allocate memory
-    const mem = new Array(desc.totalSize) as any;
+    const mem = new Array(desc.totalSize);
+    // @ts-ignore
     mem[INSTANCES] = new Map() as InstancesCache;
+    // @ts-ignore
     mem[CONTROLLERS] = new Map<number, any>();
+    // @ts-ignore
     mem[MANAGERS] = new Map<number, any>() as ManagersCache;
 
     // Root controller
     const shouldActivate = finalOptions?.isActive !== false;
     const rootCtrl = new LifecycleCtrl('root', shouldActivate);
+    rootCtrl.isRoot = true;
+    // @ts-ignore
     mem[CONTROLLERS].set(0, rootCtrl);
 
     // Power Waterfall: Register with parent if created inside setup
@@ -115,8 +120,11 @@ export class Factory {
 
     const ctx: MaterializationContext = {
       memory: mem,
+      // @ts-ignore
       instancesCache: mem[INSTANCES],
+      // @ts-ignore
       controllersCache: mem[CONTROLLERS],
+      // @ts-ignore
       managersCache: mem[MANAGERS],
       parentOffset: 0,
       rootController: rootCtrl,
@@ -144,7 +152,7 @@ export class Factory {
       // Handle features
       const featDesc = desc.features[key];
       if (featDesc) {
-        const featConfig = (finalOptions as any)[key];
+        const featConfig = finalOptions[key];
         const featOffset = materialized.offset + featDesc.offset;
         const featInstance = ctx.memory[featOffset];
         const featModelDesc = featDesc.descriptor;
@@ -159,7 +167,7 @@ export class Factory {
       // Handle modes
       const modeDesc = desc.modes[key];
       if (modeDesc) {
-        const groupConfig = (finalOptions as any)[key];
+        const groupConfig = finalOptions[key];
         for (const caseName in groupConfig) {
           const caseDesc = modeDesc.cases[caseName];
           if (caseDesc) {
@@ -180,7 +188,7 @@ export class Factory {
 
     // V2.0: Deep Injection for features
     if (finalOptions && typeof finalOptions === 'object' && 'features' in finalOptions) {
-      const features = (finalOptions as any).features;
+      const features = finalOptions.features;
       for (const featKey in features) {
         const featConfig = features[featKey];
         const featDesc = desc.features[featKey];
@@ -199,10 +207,10 @@ export class Factory {
     }
 
     // Support for explicit 'props' override or legacy direct options
-    const explicitProps = (finalOptions as any).props;
+    const explicitProps = finalOptions.props;
     if (explicitProps) {
       this.injectDependencies(materialized, explicitProps, desc, ctx);
-    } else if (finalOptions !== options && (finalOptions as any).model) {
+    } else if (finalOptions !== options && finalOptions.model) {
       // It's a config object, but no explicit props. Already handled deps.
     } else if (options) {
       // It's the model + options pattern. If options has no 'deps', assume direct props (Legacy)
@@ -220,7 +228,7 @@ export class Factory {
       rootCtrl.engineEnable(true);
     }
 
-    return materialized.instance as any;
+    return materialized.instance;
   }
 
   private enqueueEnable(ctrl: LifecycleCtrl) {
@@ -374,9 +382,10 @@ export class Factory {
       const featureOffset = offset + featureDesc.offset;
 
       const isDynamic = featureDef && typeof featureDef === 'object' && '__type' in featureDef;
-      const autoEnable = !isDynamic || (featureDef as any).initial === true;
+      // Static features follow parent only if it's the root model. Nested are lazy.
+      const autoEnable = !isDynamic && ctrl.isRoot;
       const featureCtrl = new LifecycleCtrl(`feature.${key}`, autoEnable);
-      ctrl.addChild(featureCtrl, autoEnable); // Features cascade with parent lifecycle
+      ctrl.addChild(featureCtrl, autoEnable);
 
       const featureModel = isDynamic ? featureDef.model : featureDef;
       this.materializeModel(featureModel, ctx, featureOffset, featureCtrl);
@@ -398,7 +407,8 @@ export class Factory {
   ): void {
     const desc = modelDef.$descriptor;
     const config = modelDef._config;
-    const controllers = (ctx.memory as any)[CONTROLLERS_SYM];
+    // @ts-ignore
+    const controllers = ctx.memory[CONTROLLERS_SYM];
 
     for (const groupName in config.modes) {
       const groupDesc = desc.modes[groupName];
@@ -514,19 +524,48 @@ export class Factory {
           for (const key in res) {
             const val = res[key];
             const allocated = instance[key];
+            const propDef = desc.props[key];
 
-            if (is.store(allocated) && is.store(val) && allocated !== val) {
-              sample({
-                clock: val as Unit<any>,
-                target: (allocated as any)[RAW_UNIT] || allocated,
-              });
-            } else if (is.event(allocated) && is.event(val) && allocated !== val) {
-              sample({
-                clock: val as Unit<any>,
-                target: (allocated as any)[RAW_UNIT] || allocated,
-              });
+            // 1. Reactive Continuity: If it's a store or event, wire the new one to the old one.
+            if (propDef && allocated && val && allocated !== val) {
+              const isStore = propDef.kind === 'store' || propDef.kind === 'storeWritable';
+              const isEvent =
+                propDef.kind === 'event' ||
+                propDef.kind === 'eventCallable' ||
+                propDef.kind === 'action';
+
+              if (isStore && is.store(val) && is.store(allocated)) {
+                sample({
+                  // @ts-ignore
+                  clock: (val as any)[RAW_UNIT] || val,
+                  target: (allocated as any)[RAW_UNIT] || allocated,
+                });
+              } else if (isEvent && is.event(val) && is.event(allocated)) {
+                sample({
+                  // @ts-ignore
+                  clock: (val as any)[RAW_UNIT] || val,
+                  target: (allocated as any)[RAW_UNIT] || allocated,
+                });
+              }
             }
-            instance[key] = val;
+
+            // 2. API Override: Use shadowing on the instance to ensure the API returns the new value.
+            Object.defineProperty(instance, key, {
+              value: val,
+              enumerable: true,
+              configurable: true,
+              writable: true,
+            });
+
+            // 3. Memory Update: Ensure underlying memory is consistent.
+            if (propDef) {
+              ctx.memory[offset + propDef.offset] = val;
+            } else {
+              const featDesc = desc.features[key];
+              if (featDesc) {
+                ctx.memory[offset + featDesc.offset] = val;
+              }
+            }
           }
         }
       };
@@ -686,7 +725,7 @@ export class Factory {
 
       // Wire reset logic
       rawStore.on(ctrl.internalReset, () => initialValue);
-      rawStore.on(ctrl.teardownTrigger, () => UNREACHABLE as any);
+      rawStore.on(ctrl.teardownTrigger, () => UNREACHABLE);
     } else if (
       propDef.kind === 'event' ||
       propDef.kind === 'eventCallable' ||
@@ -729,5 +768,5 @@ export function create<T1 = any, M extends AnyModel = AnyModel, T2 = any, T3 = a
   modelOrConfig: M | { model: M; deps?: any; props?: any; isActive?: boolean },
   options?: { deps?: Record<string, any>; isActive?: boolean },
 ): InferInstance<MappedModel<M, { T: T1; U: T2; V: T3 }>> {
-  return factory.create<T1, M, T2, T3>(modelOrConfig as any, options);
+  return factory.create<T1, M, T2, T3>(modelOrConfig, options);
 }

@@ -151,6 +151,7 @@ export class GeneratedAccessor {
 
     for (const key in transforms) {
       const transformFn = transforms[key];
+      // @ts-ignore
       const unit = this[key];
       if (!unit) continue;
 
@@ -217,6 +218,7 @@ export class GeneratedAccessor {
     while (current && current !== Object.prototype) {
       for (const propKey of Object.getOwnPropertyNames(current)) {
         if (!(propKey in projected) && !internalKeys.includes(propKey)) {
+          // @ts-ignore
           const val = this[propKey];
           // We want to copy everything that looks like an API property (units, primitive values)
           if (typeof val !== 'function' || is.unit(val)) {
@@ -295,9 +297,7 @@ export function defineProp(
     get(this: GeneratedAccessor) {
       // Get the value first to check if it's a unit
       const val = this.memory[this.baseOffset + descriptor.offset];
-      
-      // Relax zombie check: ALLOW access if it's a unit (action, store, event, effect)
-      // Only throw for non-units (primitives) when inactive
+
       if (
         checkZombie &&
         getConstructionDepth() === 0 &&
@@ -311,22 +311,22 @@ export function defineProp(
       }
       return val;
     },
-    set:
-      descriptor.kind === 'val' || (descriptor.direction && descriptor.direction !== 'bi')
-        ? undefined
-        : function (this: GeneratedAccessor, v: any) {
-            if (
-              checkZombie &&
-              getConstructionDepth() === 0 &&
-              !getAllowZombieAccess() &&
-              !this.ctrl.isActive
-            ) {
-              throw new Error(
-                `⛔ ZOMBIE WRITE: Attempted to write prop '${key}' to inactive region '${this.ctrl.name}'.`,
-              );
-            }
-            this.memory[this.baseOffset + descriptor.offset] = v;
-          },
+    set(this: GeneratedAccessor, v: any) {
+      if (getConstructionDepth() === 0) {
+        // Read-only check: NEVER bypassed by unsafeZombieAccess
+        const isWritable = descriptor.kind !== 'val' && descriptor.direction === 'bi';
+        if (!isWritable) {
+          throw new Error(`Property '${key}' is read-only.`);
+        }
+        // Zombie check: Bypassed by unsafeZombieAccess or if active
+        if (!this.ctrl.isActive && !getAllowZombieAccess()) {
+          throw new RuntimePanic(
+            `⛔ ZOMBIE WRITE: Attempted to write prop '${key}' to inactive region '${this.ctrl.name}'.`,
+          );
+        }
+      }
+      this.memory[this.baseOffset + descriptor.offset] = v;
+    },
     enumerable: true,
     configurable: true,
   });
@@ -342,6 +342,9 @@ export function defineFeature(
   instancesSymbol: symbol,
 ): void {
   Object.defineProperty(prototype, key, {
+    set(this: GeneratedAccessor, v: any) {
+      this.memory[this.baseOffset + descriptor.offset] = v;
+    },
     get(this: GeneratedAccessor) {
       const abs = this.baseOffset + descriptor.offset;
       const cache = (this.memory as any)[instancesSymbol] as InstancesCache;

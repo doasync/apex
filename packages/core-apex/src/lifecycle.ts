@@ -20,11 +20,11 @@ import type { ModelDescriptor } from './types';
 // 1. SYMBOL CONSTANTS
 // ============================================================================
 
-export const INSTANCES = Symbol.for('effector-model.instances');
-export const CONTROLLERS = Symbol.for('apex.controllers');
-export const MANAGERS = Symbol.for('apex.managers');
-export const RAW_UNIT = Symbol.for('apex.rawUnit');
-export const UNREACHABLE = Symbol.for('apex.unreachable');
+export const INSTANCES = Symbol.for('effector-model.instances') as any as symbol;
+export const CONTROLLERS = Symbol.for('apex.controllers') as any as symbol;
+export const MANAGERS = Symbol.for('apex.managers') as any as symbol;
+export const RAW_UNIT = Symbol.for('apex.rawUnit') as any as symbol;
+export const UNREACHABLE = Symbol.for('apex.unreachable') as any as symbol;
 
 export type InstancesCache = Map<number, Map<any, any>>;
 
@@ -116,7 +116,7 @@ export function guardStore<T>(
   // v2.0: Use combine to ensure scope-aware reactive guarding.
   // This automatically handles initial values and scope propagation.
   const guarded = combine(store, ctrl.isActiveStore, (val, active) => {
-    return active ? val : (UNREACHABLE as any);
+    return active ? val : UNREACHABLE;
   });
 
   // Keep a reference to the raw unit for adapters
@@ -230,6 +230,8 @@ export class LifecycleCtrl {
   public scope?: Node;
   public enter: EventCallable<void>;
   public exit: EventCallable<void>;
+  /** @internal */
+  public isRoot: boolean = false;
   private children: { ctrl: LifecycleCtrl; autoEnable: boolean }[] = [];
 
   private isInitialized = false;
@@ -479,7 +481,8 @@ export class LifecycleCtrl {
             });
           } else {
             const fm = descriptor.featureManagers.find((fm) => fm.key === featureKey);
-            const initialState = fm?.type === 'static' || (fm?.type === 'dynamic' && fm.initial);
+            // v2.0: Static features are lazy. Only dynamic with initial: true are auto-enabled.
+            const initialState = fm?.type === 'dynamic' && fm.initial;
             if (initialState) featureCtrl.enable();
           }
         }
@@ -497,15 +500,19 @@ export class LifecycleCtrl {
 /**
  * safeUnit - Wraps Effector units with runtime zombie protection.
  */
-export function safeUnit<T extends object>(unit: T, ctrl: LifecycleCtrl, isBi = false): T {
+export function safeUnit<T extends Record<string | symbol, any>>(
+  unit: T,
+  ctrl: LifecycleCtrl,
+  isBi = false,
+): T {
   return new Proxy(unit, {
     get(target, prop, receiver) {
       if (prop === RAW_UNIT) {
         let current = target;
         // Limit recursion depth to prevent infinite loops from circular references
         let depth = 0;
-        while ((current as any)[RAW_UNIT] && depth < 10) {
-          current = (current as any)[RAW_UNIT];
+        while (current[RAW_UNIT] && depth < 10) {
+          current = current[RAW_UNIT];
           depth++;
         }
         return current;
@@ -514,7 +521,7 @@ export function safeUnit<T extends object>(unit: T, ctrl: LifecycleCtrl, isBi = 
         return (scope?: any) => {
           const active = scope ? scope.getState(ctrl.isActiveStore) : ctrl.isActive;
           if (!active && !ALLOW_ZOMBIE_ACCESS) return UNREACHABLE;
-          return scope ? scope.getState(target) : (target as any).getState();
+          return scope ? scope.getState(target) : target.getState();
         };
       }
       if (prop === 'ctrl') return ctrl;
@@ -536,18 +543,9 @@ export function safeUnit<T extends object>(unit: T, ctrl: LifecycleCtrl, isBi = 
       ];
 
       if (typeof prop === 'symbol' || (typeof prop === 'string' && effectorProps.includes(prop))) {
-        // v2.0 Active Defense: Intercept internal property access to throw ZOMBIE STATE DETECTED
-        // We only throw if we are not currently in a construction/setup phase (where Effector needs these for wiring)
-        if (
-          !ALLOW_ZOMBIE_ACCESS &&
-          !ctrl.isActive &&
-          getConstructionDepth() === 0 &&
-          (prop === 'stateRef' || prop === 'graphite')
-        ) {
-          throw new RuntimePanic(
-            `⛔ ZOMBIE STATE DETECTED: Attempted to access state of unit from inactive region '${ctrl.name}'.`,
-          );
-        }
+        // v2.0 Active Defense: Relaxed - allow get access to internal properties even if inactive
+        // This is needed for Effector's internal mechanisms during mode switching or graph propagation
+        // Only throw for execution (apply/call), not property access
         return Reflect.get(target, prop, target);
       }
 
@@ -564,7 +562,22 @@ export function safeUnit<T extends object>(unit: T, ctrl: LifecycleCtrl, isBi = 
       }
 
       const val = Reflect.get(target, prop, target);
-      if (typeof val === 'function' && !is.unit(val)) return val.bind(target);
+      if (typeof val === 'function' && !is.unit(val)) {
+        const bound = val.bind(target);
+        // v2.0: Wrap .map() and .prepend() to handle UNREACHABLE propagation
+        if (prop === 'map' || prop === 'prepend') {
+          return (fn: Function, ...args: any[]) => {
+            return bound(
+              (v: any) => {
+                if (v === UNREACHABLE) return UNREACHABLE;
+                return fn(v);
+              },
+              ...args,
+            );
+          };
+        }
+        return bound;
+      }
       return val;
     },
     apply(target, _thisArg, args) {
@@ -574,7 +587,7 @@ export function safeUnit<T extends object>(unit: T, ctrl: LifecycleCtrl, isBi = 
           `⛔ ZOMBIE LOGIC DETECTED: Attempted to call a unit from inactive region '${ctrl.name}'.`,
         );
       }
-      return Reflect.apply(target as Function, target, args);
+      return Reflect.apply(target as any, target, args);
     },
   });
 }
