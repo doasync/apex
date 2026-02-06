@@ -78,14 +78,18 @@ describe('core-apex Memory Leak Suite', () => {
 
     const instance: any = create(Root);
 
-    expect(instance.branch).toBeDefined();
-    expect(instance.branch.leaf).toBeDefined();
-    expect(instance.branch.leaf.$value).toBeDefined();
+    unsafeZombieAccess(() => {
+      expect(instance.branch).toBeDefined();
+      expect(instance.branch.leaf).toBeDefined();
+      expect(instance.branch.leaf.$value).toBeDefined();
+    });
 
     await detectLeak(
       () => create(Root),
       (inst: any) => {
-        expect(inst.branch.leaf.$value).toBeDefined();
+        unsafeZombieAccess(() => {
+          expect(inst.branch.leaf.$value).toBeDefined();
+        });
       },
       () => {},
     );

@@ -2,6 +2,7 @@ import { describe, it, expectTypeOf, expect } from 'vitest';
 import { define } from '../src/definitions';
 import { model } from '../src/model';
 import { create } from '../src/factory';
+import { unsafeZombieAccess } from '../src/lifecycle';
 import { is, StoreWritable, Effect, EventCallable } from 'effector';
 import type { Generic } from '../src/types';
 
@@ -12,7 +13,7 @@ describe('Advanced Generic Scenarios', () => {
       const $T = define.type();
 
       const ChildModel = model({
-        props: {
+        api: {
           value: define.store<typeof $T | null>(null),
           update: define.event<typeof $T>(),
         },
@@ -44,13 +45,15 @@ describe('Advanced Generic Scenarios', () => {
     it('should substitute generics in deeply nested models', () => {
       const $T = define.type();
 
-      const Level3 = model({ props: { val: define.store<typeof $T>(0) } });
+      const Level3 = model({ api: { val: define.store<typeof $T>(0) } });
       const Level2 = model({ features: { deep: Level3 } });
       const Level1 = model({ features: { deeper: Level2 } });
 
       const instance = create<string, typeof Level1>(Level1);
 
-      expectTypeOf(instance.deeper.deep.val).toEqualTypeOf<StoreWritable<string>>();
+      unsafeZombieAccess(() => {
+        expectTypeOf(instance.deeper.deep.val).toEqualTypeOf<StoreWritable<string>>();
+      });
     });
   });
 
@@ -60,7 +63,7 @@ describe('Advanced Generic Scenarios', () => {
       const $T = define.type();
 
       const ApiModel = model({
-        props: {
+        api: {
           // fetch: params=$T, done=$T[], fail=Error
           fetch: define.effect<typeof $T, (typeof $T)[], Error>(),
         },
@@ -90,7 +93,7 @@ describe('Advanced Generic Scenarios', () => {
       const $T = define.type();
 
       const MapperModel = model({
-        props: {
+        api: {
           transform: define.effect<{ input: typeof $T }, { output: typeof $T }, string>(),
         },
       });
@@ -112,7 +115,7 @@ describe('Advanced Generic Scenarios', () => {
       const $T = define.type();
 
       const DeepPropsModel = model({
-        props: {
+        api: {
           deep: define.store<{
             level1: {
               level2: {
@@ -148,7 +151,7 @@ describe('Advanced Generic Scenarios', () => {
         const $T = define.type();
 
         const BoxModel = model({
-          props: {
+          api: {
             val: define.store<typeof $T | null>(null),
           },
         });
@@ -168,7 +171,7 @@ describe('Advanced Generic Scenarios', () => {
         const $T = define.type();
 
         const BoxModel = model({
-          props: {
+          api: {
             val: define.store<typeof $T | null>(null),
           },
         });
@@ -194,7 +197,7 @@ describe('Advanced Generic Scenarios', () => {
         const $T = define.type();
 
         const ChildModel = model({
-          props: {
+          api: {
             value: define.store<typeof $T | null>(null),
           },
         });
@@ -219,7 +222,7 @@ describe('Advanced Generic Scenarios', () => {
         const $T = define.type();
 
         const ApiModel = model({
-          props: {
+          api: {
             fetch: define.effect<typeof $T, (typeof $T)[], Error>(),
           },
         });
@@ -237,7 +240,7 @@ describe('Advanced Generic Scenarios', () => {
         const $T = define.type();
 
         const ComplexModel = model({
-          props: {
+          api: {
             val: define.store<typeof $T | null>(null),
             arr: define.store<(typeof $T)[]>([]),
             evt: define.event<typeof $T>(),
@@ -265,7 +268,7 @@ describe('Advanced Generic Scenarios', () => {
         const $T = define.type();
 
         const BoxModel = model({
-          props: {
+          api: {
             val: define.store<typeof $T | null>(null),
           },
         });

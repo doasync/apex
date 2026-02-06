@@ -24,7 +24,7 @@ import { model, define, create } from '../index';
 // ============================================================================
 
 const SIZES = [10, 50, 100, 500, 1000];
-const ITERATIONS = 100_000; // Reduced for CI stability
+const ITERATIONS = 50_000; // Reduced to avoid JS heap out of memory
 const MEM_INSTANCE_COUNT = 100;
 
 // ============================================================================
@@ -66,7 +66,7 @@ Time per Access: ${((time / (ITERATIONS * 5)) * 1_000_000).toFixed(2)}ns
     expect(dummy).toBe(ITERATIONS * 10);
   });
 
-  it('should demonstrate O(1) deep access across nested features', () => {
+  it('should demonstrate O(1) deep access across nested features', async () => {
     const Leaf = model({
       api: {
         $x: define.store(100),
@@ -93,6 +93,10 @@ Time per Access: ${((time / (ITERATIONS * 5)) * 1_000_000).toFixed(2)}ns
 
     const instance: any = create(Root);
     const scope = fork();
+
+    // Enable features for performance test in scope
+    await allSettled(instance.branch.__.enable, { scope });
+    await allSettled(instance.branch.leaf.__.enable, { scope });
 
     const DEEP_ITERATIONS = ITERATIONS;
     const start = performance.now();

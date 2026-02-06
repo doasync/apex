@@ -20,6 +20,7 @@ import type {
   ModelDescriptor,
   InferInstance,
   MappedModel,
+  CreateOptions,
 } from './types';
 import {
   RAW_UNIT,
@@ -51,6 +52,7 @@ interface MaterializationContext {
   managersCache: ManagersCache;
   parentOffset: number;
   rootController: any;
+  injectModeDependenciesInstance?: any;
 }
 
 interface MaterializedModel {
@@ -75,11 +77,11 @@ export class Factory {
   }
 
   create<T1 = any, M extends AnyModel = AnyModel, T2 = any, T3 = any>(
-    modelOrConfig: M | { model: M; deps?: any; props?: any; isActive?: boolean },
-    options?: { deps?: Record<string, any>; isActive?: boolean },
+    modelOrConfig: M | CreateOptions<M>,
+    options?: Omit<CreateOptions<M>, 'model'>,
   ): InferInstance<MappedModel<M, { T: T1; U: T2; V: T3 }>> {
     let modelDef: M;
-    let finalOptions: { deps?: any; props?: any; isActive?: boolean };
+    let finalOptions: any;
 
     if (
       typeof modelOrConfig === 'object' &&
@@ -136,6 +138,13 @@ export class Factory {
     // Identity sharing for dependencies and props
     if (finalOptions?.deps) {
       this.injectDependencies(materialized, finalOptions.deps, desc, ctx);
+    }
+
+    // Verify dependencies immediately for root model if it's active
+    if (shouldActivate) {
+      // @ts-ignore
+      rootCtrl.descriptor = desc; // Set descriptor temporarily for verification
+      rootCtrl.verifyDependenciesActive(finalOptions.deps || {});
     }
 
     // Support root-level feature/mode overrides (common with override() utility)
@@ -382,8 +391,9 @@ export class Factory {
       const featureOffset = offset + featureDesc.offset;
 
       const isDynamic = featureDef && typeof featureDef === 'object' && '__type' in featureDef;
-      // Static features follow parent only if it's the root model. Nested are lazy.
-      const autoEnable = !isDynamic && ctrl.isRoot;
+      // Static features: only root-level get autoEnable=true (lazy nesting)
+      // Dynamic features: need initial: true for autoEnable
+      const autoEnable = (!isDynamic && ctrl.isRoot) || (isDynamic && (featureDef as any).initial === true);
       const featureCtrl = new LifecycleCtrl(`feature.${key}`, autoEnable);
       ctrl.addChild(featureCtrl, autoEnable);
 
@@ -765,8 +775,8 @@ export const factory = new Factory();
  * create() is the Engine Runtime that instantiates Blueprints.
  */
 export function create<T1 = any, M extends AnyModel = AnyModel, T2 = any, T3 = any>(
-  modelOrConfig: M | { model: M; deps?: any; props?: any; isActive?: boolean },
-  options?: { deps?: Record<string, any>; isActive?: boolean },
+  modelOrConfig: M | CreateOptions<M>,
+  options?: Omit<CreateOptions<M>, 'model'>,
 ): InferInstance<MappedModel<M, { T: T1; U: T2; V: T3 }>> {
   return factory.create<T1, M, T2, T3>(modelOrConfig, options);
 }

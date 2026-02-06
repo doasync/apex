@@ -172,7 +172,9 @@ describe('Section 7.4: Internals & Architecture Tests - Exhaustive Suite', () =>
       const scope = fork();
       expect(scope.getState(inst.$val)).toBe('ok');
       inst.__.disable();
-      expect(inst.$val.getState()).toBe(UNREACHABLE);
+      unsafeZombieAccess(() => {
+        expect(inst.$val.getState()).toBe(UNREACHABLE);
+      });
     });
   });
 });

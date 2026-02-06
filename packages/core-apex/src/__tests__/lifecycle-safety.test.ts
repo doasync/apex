@@ -21,7 +21,15 @@ import {
   StoreWritable,
   EventCallable,
 } from 'effector';
-import { model, define, create, UNREACHABLE, RuntimePanic, RAW_UNIT } from '../../index';
+import {
+  model,
+  define,
+  create,
+  UNREACHABLE,
+  RuntimePanic,
+  RAW_UNIT,
+  unsafeZombieAccess,
+} from '../../index';
 
 describe('Section 7.3: Active Defense & Safety Tests', () => {
   // =================================================================
@@ -139,12 +147,14 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
     // Activation in scope triggers setup and initial signals
     await allSettled(parent.__.enable, { scope });
 
-    // Child is disabled, so its stores return UNREACHABLE in scope
-    const childValue = scope.getState(parent.child.$data);
-    expect(childValue).toBe(UNREACHABLE);
+    unsafeZombieAccess(() => {
+      // Child is disabled, so its stores return UNREACHABLE in scope
+      const childValue = scope.getState(parent.child.$data);
+      expect(childValue).toBe(UNREACHABLE);
 
-    // Parent's $input should have received it via reactive linkage
-    expect(scope.getState(parent.$input)).toBe(UNREACHABLE);
+      // Parent's $input should have received it via reactive linkage
+      expect(scope.getState(parent.$input)).toBe(UNREACHABLE);
+    });
   });
 
   test('Stale Data Protection: Derived stores switch to UNREACHABLE on disable', async () => {
@@ -187,9 +197,10 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
 
     // Disable child
     await allSettled(parent.child.__.disable, { scope });
-
-    // Derived store should have UNREACHABLE
-    expect(scope.getState(parent.$combined)).toBe(UNREACHABLE);
+    unsafeZombieAccess(() => {
+      // Derived store should have UNREACHABLE
+      expect(scope.getState(parent.$combined)).toBe(UNREACHABLE);
+    });
   });
 
   // =================================================================

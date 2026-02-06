@@ -4,7 +4,7 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import { is } from 'effector';
-import { model, define, create, UNREACHABLE } from '../../../index';
+import { model, define, create, UNREACHABLE, unsafeZombieAccess } from '../../../index';
 
 describe('Section 7.5: Adapter Functionality (7.5.2)', () => {
   test('should create adapter with .map() store transformation (Liveness)', () => {
@@ -66,7 +66,10 @@ describe('Section 7.5: Adapter Functionality (7.5.2)', () => {
 
     // Verify Teardown: Disable original model. Verify adapter store becomes UNREACHABLE.
     counter.__.disable();
-    expect(adapter.$count.getState()).toBe(UNREACHABLE);
+
+    unsafeZombieAccess(() => {
+      expect(adapter.$count.getState()).toBe(UNREACHABLE);
+    });
   });
 
   test('should throw ZOMBIE error when calling action through adapter on disabled model', () => {

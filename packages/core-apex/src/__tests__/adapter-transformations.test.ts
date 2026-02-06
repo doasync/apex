@@ -11,7 +11,7 @@
 
 import { describe, test, expect, vi } from 'vitest';
 import { fork, allSettled, createStore, createEffect, sample, createEvent } from 'effector';
-import { model, define, create, UNREACHABLE } from '../../index';
+import { model, define, create, UNREACHABLE, unsafeZombieAccess } from '../../index';
 
 describe('Section 7.7: Adapter Transformations', () => {
   // =================================================================
@@ -165,7 +165,9 @@ describe('Section 7.7: Adapter Transformations', () => {
 
     await allSettled(counter.__.disable, { scope });
 
-    expect(scope.getState(adapter.$count)).toBe(UNREACHABLE);
+    unsafeZombieAccess(() => {
+      expect(scope.getState(adapter.$count)).toBe(UNREACHABLE);
+    });
 
     await allSettled(counter.__.enable, { scope });
     expect(scope.getState(adapter.$count)).toBe(10);

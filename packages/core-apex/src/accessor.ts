@@ -302,8 +302,7 @@ export function defineProp(
         checkZombie &&
         getConstructionDepth() === 0 &&
         !getAllowZombieAccess() &&
-        !this.ctrl.isActive &&
-        !is.unit(val)
+        !this.ctrl.isActive
       ) {
         throw new RuntimePanic(
           `⛔ ZOMBIE ACCESS: Attempted to access prop '${key}' from inactive region '${this.ctrl.name}'.`,

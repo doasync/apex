@@ -9,35 +9,31 @@ export const StatsModel = model({
   deps: {
     $isLosing: define.store(false),
   },
-  impl: ({ deps, api }) => {
+  setup: ({ deps, api, mounted }) => {
     const start = createEvent();
     const stop = createEvent();
 
-    const { tick, isRunning: $isRunning } = interval({
+    const { tick } = interval({
       timeout: 1000,
       start,
       stop,
     });
 
+    // Start timer when losing (either on change or on mount)
     sample({
-      clock: deps.$isLosing,
-      source: { running: $isRunning, losing: deps.$isLosing },
-      filter: ({ running, losing }) => losing && !running,
+      clock: [deps.$isLosing, mounted],
+      source: deps.$isLosing,
+      filter: Boolean,
       target: start,
     });
 
+    // Stop timer when not losing
     sample({
       clock: deps.$isLosing,
-      source: { running: $isRunning, losing: deps.$isLosing },
-      filter: ({ running, losing }) => !losing && running,
+      filter: (v) => !v,
       target: stop,
     });
 
-    sample({
-      clock: tick,
-      source: api.$totalLosingTime,
-      fn: (time: number) => time + 1,
-      target: api.$totalLosingTime,
-    });
+    api.$totalLosingTime.on(tick, (time) => time + 1);
   },
 });

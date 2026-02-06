@@ -51,10 +51,10 @@ describe('Game Apex Logic (New API)', () => {
 
       // Stimulate transition
       await allSettled(game.updateScore, { scope, params: 10 });
-      expect(scope.getState(game.managers.modes.state.$current)).toBe('winning');
+      expect(scope.getState(game.state.__.$current)).toBe('winning');
 
       await allSettled(game.updateScore, { scope, params: 0 });
-      expect(scope.getState(game.managers.modes.state.$current)).toBe('draw');
+      expect(scope.getState(game.state.__.$current)).toBe('draw');
     });
   });
 
@@ -105,28 +105,38 @@ describe('Game Apex Logic (New API)', () => {
 
       // Initially winning (10)
       await allSettled(game.updateScore, { scope, params: 10 });
-      expect(scope.getState(game.features.logger!.$active)).toBe(false);
+      expect(scope.getState(game.logger!.$active)).toBe(false);
 
       // Switch to losing
       await allSettled(game.updateScore, { scope, params: -10 });
-      expect(scope.getState(game.features.logger!.$active)).toBe(true);
+      expect(scope.getState(game.logger!.$active)).toBe(true);
 
       // Switch back to draw
       await allSettled(game.updateScore, { scope, params: 0 });
-      expect(scope.getState(game.features.logger!.$active)).toBe(false);
+      expect(scope.getState(game.logger!.$active)).toBe(false);
     });
   });
 
   describe('mode lifecycle events', () => {
-    it('should provide enter/exit events for mode cases', async () => {
+    it('should provide enter/exit detection via $active store', async () => {
       const winningEnterSpy = vi.fn();
       const winningExitSpy = vi.fn();
+      let initialActive = true; // Flag to skip initial watch value
 
       const game = create(GameModel);
       const scope = fork();
 
-      game.managers.modes.state.winning.enter.watch(winningEnterSpy);
-      game.managers.modes.state.winning.exit.watch(winningExitSpy);
+      // Watch the $active store to detect when mode enters/exits
+      scope.getState(game.state.winning.__.$active); // initial: false
+      game.state.winning.__.$active.watch((active) => {
+        if (initialActive) {
+          initialActive = false; // Skip first (initial) value
+        } else if (active) {
+          winningEnterSpy();
+        } else {
+          winningExitSpy();
+        }
+      });
 
       // Trigger transition to winning
       await allSettled(game.updateScore, { scope, params: 5 });

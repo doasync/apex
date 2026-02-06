@@ -20,10 +20,9 @@ export const losingModel = model({
     $intensity: define.store<number>(0),
     $color: define.store<string>('rgba(255, 0, 0, 0.3)'),
   },
-  impl: ({ deps, api }) => {
+  setup: ({ deps, api }) => {
     // 1. Score -> Intensity
     // Max intensity (100) reached at score = -20 (with multiplier 5)
-    // Note: $score is injected from parent and accessible via deps.$score
     sample({
       clock: deps.$score,
       fn: (score: number) => Math.min(Math.abs(score) * 5, 100),

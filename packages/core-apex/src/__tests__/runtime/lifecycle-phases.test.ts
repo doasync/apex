@@ -19,7 +19,7 @@ import {
   type EventCallable,
   createEvent,
 } from 'effector';
-import { model, define, create, UNREACHABLE } from '../../../index';
+import { model, define, create, UNREACHABLE, unsafeZombieAccess } from '../../../index';
 
 describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () => {
   // =================================================================
@@ -402,7 +402,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
       const instance = create(TestModel, { isActive: false });
 
       // Trigger action before enabling - should throw (Loud Error)
-      expect(() => instance.update(42)).toThrow(/ZOMBIE LOGIC DETECTED/);
+      expect(() => instance.update(42)).toThrow(/ZOMBIE ACCESS/);
       expect(updateLog).toEqual([]);
 
       // Enable the instance
@@ -495,7 +495,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
 
       // After disable, watches are cleared - watch no longer collects values
       // Trigger update after disable - should throw (Loud Error)
-      expect(() => instance.update(30)).toThrow(/ZOMBIE LOGIC DETECTED/);
+      expect(() => instance.update(30)).toThrow(/ZOMBIE ACCESS/);
       expect(watchValues).toEqual([0, 10, 20, UNREACHABLE]);
     });
 
@@ -522,7 +522,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
       instance.__.disable();
 
       // After disable, store is no longer accessible in forked scope
-      // In this impl, stores in scope return current state unless manually reset
+      // In this setup, stores in scope return current state unless manually reset
       // or using a mechanism that forces UNREACHABLE into the scope.
     });
 
@@ -718,7 +718,9 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests - Lifecycle Phases', () 
       // Modify instance2 - should not affect instance1
       instance2.update(300);
       expect(instance2.$data.getState()).toBe(300);
-      expect(instance1.$data.getState()).toBe(UNREACHABLE);
+      unsafeZombieAccess(() => {
+        expect(instance1.$data.getState()).toBe(UNREACHABLE);
+      });
     });
 
     test('Teardown Cleanup Order: Hierarchical cleanup', () => {

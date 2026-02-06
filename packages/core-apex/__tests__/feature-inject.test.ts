@@ -147,7 +147,7 @@ describe('Constructor Injection API (v2.0)', () => {
         // @ts-expect-error - missing deps
         deps: { $input: createStore(0) }, // Missing 'ev'
       });
-    }).toThrow("DependencyActivationError: Dependency 'ev' is inactive.");
+    }).toThrow("DependencyActivationError: Dependency 'ev' is missing or inactive.");
   });
 
   it('should throw DependencyActivationError if a dependency is inactive (DAC Violation)', async () => {
@@ -177,6 +177,7 @@ describe('Constructor Injection API (v2.0)', () => {
       deps: { $input: createStore(0), ev: createEvent() },
     });
 
+    // @ts-expect-error - undefined
     expect(inst.inject).toBeUndefined();
   });
 });

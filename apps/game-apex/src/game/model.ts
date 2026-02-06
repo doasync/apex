@@ -1,5 +1,5 @@
-import { model, define, action } from '@effector/model-apex';
-import { sample, createEvent } from 'effector';
+import { model, define, action, create } from '@effector/model-apex';
+import { sample, createEvent, combine, split } from 'effector';
 import { winningModel } from './model/winning';
 import { losingModel } from './model/loosing';
 import { drawModel } from './model/draw';
@@ -9,7 +9,7 @@ const loggerFeature = model({
   api: {
     $lastLog: define.store(''),
   },
-  impl: ({ api }) => {
+  setup: ({ api }) => {
     const log = createEvent<string>();
     sample({
       clock: log,
@@ -28,18 +28,14 @@ const loggerFeature = model({
  * - Mode switching (winning/losing/draw)
  * - Color display based on current mode
  * - Dynamic feature (logger) enabled in losing mode
- *
- * Design follows NEW_DESIGN_EXAMPLE.ts pattern:
- * - Uses action() helper for transactional logic
- * - Dependency injection into mode cases
- * - Each mode model owns its internal state
  */
 export const GameModel = model({
   api: {
-    $score: define.storeWritable(0),
-    updateScore: define.eventCallable<number>(),
-    $color: define.storeWritable('gray'),
-    $activeMode: define.storeWritable('draw'),
+    $score: define.store(0),
+    updateScore: define.action<number>(),
+    $color: define.store('gray'),
+    $activeMode: define.store('draw'),
+    $isLosing: define.store(false),
   },
 
   features: {
@@ -54,32 +50,33 @@ export const GameModel = model({
     },
   },
 
-  impl: ({ api, modes, features }) => {
+  setup: ({ api }) => {
     // Derived: IsLosing from ActiveMode
-    const $isLosing = api.$activeMode.map((mode: string) => mode === 'losing');
+    sample({
+      source: api.$activeMode,
+      fn: (mode: string) => mode === 'losing',
+      target: api.$isLosing,
+    });
 
     // Mode switching: Score -> Current Mode
-    // Positive score -> winning, Negative -> losing, Zero -> draw
-    // Also sync to api.$activeMode for backward compatibility
     action({
       clock: api.$score,
       source: api.$score,
       target: {
-        $current: modes.state.$current,
+        setMode: api.state.__.setMode,
         $activeMode: api.$activeMode,
       },
       commit: (target, score: number) => {
         const newMode = score > 0 ? 'winning' : score < 0 ? 'losing' : 'draw';
-        target.$current(newMode);
+        target.setMode(newMode);
         target.$activeMode(newMode);
       },
     });
 
     // Color selection: Current Mode + Mode Colors -> $color
-    // Uses source-only sample to react to ANY of the mode colors updating
     sample({
       source: {
-        mode: modes.state.$current,
+        mode: api.state.__.$current,
         winning: api.state.winning.$color,
         draw: api.state.draw.$color,
         losing: api.state.losing.$color,
@@ -91,33 +88,24 @@ export const GameModel = model({
     });
 
     // Feature interaction: Enable logger when losing, disable otherwise
-    sample({
-      clock: modes.state.losing.$active,
-      filter: (active: boolean) => active,
-      target: features.logger.enable,
+    split({
+      source: api.state.losing.__.$active,
+      match: String,
+      cases: {
+        true: api.logger.__.enable,
+        false: api.logger.__.disable,
+      },
     });
 
-    sample({
-      clock: modes.state.losing.$active,
-      filter: (active: boolean) => !active,
-      target: features.logger.disable,
-    });
-
-    // Input wiring: updateScore event -> $score store
+    // Input wiring: updateScore action -> $score store
     action({
       clock: api.updateScore,
       target: {
         $score: api.$score,
       },
-      commit: (target, _: any, newScore: number) => {
+      commit: (target, _, newScore: number) => {
         target.$score(newScore);
       },
     });
-
-    // Inject $score dependency into losing mode
-    modes.state.losing.inject?.({ $score: api.$score });
-
-    // Return derived stores for external use
-    return { $isLosing };
   },
 });

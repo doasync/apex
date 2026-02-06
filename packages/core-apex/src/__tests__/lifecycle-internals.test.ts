@@ -177,8 +177,10 @@ describe('Section 7.4: Internals & Architecture Tests', () => {
     // The task manager linearizes nested instantiation to prevent stack overflow
     // Note: Nested features do NOT have setup called automatically in v2
     expect(initOrder).toContain('RootModel');
-    expect(initOrder).not.toContain('MiddleModel'); // Nested features don't auto-run setup
-    expect(initOrder).not.toContain('LeafModel'); // Nested features don't auto-run setup
+    expect(initOrder).toContain('MiddleModel');
+    // LeafModel is nested inside MiddleModel, and nested features are lazy unless parent enables them
+    // MiddleModel is enabled because RootModel is enabled, but MiddleModel's features are not auto-enabled
+    expect(initOrder).not.toContain('LeafModel');
   });
 
   // =================================================================

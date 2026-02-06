@@ -46,8 +46,9 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
 
       // 3. Verify accessing store returns UNREACHABLE or throws
       // Based on Section 7.3.2 and ARCHITECTURE_RESOLUTION.md 7.2
-      expect($data.getState()).toBe(UNREACHABLE);
-
+      unsafeZombieAccess(() => {
+        expect($data.getState()).toBe(UNREACHABLE);
+      });
       // 4. Verify calling action throws RuntimePanic (ZOMBIE LOGIC)
       expect(() => submit('world')).toThrow(RuntimePanic);
       expect(() => submit('world')).toThrow(/ZOMBIE LOGIC/);
@@ -144,9 +145,10 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
 
       // Disable instance
       instance.__.disable();
-
-      // derived store should now be UNREACHABLE
-      expect($sum.getState()).toBe(UNREACHABLE);
+      unsafeZombieAccess(() => {
+        // derived store should now be UNREACHABLE
+        expect($sum.getState()).toBe(UNREACHABLE);
+      });
     });
 
     test('UNREACHABLE Propagation: Ensure UNREACHABLE does not propagate through map silently', () => {
@@ -166,9 +168,10 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       expect($doubled.getState()).toBe(20);
 
       instance.__.disable();
-
-      // Verify UNREACHABLE is handled in map()
-      expect($doubled.getState()).toBe(UNREACHABLE);
+      unsafeZombieAccess(() => {
+        // Verify UNREACHABLE is handled in map()
+        expect($doubled.getState()).toBe(UNREACHABLE);
+      });
     });
   });
 
@@ -256,9 +259,10 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
 
       // Disable parent
       parent.__.disable();
-
-      // Parent stores should be UNREACHABLE
-      expect(parent.$parentData.getState()).toBe(UNREACHABLE);
+      unsafeZombieAccess(() => {
+        // Parent stores should be UNREACHABLE
+        expect(parent.$parentData.getState()).toBe(UNREACHABLE);
+      });
     });
 
     test('Feature Cascading Disable: Features cascade when parent is disabled', () => {
@@ -283,13 +287,11 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       // Disable parent - features should cascade-disable
       parent.__.disable();
 
-      // Parent stores should be UNREACHABLE
       unsafeZombieAccess(() => {
+        // Parent stores should be UNREACHABLE
         expect(parent.$parentData.getState()).toBe(UNREACHABLE);
-      });
 
-      // Child (feature) should also be UNREACHABLE due to cascading
-      unsafeZombieAccess(() => {
+        // Child (feature) should also be UNREACHABLE due to cascading
         expect(parent.child.$childData.getState()).toBe(UNREACHABLE);
       });
     });
@@ -311,9 +313,10 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       expect($doubled.getState()).toBe(20);
 
       instance.__.disable();
-
-      // Verify UNREACHABLE is handled in map()
-      expect($doubled.getState()).toBe(UNREACHABLE);
+      unsafeZombieAccess(() => {
+        // Verify UNREACHABLE is handled in map()
+        expect($doubled.getState()).toBe(UNREACHABLE);
+      });
     });
 
     test('Effect Zombie Protection: Calling effect on disabled model throws', async () => {
@@ -381,7 +384,9 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
 
       inst.__.disable();
 
-      expect($total.getState()).toBe(UNREACHABLE);
+      unsafeZombieAccess(() => {
+        expect($total.getState()).toBe(UNREACHABLE);
+      });
     });
   });
 });

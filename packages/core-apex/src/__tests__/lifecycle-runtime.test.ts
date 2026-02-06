@@ -19,7 +19,7 @@ import {
   type EventCallable,
   createEvent,
 } from 'effector';
-import { model, define, create, UNREACHABLE } from '../../index';
+import { model, define, create, UNREACHABLE, unsafeZombieAccess } from '../../index';
 
 describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
   // =================================================================
@@ -213,7 +213,9 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
     // After disable (via allSettled to ensure scope propagation), stores return UNREACHABLE
     await allSettled(instance.__.disable, { scope });
 
-    expect(scope.getState(instance.$data)).toBe(UNREACHABLE);
+    unsafeZombieAccess(() => {
+      expect(scope.getState(instance.$data)).toBe(UNREACHABLE);
+    });
   });
 
   test('Volatile Reset: Store resets to initial value on deactivation (non-cached)', () => {

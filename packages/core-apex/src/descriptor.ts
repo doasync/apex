@@ -37,7 +37,9 @@ function isModelReference(featureDef: unknown): featureDef is { $descriptor?: an
  * @param modeCase - The mode case to check
  * @returns true if this is a configuration object, false otherwise
  */
-function isModeCaseConfig(modeCase: unknown): modeCase is { model: unknown; props?: unknown } {
+function isModeCaseConfig(
+  modeCase: unknown,
+): modeCase is { model: unknown; props?: unknown } {
   return typeof modeCase === 'object' && modeCase !== null && 'model' in modeCase;
 }
 

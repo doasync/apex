@@ -1,6 +1,6 @@
 import { describe, test, expect, vi } from 'vitest';
 import { fork, allSettled, sample } from 'effector';
-import { model, define, create } from '../../index';
+import { model, define, create, unsafeZombieAccess } from '../../index';
 
 describe('Section 7.3: Mode Functionality (v2.0)', () => {
   describe('Mode Definition & Accessors', () => {
@@ -46,8 +46,10 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
       const App = model({ modes: { counter: { a: ModeA } } });
       const inst = create(App);
 
-      expect(inst.counter.a.$count).toBeDefined();
-      expect(inst.counter.a.increment).toBeDefined();
+      unsafeZombieAccess(() => {
+        expect(inst.counter.a.$count).toBeDefined();
+        expect(inst.counter.a.increment).toBeDefined();
+      });
     });
   });
 

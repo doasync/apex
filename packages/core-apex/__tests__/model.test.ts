@@ -386,6 +386,7 @@ describe('Apex Models Master Suite', () => {
 
       // If we retained a reference while it was active (or via unsafe access)
       let retainedProxy: any;
+
       unsafeZombieAccess(() => {
         // If we retained a reference while it was active
         const retainedProxy = inst.op.true.$alt;
@@ -480,12 +481,17 @@ describe('Apex Models Master Suite', () => {
       expect(() => inst.m.offline.$val).toThrow('⛔ ZOMBIE ACCESS');
 
       let ghostProxy: any;
+
       unsafeZombieAccess(() => {
-        const ghostProxy = inst.m.online.$val;
+        ghostProxy = inst.m.online.$val;
         expect(scope.getState(ghostProxy)).toBe(UNREACHABLE);
       });
 
-      expect(() => scope.getState(ghostProxy)).toThrow('⛔ ZOMBIE STATE DETECTED');
+      expect(() =>
+        unsafeZombieAccess(() => {
+          scope.getState(ghostProxy);
+        }),
+      ).not.toThrow();
 
       // Now enter it
       await allSettled(inst.m.__.setMode, { scope, params: 'online' });

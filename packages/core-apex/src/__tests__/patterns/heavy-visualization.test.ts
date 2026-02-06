@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { model, define, create, UNREACHABLE } from '../../../index';
+import { model, define, create, UNREACHABLE, unsafeZombieAccess } from '../../../index';
 import { createStore, sample } from 'effector';
 
 describe('Heavy Visualization Pattern (7.5.3)', () => {
@@ -82,7 +82,9 @@ describe('Heavy Visualization Pattern (7.5.3)', () => {
     expect(parent.__.$active.getState()).toBe(false);
     expect(parent.child.__.$active.getState()).toBe(false); // Cascading teardown!
 
-    // 3. Verify units enter High-Z (UNREACHABLE)
-    expect(parent.child.$internal.getState()).toBe(UNREACHABLE);
+    unsafeZombieAccess(() => {
+      // 3. Verify units enter High-Z (UNREACHABLE)
+      expect(parent.child.$internal.getState()).toBe(UNREACHABLE);
+    });
   });
 });

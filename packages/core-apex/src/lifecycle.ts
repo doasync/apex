@@ -345,7 +345,9 @@ export class LifecycleCtrl {
       return;
     }
 
-    this.verifyDependenciesActive(this.setupContext.deps);
+    if (this.setupContext) {
+      this.verifyDependenciesActive(this.setupContext.deps);
+    }
     this.isActive = true;
     this.isInitialized = true;
     this.scope = createNode();
@@ -433,6 +435,20 @@ export class LifecycleCtrl {
 
   /** @internal */
   public verifyDependenciesActive(deps: Record<string, any>): void {
+    const requiredDeps = this.descriptor?.props
+      ? Object.entries(this.descriptor.props)
+          .filter(([_, p]) => p.isDep && !p.optional)
+          .map(([name]) => name)
+      : [];
+
+    for (const reqDep of requiredDeps) {
+      if (!(reqDep in deps) || !deps[reqDep]) {
+        throw new Error(
+          `DependencyActivationError: Dependency '${reqDep}' is missing or inactive.`,
+        );
+      }
+    }
+
     for (const [depName, dep] of Object.entries(deps)) {
       if (!dep) continue;
 
@@ -440,13 +456,11 @@ export class LifecycleCtrl {
       if (dctrl && typeof dctrl === 'object' && 'isActive' in dctrl) {
         // v2.0 DAC: A dependency is valid only if it is already active and external to this model.
         // If dctrl === this, it means the dependency was not injected and we are using a local fallback.
-        // Optional dependencies are allowed to remain local.
+        // Optional dependencies are allowed to remain local or inactive.
         const isOptional = this.descriptor?.props?.[depName]?.optional;
-        if (dctrl === this) {
-          if (!isOptional) {
-            throw new Error(`DependencyActivationError: Dependency '${depName}' is inactive.`);
-          }
-        } else if (!dctrl.isActive) {
+        
+        // Only throw if dependency is required (non-optional) and inactive
+        if (!isOptional && !dctrl.isActive) {
           throw new Error(`DependencyActivationError: Dependency '${depName}' is inactive.`);
         }
       }
@@ -481,9 +495,12 @@ export class LifecycleCtrl {
             });
           } else {
             const fm = descriptor.featureManagers.find((fm) => fm.key === featureKey);
-            // v2.0: Static features are lazy. Only dynamic with initial: true are auto-enabled.
-            const initialState = fm?.type === 'dynamic' && fm.initial;
-            if (initialState) featureCtrl.enable();
+            // v2.0: Static features are lazy. Only dynamic features with initial: true are auto-enabled.
+            // Nested static features do NOT auto-enable via enableChildren (handled by addChild autoEnable)
+            const shouldAutoEnableStatic = fm?.type === 'dynamic' && fm.initial;
+            if (shouldAutoEnableStatic) {
+              featureCtrl.enable();
+            }
           }
         }
       }

@@ -264,7 +264,9 @@ export type ResolveUnit<D, C extends AccessContext = 'public'> = D extends {
                 : Effect<any, any, any>
               : never;
 
-export type ResolveShape<S, C extends AccessContext = 'public'> = {
+export type Compute<T> = T extends Function ? T : { [K in keyof T]: T[K] } & {};
+
+export type ResolveShape<S, C extends AccessContext = 'public'> = Compute<{
   [K in keyof S]: S[K] extends UnitDefinition<any, any, any, any>
     ? ResolveUnit<S[K], C>
     : S[K] extends AnyModel
@@ -272,9 +274,9 @@ export type ResolveShape<S, C extends AccessContext = 'public'> = {
       : S[K] extends Record<string, any>
         ? ResolveShape<S[K], C>
         : S[K];
-};
+}>;
 
-type Flat<T> = T extends object ? { [K in keyof T]: T[K] } : T;
+type Flat<T> = Compute<T>;
 
 export type TransformFunction<P, K extends keyof P> =
   P[K] extends Store<infer V>
@@ -312,8 +314,6 @@ export type MappedInstance<P, T> = P & {
 };
 
 export interface ModelInstanceMethods<P = any> {
-  /** Public read-only projection of the instance */
-  readonly api: this;
   /** Create an adapter projection with transformations */
   map<T extends Partial<{ [K in keyof P]: TransformFunction<P, K> }>>(
     transforms: T,
@@ -326,7 +326,7 @@ export interface ModelInstanceMethods<P = any> {
  */
 export type InferInstance<M> =
   M extends Model<infer P, infer D, infer F, infer Mo, infer R>
-    ? Flat<
+    ? Compute<
         ResolveShape<P, 'public'> &
           ResolveShape<D, 'public'> &
           ModelInstanceMethods<ResolveShape<P, 'public'>> & {
@@ -491,14 +491,48 @@ export type RequiredInitials<P, Inst> = {
     : never;
 };
 
-export type CreateOptions<M extends Model, Inst = InferInstance<M>> = {
+export type OptionalKeys<T> = T extends any
+  ? {
+      [K in keyof T]: T[K] extends { optional: true } ? K : never;
+    }[keyof T]
+  : never;
+
+export type RequiredKeys<T> = T extends any ? Exclude<keyof T, OptionalKeys<T>> : never;
+
+export type ResolveCreateDeps<S> = {
+  [K in RequiredKeys<S>]: S[K] extends UnitDefinition<any, any, any, any>
+    ? ResolveUnit<S[K], 'public'>
+    : S[K] extends AnyModel
+      ? InferInstance<S[K]>
+      : S[K];
+} & {
+  [K in OptionalKeys<S>]?: S[K] extends UnitDefinition<any, any, any, any>
+    ? ResolveUnit<S[K], 'public'>
+    : S[K] extends AnyModel
+      ? InferInstance<S[K]>
+      : S[K];
+};
+
+export type FeatureOptions<F extends Record<string, FeatureDefinition>> = {
+  [K in keyof F]?: F[K] extends AnyModel
+    ? Omit<CreateOptions<F[K]>, 'model'>
+    : F[K] extends { model: infer FM extends AnyModel }
+      ? Omit<CreateOptions<FM>, 'model'>
+      : any;
+};
+
+export type CreateOptions<M extends AnyModel, Inst = InferInstance<M>> = {
   model: M;
-  deps?: ResolveShape<M['_config']['deps']>;
-} & (GenericKeys<M['_config']['api']> extends never
-  ? { props?: DeepPartial<Inst> }
-  : {
-      props: DeepPartial<Inst> & RequiredInitials<M['_config']['api'], Inst>;
-    });
+  isActive?: boolean;
+  features?: FeatureOptions<M['_config']['features']>;
+} & (RequiredKeys<M['_config']['deps']> extends never
+  ? { deps?: ResolveCreateDeps<M['_config']['deps']> }
+  : { deps: ResolveCreateDeps<M['_config']['deps']> }) &
+  (GenericKeys<M['_config']['api']> extends never
+    ? { props?: DeepPartial<Inst> }
+    : {
+        props: DeepPartial<Inst> & RequiredInitials<M['_config']['api'], Inst>;
+      });
 
 export type DeepPartial<T> = {
   [P in keyof T]?: T[P] extends StoreWritable<infer V>
