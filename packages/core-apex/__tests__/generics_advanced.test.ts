@@ -20,7 +20,7 @@ describe('Advanced Generic Scenarios', () => {
       });
 
       const ParentModel = model({
-        features: {
+        api: {
           child: ChildModel,
         },
       });
@@ -46,8 +46,8 @@ describe('Advanced Generic Scenarios', () => {
       const $T = define.type();
 
       const Level3 = model({ api: { val: define.store<typeof $T>(0) } });
-      const Level2 = model({ features: { deep: Level3 } });
-      const Level1 = model({ features: { deeper: Level2 } });
+      const Level2 = model({ api: { deep: Level3 } });
+      const Level1 = model({ api: { deeper: Level2 } });
 
       const instance = create<string, typeof Level1>(Level1);
 
@@ -203,7 +203,7 @@ describe('Advanced Generic Scenarios', () => {
         });
 
         const ParentModel = model({
-          features: {
+          api: {
             child: ChildModel,
           },
         });

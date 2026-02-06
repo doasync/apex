@@ -17,7 +17,9 @@ export type UnitKind =
   | 'effect'
   | 'effectCallable'
   | 'model'
-  | 'derived';
+  | 'derived'
+  | 'union'
+  | 'group';
 
 /**
  * UnitDirection - The data flow direction of the unit.
@@ -111,6 +113,18 @@ export type DefEffectCallable<P, D, F = Error> = {
   id?: string;
   optional?: boolean;
 };
+export type UnionDefinition = {
+  kind: 'union';
+  variants: Record<string, any>;
+  initial: string | null;
+};
+
+export type GroupDefinition = {
+  kind: 'group';
+  members: Record<string, any>;
+  initial: string[] | null;
+};
+
 /**
  * UnitDefinition - A definition of a model unit property.
  * Discriminated union of all possible unit types.
@@ -122,7 +136,9 @@ export type UnitDefinition<T = unknown, P = unknown, D = unknown, F = unknown> =
   | DefEventCallable<T>
   | DefAction<T>
   | DefEffect<P, D, F>
-  | DefEffectCallable<P, D, F>;
+  | DefEffectCallable<P, D, F>
+  | UnionDefinition
+  | GroupDefinition;
 
 /**
  * TypeMarker - A marker for generic type parameters.
@@ -139,7 +155,7 @@ export type TypeMarker<ID extends string = 'T'> = Generic<ID>;
  * @example
  * ```ts
  * const Counter = model({
- *   props: {
+ *   api: {
  *     $count: define.store(0),
  *     increment: define.action<number>(),
  *     reset: define.event(),
@@ -270,7 +286,7 @@ export const define = {
    * @example
    * ```ts
    * const GenericModel = model({
-   *   props: {
+   *   api: {
    *     data: define.store(define.type()),
    *   },
    *   generics: ['T'],
@@ -282,5 +298,25 @@ export const define = {
   type: <ID extends string = 'T'>(id?: ID): TypeMarker<ID> => {
     const marker: { [T_MARKER]: ID } = { [T_MARKER]: (id || 'T') as ID };
     return marker as TypeMarker<ID>;
+  },
+
+  /** Mutually Exclusive Variants (XOR / Sum Type) */
+  union: (arg1: any, arg2?: any): UnionDefinition => {
+    // Shorthand: (defaultKey, variants) OR (null, variants)
+    if (typeof arg1 === 'string' || arg1 === null) {
+      return { kind: 'union', initial: arg1, variants: arg2 };
+    }
+    // Full: ({ variants, initial })
+    return { kind: 'union', variants: arg1.variants, initial: arg1.initial };
+  },
+
+  /** Compositional Members (AND / Product Type) */
+  group: (arg1: any, arg2?: any): GroupDefinition => {
+    // Shorthand: (initialKeys, members) OR (null, members)
+    if (Array.isArray(arg1) || arg1 === null) {
+      return { kind: 'group', initial: arg1, members: arg2 };
+    }
+    // Full: ({ members, initial })
+    return { kind: 'group', members: arg1.members, initial: arg1.initial };
   },
 };

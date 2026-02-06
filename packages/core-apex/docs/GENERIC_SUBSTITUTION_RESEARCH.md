@@ -28,7 +28,7 @@ Let's trace through what happens:
 
 ```typescript
 const BoxModel = model({
-  props: {
+  api: {
     val: define.store<typeof $T>(null as any),
   },
 });
@@ -313,7 +313,7 @@ describe('Default Generic Behavior (Safety)', () => {
       const $T = define.type();
 
       const BoxModel = model({
-        props: {
+        api: {
           val: define.store<typeof $T>(null as any),
         },
       });
@@ -334,7 +334,7 @@ describe('Default Generic Behavior (Safety)', () => {
       const $T = define.type();
 
       const BoxModel = model({
-        props: {
+        api: {
           val: define.store<typeof $T>(null as any),
         },
       });
@@ -360,7 +360,7 @@ describe('Default Generic Behavior (Safety)', () => {
       const $T = define.type();
 
       const ChildModel = model({
-        props: {
+        api: {
           value: define.store<typeof $T>(null as any),
         },
       });
@@ -385,7 +385,7 @@ describe('Default Generic Behavior (Safety)', () => {
       const $T = define.type();
 
       const ApiModel = model({
-        props: {
+        api: {
           fetch: define.effect<typeof $T, (typeof $T)[], Error>(),
         },
       });
@@ -403,7 +403,7 @@ describe('Default Generic Behavior (Safety)', () => {
       const $T = define.type();
 
       const ComplexModel = model({
-        props: {
+        api: {
           val: define.store<typeof $T>(null as any),
           arr: define.array<typeof $T>(),
           evt: define.event<typeof $T>(),
@@ -431,7 +431,7 @@ describe('Default Generic Behavior (Safety)', () => {
       const $T = define.type();
 
       const BoxModel = model({
-        props: {
+        api: {
           val: define.store<typeof $T>(null as any),
         },
       });

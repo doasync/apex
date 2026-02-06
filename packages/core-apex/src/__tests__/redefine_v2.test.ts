@@ -29,7 +29,7 @@ describe('redefine() v2.0 compatibility', () => {
 
     const BaseModel = model({
       api: { $base: define.store('base') },
-      features: {
+      api: {
         feat: FeatureModel,
       },
     });
@@ -48,9 +48,10 @@ describe('redefine() v2.0 compatibility', () => {
     const ModeBModel = model({ api: { $type: define.store('B') } });
 
     const BaseModel = model({
-      api: { $val: define.store(0) },
-      modes: {
-        state: { a: ModeAModel, b: ModeBModel },
+      api: {
+        $val: define.store(0),
+
+        state: define.union(null, { a: ModeAModel, b: ModeBModel }),
       },
     });
 
@@ -71,9 +72,10 @@ describe('redefine() v2.0 compatibility', () => {
     const ModeBModel = model({ api: { $type: define.store('B') } });
 
     const BaseModel = model({
-      api: { $val: define.store(0) },
-      modes: {
-        state: { a: ModeAModel, b: ModeBModel },
+      api: {
+        $val: define.store(0),
+
+        state: define.union(null, { a: ModeAModel, b: ModeBModel }),
       },
     });
 

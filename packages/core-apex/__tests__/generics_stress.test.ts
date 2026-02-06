@@ -12,7 +12,7 @@ describe('Generics Stress Tests', () => {
       const $T = define.type();
 
       const DeepModel = model({
-        props: {
+        api: {
           nested: define.store<{ a: { b: { c: typeof $T } } } | null>(null),
         },
       });
@@ -29,7 +29,7 @@ describe('Generics Stress Tests', () => {
     it('should handle array of generics', () => {
       const $T = define.type();
       const ListModel = model({
-        props: {
+        api: {
           items: define.store<Array<typeof $T>>([]),
         },
       });
@@ -43,7 +43,7 @@ describe('Generics Stress Tests', () => {
     it('should handle Map with generic values', () => {
       const $T = define.type();
       const MapModel = model({
-        props: {
+        api: {
           cache: define.store<Map<string, typeof $T>>(new Map()),
         },
       });
@@ -56,7 +56,7 @@ describe('Generics Stress Tests', () => {
     it('should handle Set of generics', () => {
       const $T = define.type();
       const SetModel = model({
-        props: {
+        api: {
           uniqs: define.store<Set<typeof $T>>(new Set()),
         },
       });
@@ -71,7 +71,7 @@ describe('Generics Stress Tests', () => {
       // Note: Store cannot strictly hold a Promise directly in some impls without issues, but valid type-wise
       // Or we can use it in Event payload
       const AsyncModel = model({
-        props: {
+        api: {
           request: define.effect<void, Promise<typeof $T>, Error>(),
           // Or a store holding a promise
           future: define.store<Promise<typeof $T> | null>(null),
@@ -96,7 +96,7 @@ describe('Generics Stress Tests', () => {
     it('should preserve Date types when not generic', () => {
       const $T = define.type();
       const DateModel = model({
-        props: {
+        api: {
           timestamp: define.store<Date>(new Date()),
           mixed: define.store<{ date: Date; value: typeof $T } | null>(null),
         },
@@ -114,7 +114,7 @@ describe('Generics Stress Tests', () => {
     it('should handle intersection with generic', () => {
       const $T = define.type();
       const MetaModel = model({
-        props: {
+        api: {
           entity: define.store<(typeof $T & { meta: string }) | null>(null),
         },
       });
@@ -130,7 +130,7 @@ describe('Generics Stress Tests', () => {
     it('should handle union with generic', () => {
       const $T = define.type();
       const UnionModel = model({
-        props: {
+        api: {
           status: define.store<typeof $T | 'loading' | 'error'>('loading'),
         },
       });
@@ -146,7 +146,7 @@ describe('Generics Stress Tests', () => {
 
       // Define model with initial value '0' (number), but declared as generic $T
       const UnsoundModel = model({
-        props: {
+        api: {
           data: define.store<typeof $T>(0),
           // Casting to any to avoid definition-time TS error, allowing us to simulate "user passed T but runtime is 0"
           // Or just:
@@ -157,7 +157,7 @@ describe('Generics Stress Tests', () => {
 
       // We define it "incorrectly" or vaguely
       const DangerousModel = model({
-        props: {
+        api: {
           // Type says $T, runtime says 0
           value: define.store<typeof $T>(0 as unknown as typeof $T),
         },
@@ -188,7 +188,7 @@ describe('Generics Stress Tests', () => {
     it('should allow runtime correction via legacy overrides (factory override)', () => {
       const $T = define.type();
       const Box = model({
-        props: {
+        api: {
           content: define.store<typeof $T>(null),
         },
       });

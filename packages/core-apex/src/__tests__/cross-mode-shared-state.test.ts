@@ -43,12 +43,11 @@ describe('Orchestration Pattern: Cross-Mode Shared State', () => {
     api: {
       $sharedData: define.store('default'),
       updateSharedData: define.action<string>(),
-    },
-    modes: {
-      nav: {
+
+      nav: define.union(null, {
         game: GameMode,
         menu: MenuMode,
-      },
+      }),
     },
     impl: (context) => {
       // Parent handles shared state

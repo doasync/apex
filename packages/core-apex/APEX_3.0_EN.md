@@ -166,8 +166,8 @@ enum Document {
 **Apex v3.0:**
 
 ```typescript
-// Definition via define.enum
-const DocumentEnum = define.enum('None', {
+// Definition via define.union
+const DocumentEnum = define.union('None', {
   // Variant 1: Full Model with its own store
   Passport: PassportModel,
   // Variant 2: Different Model
@@ -191,7 +191,7 @@ const UserFeature = model({
     // Instantiate Enum and inject shared state into all variants
     create({
       modes: DocumentEnum,
-      deps: { userId: api.$id },
+      sharedDeps: { userId: api.$id },
     });
   },
 });
@@ -337,7 +337,7 @@ The table below defines the formal isomorphism between the systems.
 | **Interface**     | `trait` definition       | `Model Blueprint`         | Component Type             |
 | **Impl**          | `impl Trait for Struct`  | `impl()` function         | System                     |
 | **Constraints**   | `fn foo<T: Trait>(x: T)` | `deps: { x: TraitModel }` | Query Filter               |
-| **Variant Types** | `enum` (Closed Sum)      | `define.enum`             | State States               |
+| **Variant Types** | `enum` (Closed Sum)      | `define.union`            | State States               |
 | **Aggregation**   | `struct` fields          | `api` properties          | Bundle / Archetype         |
 | **Exclusivity**   | Single variant owns data | Single Core is active     | System Sets (Run Criteria) |
 | **Destructors**   | `drop()`                 | `clearNode()`             | Despawn                    |

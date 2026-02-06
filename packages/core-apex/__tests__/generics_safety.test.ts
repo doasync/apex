@@ -8,19 +8,19 @@ const $T = define.type();
 
 // Top-level models ensure stable type inference for GenericKeys detection
 const UnsafeModel = model({
-  props: {
+  api: {
     val: define.store<typeof $T>(define.type('T')),
   },
 });
 
 const SafeModel = model({
-  props: {
+  api: {
     val: define.store<typeof $T | null>(null),
   },
 });
 
 const ArrayModel = model({
-  props: {
+  api: {
     list: define.store<(typeof $T)[]>([]),
     arr: define.store<(typeof $T)[]>([]),
   },
@@ -29,7 +29,7 @@ const ArrayModel = model({
 const $A = define.type('A');
 const $B = define.type('B');
 const PairModel = model({
-  props: {
+  api: {
     a: define.store<typeof $A>(define.type('A')), // Unsafe
     b: define.store<typeof $B | null>(null), // Safe
   },
@@ -61,11 +61,11 @@ describe('Generics Safety', () => {
     create<User, typeof UnsafeModel>({ model: UnsafeModel });
 
     // @ts-expect-error - Props missing 'val'
-    create<User, typeof UnsafeModel>({ model: UnsafeModel, props: {} });
+    create<User, typeof UnsafeModel>({ model: UnsafeModel, api: {} });
 
     const instance = create<User, typeof UnsafeModel>({
       model: UnsafeModel,
-      props: { val: user },
+      api: { val: user },
     });
 
     expect(instance.val.getState()).toEqual(user);

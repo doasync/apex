@@ -274,7 +274,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
         api: {
           $parentData: define.store(0),
         },
-        features: {
+        api: {
           child: ChildModel,
         },
       });

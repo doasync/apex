@@ -48,7 +48,7 @@ Apex вводит концепцию **Iron Graph** (Железного Граф
 Apex реализует Алгебраические Типы Данных (ADT) в TypeScript/Effector среде.
 
 - **Open Sums (Traits):** Модель Apex ведет себя как `trait` в Rust. Она описывает контракт (интерфейс портов). `deps` ведут себя как `trait bounds` (ограничения типажей). Вы не можете передать "просто похожий объект", вы должны передать инстанс, реализующий конкретный Blueprint.
-- **Closed Sums (Enums):** Самое мощное нововведение v3.0. `define.enum` создает взаимно исключающие состояния, аналогичные `enum` в Rust. Когда активен вариант `Login`, память и логика варианта `Register` физически деаллоцированы (очищены).
+- **Closed Sums (Enums/Unions):** Самое мощное нововведение v3.0. `define.union` создает взаимно исключающие состояния, аналогичные `enum` в Rust. Когда активен вариант `Login`, память и логика варианта `Register` физически деаллоцированы (очищены).
 
 **2.2. Изоморфизм с ECS (Entity Component System)**
 Вдохновленный движком **Bevy**, Apex перенимает ECS-подход:
@@ -77,7 +77,7 @@ function model<P, D>(config: ModelConfig<P, D>): Model<P, D>;
 **3.2. Configuration Object**
 Объект конфигурации v3.0 радикально упрощен и типизирован.
 
-- **`api` (Unified Definition):** Единый источник истины. Здесь описываются и входные данные, и выходные сигналы, и вложенные фичи (Sub-models), и режимы (Enums).
+- **`api` (Unified Definition):** Единый источник истины. Здесь описываются и входные данные, и выходные сигналы, и вложенные фичи (Sub-models), и режимы (Unions).
 - **`deps`:** Контракт зависимостей. Это "розетки", в которые нужно будет что-то включить при создании. Это boundary между внутренним миром модели и внешним хаосом.
 - **`impl`:** Единственное место, где разрешена логика (вызовы `sample`, `watch`). Принимает контекст с привилегированным доступом (`deps`, `api` с правом записи).
 
@@ -102,32 +102,30 @@ Apex использует продвинутые типы TS для предот
 **4.4. `define.effect<P, D, F>()`**
 Асинхронный порт. Идеален для Dependency Injection (DI) API-клиентов.
 
-**4.5. `define.enum` (The Game Changer)**
-Инструкция для создания Closed Sum Type. Определяет "Switchboard" — механизм переключения режимов.
+**4.5. `define.union` (The Game Changer)**
+Инструкция для создания Closed Sum Type (Radio-buttons). Определяет "Switchboard" — механизм переключения режимов.
+
+**4.6. `define.group` (The Game Changer)**
+Инструкция для создания Product Type (Checkboxes). Представляет наборы функций с независимыми элементами управления жизненным циклом.
 
 ```typescript
-// Полная сигнатура с Dependency Injection в варианты
-const AuthModes = define.enum({
-  cases: {
+// Полная сигнатура
+const AuthModes = define.union({
+  variants: {
     Email: EmailLoginModel,
-    OAuth: {
-      model: OAuthModel,
-      deps: { analytics: AnalyticsService }, // Инъекция на уровень варианта
-    },
+    OAuth: OAuthModel,
   },
-  deps: { api: ApiService }, // Shared dependency для всех вариантов
-  defaultKey: 'Email',
+  initial: 'Email',
 });
 ```
 
 **4.6. `Model` как Definition**
-Если вы положите другую модель в `api`, она станет статической вложенной фичей ("Static Feature").
+Если вы положите другую модель в `api`, она станет статической вложенной фичей ("Static Feature"), если у неё нет обязательных `deps`.
 
-**4.7. `Model.active(initial | store)`**
+**4.7. `Model.active(initial)`**
 Превращает статическую фичу в динамическую.
 
 - `.active(false)`: Создается выключенной, требует ручного включения.
-- `.active($isPremium)`: Реактивная фича, управляется внешним стором (ECS System running conditionally).
 
 ---
 
@@ -182,7 +180,7 @@ const ListT = ListModel.mapGeneric({ Item: User });
 - **The `__` Namespace:** Все служебные методы спрятаны в `__`.
   - `inst.__.$active`: Реактивный статус жизни.
   - `inst.__.enable()`: Сигнал включения (питание).
-- **Enums:** Если поле было `define.enum`, то `inst.auth` возвращает контроллер Switchboard:
+- **Unions:** Если поле было `define.union`, то `inst.auth` возвращает контроллер Switchboard:
   - `inst.auth.Email`: Доступ к варианту (может бросить Panic, если неактивен).
   - `inst.auth.__.set('OAuth')`: Переключение.
 

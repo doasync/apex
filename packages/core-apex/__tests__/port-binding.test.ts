@@ -54,7 +54,7 @@ describe('Port Direction Binding', () => {
       api: {
         $result: define.store(0),
       },
-      features: {
+      api: {
         child: Child,
       },
       impl: ({ api }) => {

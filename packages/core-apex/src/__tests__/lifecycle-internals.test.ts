@@ -106,7 +106,7 @@ describe('Section 7.4: Internals & Architecture Tests', () => {
 
       const NestedModel = model({
         // @ts-ignore - Complex nested type inference
-        features: {
+        api: {
           nested: createNestedModel(currentDepth + 1),
         },
         api: {
@@ -146,7 +146,7 @@ describe('Section 7.4: Internals & Architecture Tests', () => {
     });
 
     const MiddleModel = model({
-      features: {
+      api: {
         nestedLeaf: LeafModel,
       },
       api: {
@@ -158,7 +158,7 @@ describe('Section 7.4: Internals & Architecture Tests', () => {
     });
 
     const RootModel = model({
-      features: {
+      api: {
         nestedMiddle: MiddleModel,
       },
       api: {

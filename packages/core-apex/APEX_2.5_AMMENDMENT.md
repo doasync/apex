@@ -1,269 +1,285 @@
-This document incorporates the Unified Structural Definition, the removal of top-level feature/mode blocks, and the flexible `define.enum` signatures with dependency injection support.
+Here is the completely revised **Apex 3.0 Architecture Resolution** document. It formalizes the concepts of Unions and Groups as first-class structural definitions and establishes the new Dependency Injection patterns in the Factory.
 
 ---
 
-# Preparing for Apex 3.0 Architecture
+# Apex 3.0 Architecture Resolution: The Structural Type System
 
-**Status:** PROPOSAL
-**Date:** Oct 2023
-**Version:** 2.5.0
-**Target:** Simplify model composition by treating Features and Enums as first-class citizens of the API definition.
+**Status:** APPROVED
+**Date:** Feb 2026
+**Version:** 3.0.1
+**Target:** Formalize Structural Types (Unions/Groups), Shorthand Signatures, and Advanced Factory Dependency Injection.
 
 ---
 
 ## Executive Summary
 
-Apex v3.0 removes the artificial distinction between "Properties" (stores/events), "Features" (nested models), and "Modes" (mutually exclusive models). Instead, it adopts a **Unified Structural Definition**.
+Apex v3.0 introduces a strict **Structural Type System** to the definition layer. We move beyond simple "Models" to support algebraic composition directly.
 
-The `features` and `modes` configuration blocks are **REMOVED**. Instead, Models and Enums are defined directly within the `api` block alongside primitives. This creates a fractal architecture where a model's API structurally represents its capabilities, resembling a "Struct of Structs" or "Struct of Enums" (Algebraic Data Types).
+1.  **New Primitive:** **`define.union`** (Closed Sum Type / Radio Buttons). Replaces the confusion of "Enums" vs "Modes".
+2.  **New Primitive:** **`define.group`** (Product Type / Checkboxes). Represents bundles of features with independent lifecycle controls.
+3.  **Factory Injection:** Dependency definition is removed from blueprints. Dependencies (`deps` and `sharedDeps`) are injected exclusively via the `create()` factory, enabling context-specific wiring for structural variants.
 
 ---
 
-## 1. New Primitive: `define.enum` (Closed Sum Types)
+## 1. Structural Primitives
 
-We introduce `define.enum` to define a schema for mutually exclusive variants. This aligns with Rust's `enum` holding data variants. It supports three signatures to handle default states and shared dependencies.
+We introduce two first-class structural definitions. These are **Blueprints**, not live instances. Both support **Full Configuration** and **Shorthand** signatures.
 
-### 1.1 Signature Definitions
+### 1.1 `define.union` (Closed Sum Type / XOR)
 
-The `define.enum` function is overloaded to support shorthand and full configuration.
+Represents a mutually exclusive set of models. Only one variant is active at a time. Equivalent to Rust `enum`.
+
+#### Signatures
 
 ```typescript
-type EnumCase = ModelBlueprint | { model: ModelBlueprint; deps?: Record<string, any> };
-
-// Signature A: Full Configuration (With shared deps and explicit default)
-define.enum({
-  cases: Record<string, EnumCase>;
-  deps?: Record<string, any>; // Dependencies injected into ALL cases
-  defaultKey?: string;        // Initial active variant
+// 1. Full Configuration
+define.union({
+  variants: Record<string, Blueprint>,
+  initial?: string // Key of the default active variant
 });
 
-// Signature B: Shorthand with Default
-define.enum(defaultKey: string, cases: Record<string, EnumCase>);
+// 2. Shorthand with Default
+define.union(initialKey: string, variants: Record<string, Blueprint>);
 
-// Signature C: Shorthand without Default (Starts as null)
-define.enum(defaultKey: null, cases: Record<string, EnumCase>);
+// 3. Shorthand without Default (Starts as null)
+define.union(null, variants: Record<string, Blueprint>);
 ```
 
-### 1.2 Usage Examples
+#### Examples
 
 ```typescript
-// 1. Complex Enum with shared logger
-const AuthModes = define.enum({
-  cases: {
-    login: LoginModel,
-    register: {
-      model: RegisterModel,
-      deps: { analytics: AnalyticsService }, // Case-specific dep
-    },
-  },
-  deps: { logger: Logger.api }, // Shared dep for login AND register
-  defaultKey: 'login',
+// Explicit Config
+const GameState = define.union({
+  variants: { Playing, Paused },
+  initial: 'Playing',
 });
 
-// 2. Simple Shorthand
-const TabModes = define.enum('home', {
+// Shorthand
+const TabState = define.union('home', {
   home: HomeModel,
   settings: SettingsModel,
 });
 ```
 
----
+### 1.2 `define.group` (Product Type / AND)
 
-## 2. Models as First-Class Properties (Features)
+Represents a composition of models that function as a cohesive unit (Bundle) but maintain individual identity. Unlike a standard Model, a Group exposes granular lifecycle control for its members ($current is `Store<string[]>`).
 
-Any `ModelBlueprint` assigned to a key in `api` is treated as a **Nested Feature**.
-
-### 2.1 Static Features (Standard Composition)
+#### Signatures
 
 ```typescript
-const PassengerModel = model({
+// 1. Full Configuration
+define.group({
+  members: Record<string, Blueprint>,
+  initial?: string[] // Keys of members active by default. If omitted, ALL are active.
+});
+
+// 2. Shorthand with Specific Defaults
+define.group(initialKeys: string[], members: Record<string, Blueprint>);
+
+// 3. Shorthand (All Active) - Just passing the map
+// NOTE: To avoid ambiguity with Full Config, this might need a specific wrapper or
+// we assume if arg1 has no 'members' key, it's a map.
+// OR: We enforce array arg for shorthand:
+define.group(null, members: Record<string, Blueprint>); // Starts with NONE active
+```
+
+#### Examples
+
+```typescript
+// Full Config (Subset active)
+const PlayerBundle = define.group({
+  members: { pos: Transform, hp: Health, render: Sprite },
+  initial: ['pos', 'hp'], // 'render' invisible initially
+});
+
+// Shorthand (Specifics)
+const DevTools = define.group(['logger'], {
+  logger: LoggerModel,
+  inspector: InspectorModel,
+});
+```
+
+---
+
+## 2. The Unified Structural API
+
+Models, Unions, and Groups are composed fractally within the `api` block.
+
+```typescript
+const GameLevel = model({
+  // Blueprints only. No dependency injection here.
   api: {
-    // Implicitly creates an instance of PaymentModel
-    // Binds its lifecycle to PassengerModel
-    payment: PaymentModel,
+    // 1. Primitive
+    $time: define.store(0),
+
+    // 2. Union (Radio Button Logic)
+    state: GameState,
+
+    // 3. Group (Checkbox Logic)
+    player: PlayerBundle,
+
+    // 4. Standard Nested Model (Static Feature - implicitly a Group of 1)
+    physics: PhysicsSystem,
   },
 });
 ```
 
-### 2.2 Configurable Features (Dynamic/Reactive)
+---
 
-We support modifiers on the Blueprint to configure lifecycle behavior before instantiation.
+## 3. The Factory: Advanced Injection Strategy
+
+The `create` factory is upgraded to support **Granular Dependency Injection**. This allows the orchestrator to provide specific dependencies to specific variants of a Union or members of a Group without polluting the shared scope.
+
+### 3.1 The `create` Signature
 
 ```typescript
-const PassengerModel = model({
-  api: {
-    // Feature disabled by default.
-    // Accessor: instance.logger (Active Defense throws if accessed while disabled)
-    // Control: instance.logger.__.enable()
-    logger: LoggerModel.active(false),
+const instance = create({
+  model: Blueprint,
+
+  // A. Lifecycle Configuration
+  initial: string,      // For Unions (Active Variant Key)
+  initial: string[],    // For Groups (Active Member Keys)
+  isActive: boolean,    // For Standard Models
+
+  // B. Specific Dependencies (Targeted)
+  // Keys correspond to Variant Names (Union) or Member Names (Group)
+  deps: {
+    [ChildKey]: {
+      depName: UnitOrInstance
+    }
+  },
+
+  // C. Shared Dependencies (Broadcast)
+  // Injected into ALL children if they require it and it wasn't provided in `deps`
+  sharedDeps: {
+    depName: UnitOrInstance
+  }
+});
+```
+
+### 3.2 Injection Logic (Resolution Order)
+
+When instantiating a member `MemberA` (e.g., "GameOver" variant) which requires dependency `logger`:
+
+1.  Check `deps.GameOver.logger`.
+2.  If missing, check `sharedDeps.logger`.
+3.  If missing, throw **DependencyActivationError**.
+
+### 3.3 Example: Union Injection
+
+```typescript
+const instance = create({
+  model: GameState, // Union
+  initial: 'GameOver',
+
+  // 1. Specific deps for specific cases
+  deps: {
+    GameOver: {
+      onRestart: root.api.restart,
+      $finalScore: root.api.$score,
+    },
+    // "Playing" variant needs controls, GameOver doesn't
+    Playing: {
+      controls: root.input,
+    },
+  },
+
+  // 2. Shared deps for ALL cases
+  sharedDeps: {
+    logger: globalLogger.api,
   },
 });
 ```
 
 ---
 
-## 3. Unified Accessor Behavior
+## 4. Unified Accessor Patterns
 
-The structure of the `api` definition maps 1:1 to the runtime instance structure.
+### 4.1 Union Accessors (Switchboard)
 
-### 3.1 Feature Access
+Accessing a Union provides the **Switchboard Controller**.
 
-```typescript
-// definition
-api: {
-  payment: PaymentModel;
-}
+- `instance.state.Playing.__`: The shell of the Playing variant.
+  - `enable`: EventCallable<void> (Switch to this variant).
+  - `$active`: Store<boolean>.
+- `instance.state.__.$current`: Store<'Playing' | 'Paused' | ...| null>.
+- `instance.state.__.set('Paused')`: Atomic switch command.
 
-// usage
-instance.payment.pay(); // Access API
-instance.payment.__.disable(); // Access Lifecycle
-```
+### 4.2 Group Accessors (Collection)
 
-### 3.2 Enum Access
+Accessing a Group provides direct access to members, plus a **Collection Controller**.
 
-An Enum defined in the `api` creates a **Switchboard Property**.
-
-```typescript
-// definition
-api: {
-  doc: define.enum('Passport', { Passport, IdCard });
-}
-
-// usage
-instance.doc.Passport; // Access specific variant Shell
-instance.doc.__.$current; // Read active tag ('Passport' | 'IdCard')
-instance.doc.__.set('IdCard'); // Switch variant
-```
+- `instance.player.pos`: The shell of the TransformModel ($active - Store<boolean>, `enable` EventCallable<void>, `disable` EventCallable<void>, `toggle` EventCallable<void>).
+- `instance.player.__.enable('render')`: Activates a specific member.
+- `instance.player.__.disable('hp')`: Deactivates a specific member.
+- `instance.player.__.toggle('hp')`: Toggles a specific member.
+- `instance.player.__.all(boolean)`: Master switch.
+- `instance.player.__.$current`: Store<Set<string>> (Set of active keys).
 
 ---
 
-## 4. Deprecations & Removals
-
-1.  ❌ **REMOVE**: `features: { ... }` block in `model()` configuration.
-2.  ❌ **REMOVE**: `modes: { ... }` block in `model()` configuration.
-3.  ✅ **ADD**: Recursive analysis in `analyzeModel` to handle `UnitKind = 'model' | 'enum'` within the `props` map.
-
----
-
-## 5. Implementation Strategy
-
-To implement this logic, the core engine files must be updated.
+## 5. Implementation Strategy and Examples
 
 ### 5.1 Update `definitions.ts`
 
-Add the overloaded `enum` definition.
+We must implement the overload logic.
 
 ```typescript
 export const define = {
-  // ... existing ...
+  // ... primitives ...
 
-  enum: (arg1: any, arg2?: any) => {
-    // Case A: Full Config Object
-    if (typeof arg1 === 'object' && arg1 !== null && 'cases' in arg1) {
-      return {
-        kind: 'enum' as const,
-        cases: arg1.cases,
-        deps: arg1.deps,
-        defaultKey: arg1.defaultKey ?? null,
-      };
+  /** Mutually Exclusive Variants (XOR) */
+  union: (arg1: any, arg2?: any) => {
+    // Shorthand: (defaultKey, variants)
+    if (typeof arg1 === 'string' || arg1 === null) {
+      return { kind: 'union' as const, initial: arg1, variants: arg2 };
     }
+    // Full: ({ variants, initial })
+    return { kind: 'union' as const, variants: arg1.variants, initial: arg1.initial };
+  },
 
-    // Case B/C: Shorthand (key, cases)
-    return {
-      kind: 'enum' as const,
-      defaultKey: arg1, // string or null
-      cases: arg2,
-    };
+  /** Compositional Members (AND) */
+  group: (arg1: any, arg2?: any) => {
+    // Shorthand: (initialKeys, members)
+    if (Array.isArray(arg1) || arg1 === null) {
+      return { kind: 'group' as const, initial: arg1, members: arg2 };
+    }
+    // Full: ({ members, initial })
+    return { kind: 'group' as const, members: arg1.members, initial: arg1.initial };
   },
 };
 ```
 
-### 5.2 Update `descriptor.ts` (`analyzeModel`)
+### 5.2 Update `descriptor.ts`
 
-Instead of iterating over separate `features` and `modes` blocks:
+The `analyzeModel` function must identify these new kinds in the `api` block.
 
-1.  Iterate **ONLY** over `config.api`.
-2.  If `prop.kind === 'model'`:
-    - Mark as Feature.
-    - Calculate offset recursively based on the child model's descriptor.
-3.  If `prop.kind === 'enum'`:
-    - Mark as Mode Group.
-    - Calculate offsets for _all_ cases in the enum.
-    - Store metadata about default keys and dependencies.
+- **Union:** treated as legacy `modeManagers` (now Union Managers). Calculates offsets for all variants.
+- **Group:** treated as legacy `featureManagers` (now Group Managers). Calculates offsets for all members.
 
-### 5.3 Update `factory.ts` (`materializeApi`)
+### 5.3 Update `factory.ts`
 
-The logic for instantiating children moves into the main materialization loop.
+The `injectDependencies` method must be rewritten to support the `deps` / `sharedDeps` resolution strategy.
 
 ```typescript
-private materializeApi(modelDef, ctx, offset, ctrl) {
-  const desc = modelDef.$descriptor;
-
-  for (const key in desc.props) {
-    const prop = desc.props[key];
-    const absOffset = offset + prop.offset;
-
-    if (prop.kind === 'model') {
-       // Recursively materialize the Child Model Feature
-       const childCtrl = new LifecycleCtrl(`${ctrl.name}.${key}`, ...);
-       ctrl.addChild(childCtrl);
-       this.materializeModel(prop.model, ctx, absOffset, childCtrl);
-    }
-    else if (prop.kind === 'enum') {
-       // Create Mode Manager
-       const modeManager = this.createModeManager(key, prop, absOffset, ctx, ctrl);
-
-       // Materialize all variants
-       for (const caseName in prop.cases) {
-          // ... materialize variant shells ...
-          // ... inject prop.deps into variants ...
-       }
-    }
-    else {
-       // Materialize Primitive
-       this.createPrimitiveUnit(prop, absOffset, ctx, ctrl);
-    }
+function resolveDependency(reqName, childKey, config) {
+  // 1. Check Specific (config.deps.ChildKey.DepName)
+  if (config.deps?.[childKey]?.[reqName]) {
+    return config.deps[childKey][reqName];
   }
+  // 2. Check Shared (config.sharedDeps.DepName)
+  if (config.sharedDeps?.[reqName]) {
+    return config.sharedDeps[reqName];
+  }
+  return undefined;
 }
 ```
 
 ---
 
-## 6. Summary Example
+## 6. Deprecations & Removals
 
-```typescript
-// definition/document.ts
-const Passport = model({ ... });
-const IdCard = model({ ... });
-
-// 1. Enum Definition
-export const DocumentEnum = define.enum({
-  cases: { Passport, IdCard },
-  defaultKey: 'Passport'
-});
-
-// main.ts
-const PassengerFeature = model({
-  // 2. Unified Structural API
-  api: {
-    // Primitives
-    $name: define.store(''),
-
-    // Enums (Modes)
-    doc: DocumentEnum,
-
-    // Features (Static)
-    payment: PaymentModel,
-
-    // Features (Configured)
-    logger: LoggerModel.active(false)
-  },
-
-  impl: ({ api }) => {
-    // 3. Unified Access
-    api.doc.__.set('IdCard');
-    api.payment.process();
-    api.logger.__.enable();
-  }
-});
-```
+1.  ❌ **REMOVE**: support of INJECTING `deps` from model blueprint. We CAN DEFINE `deps` in model config, but we don't inject them there (only in create).
+2.  ✅ **ADD**: `define.union` with shorthands.
+3.  ✅ **ADD**: `define.group` with shorthands.

@@ -36,7 +36,7 @@ describe('Model.active() helper method', () => {
 
     it('should allow static features in model configuration', () => {
       const GameModel = model({
-        features: {
+        api: {
           brain: InternalLogic, // Static feature (no .active() call needed)
         },
       });
@@ -47,7 +47,7 @@ describe('Model.active() helper method', () => {
 
     it('should also work with explicit .active() call without arguments', () => {
       const GameModel = model({
-        features: {
+        api: {
           brain: InternalLogic.active(), // Explicit static feature
         },
       });
@@ -80,7 +80,7 @@ describe('Model.active() helper method', () => {
 
     it('should allow dynamic manual features in model configuration', () => {
       const GameModel = model({
-        features: {
+        api: {
           logger: Logger.active(false), // Initially off
         },
       });
@@ -109,7 +109,7 @@ describe('Model.active() helper method', () => {
     it('should allow dynamic reactive features in model configuration', () => {
       const $analyticsEnabled = createStore(true);
       const GameModel = model({
-        features: {
+        api: {
           analytics: Analytics.active($analyticsEnabled),
         },
       });
@@ -128,7 +128,7 @@ describe('Model.active() helper method', () => {
       const $analyticsEnabled = createStore(false);
 
       const GameModel = model({
-        features: {
+        api: {
           // Static Feature (Always On)
           brain: InternalLogic,
           // Dynamic Manual Feature (Initially Off)
@@ -203,7 +203,7 @@ describe('Integration with Model Factory', () => {
 
     const $analyticsEnabled = createStore(false);
     const GameModel = model({
-      features: {
+      api: {
         brain: InternalLogic,
         logger: Logger.active(false),
         analytics: Analytics.active($analyticsEnabled),
@@ -219,7 +219,7 @@ describe('Integration with Model Factory', () => {
     // Verify that implementation doesn't break existing code
     const TestModel = model({
       api: { $count: define.store(0) },
-      features: {
+      api: {
         feature1: InternalLogic, // Static feature
       },
     });
@@ -245,7 +245,7 @@ describe('Example Usage from API Proposal', () => {
 
     // GameModel as shown in the proposal
     const GameModel = model({
-      features: {
+      api: {
         // Static Feature (Always On)
         brain: Brain,
         // Dynamic Feature (Initially Off)

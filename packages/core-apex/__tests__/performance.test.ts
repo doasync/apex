@@ -77,7 +77,7 @@ Time per Access: ${((time / (ITERATIONS * 5)) * 1_000_000).toFixed(2)}ns
       api: {
         $y: define.store(10),
       },
-      features: {
+      api: {
         leaf: Leaf,
       },
     });
@@ -86,7 +86,7 @@ Time per Access: ${((time / (ITERATIONS * 5)) * 1_000_000).toFixed(2)}ns
       api: {
         $z: define.store(1),
       },
-      features: {
+      api: {
         branch: Branch,
       },
     });
@@ -432,8 +432,8 @@ describe('6. Mode Switching Performance (Region Lifecycle)', () => {
       }
 
       const M = model({
-        modes: {
-          group: cases, // v2.0 Flat Modes
+        api: {
+          group: define.union(null, cases), // v2.0 Flat Modes
         },
       });
 

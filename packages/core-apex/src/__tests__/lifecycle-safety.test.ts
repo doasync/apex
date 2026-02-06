@@ -57,7 +57,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
     });
 
     const ParentModel = model({
-      features: {
+      api: {
         testFeature: FeatureModel.active(false), // Initially disabled
       },
     });
@@ -87,7 +87,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
     });
 
     const ParentModel = model({
-      features: {
+      api: {
         testFeature: FeatureModel.active(false),
       },
     });
@@ -123,7 +123,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
     });
 
     const ParentModel = model({
-      features: {
+      api: {
         child: ChildModel.active(false),
       },
       api: {
@@ -166,7 +166,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
     });
 
     const ParentModel = model({
-      features: {
+      api: {
         child: FeatureModel.active(true),
       },
       api: {
@@ -230,11 +230,11 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
     });
 
     const ModeSwitcherModel = model({
-      modes: {
-        state: {
+      api: {
+        state: define.union(null, {
           A: ModeAModel,
           B: ModeBModel,
-        },
+        }),
       },
       impl: (context) => {
         // Start in Mode A

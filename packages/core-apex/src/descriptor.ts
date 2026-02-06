@@ -1,214 +1,62 @@
 import type {
   ModelConfig,
   ModelDescriptor,
-  ModeManagerMetadata,
-  FeatureManagerMetadata,
-  ModeCase,
-  FeatureDefinition,
+  UnionDefinition,
+  GroupDefinition,
+  UnitKind,
 } from './types';
-import { INSTANCES } from './lifecycle';
 import {
   GeneratedAccessor,
   defineProp,
-  defineFeature,
-  defineModeGroup,
-  defineModeManagers,
-  defineFeatureManagers,
+  defineModel,
+  defineUnion,
+  defineGroup,
   defineManagersRoot,
 } from './accessor';
 
 /**
- * Helper function to check if a feature definition is a model reference.
- *
- * @param featureDef - The feature definition to check
- * @returns true if this is a direct Model reference, false otherwise
+ * Helper function to check if a definition is a model reference.
  */
-function isModelReference(featureDef: unknown): featureDef is { $descriptor?: any; _config?: any } {
+function isModelReference(def: unknown): def is { $descriptor?: any; _config?: any } {
   return (
-    typeof featureDef === 'object' &&
-    featureDef !== null &&
-    ('$descriptor' in featureDef || '_config' in featureDef)
+    typeof def === 'object' &&
+    def !== null &&
+    ('$descriptor' in def || '_config' in def)
   );
 }
 
 /**
- * Helper function to check if a mode case is a configuration object.
- *
- * @param modeCase - The mode case to check
- * @returns true if this is a configuration object, false otherwise
+ * analyzeModel - Performs AOT (Ahead-Of-Time) analysis of a structural definition.
+ * 
+ * Supports Unified Structural Definition (Unions, Groups, Nested Models).
  */
-function isModeCaseConfig(
-  modeCase: unknown,
-): modeCase is { model: unknown; props?: unknown } {
-  return typeof modeCase === 'object' && modeCase !== null && 'model' in modeCase;
-}
-
-/**
- * Helper function to get the model from a mode case (either direct reference or config object).
- *
- * @param modeCase - The mode case to extract the model from
- * @returns The Model reference
- */
-function getModelFromModeCase(modeCase: ModeCase<any>): { $descriptor?: any; _config?: any } {
-  if (isModeCaseConfig(modeCase)) {
-    return modeCase.model as { $descriptor?: any; _config?: any };
-  }
-  return modeCase;
-}
-
-/**
- * Analyzes a mode group configuration and generates metadata.
- *
- * @param groupName - The name of the mode group
- * @param modeGroup - The mode group configuration (flat)
- * @param offset - The current memory offset
- * @returns Object containing modes metadata, new offset, and manager metadata
- */
-function analyzeModeGroup(
-  groupName: string,
-  modeGroup: unknown,
-  offset: number,
-): {
-  modes: Record<string, { cases: Record<string, { offset: number; descriptor: any }> }>;
-  newOffset: number;
-  managerMetadata: ModeManagerMetadata | null;
-} {
-  const modes: Record<string, { cases: Record<string, { offset: number; descriptor: any }> }> = {};
-  let newOffset = offset;
-
-  // Parse as flat mode configuration
-  const flatGroup = modeGroup as Record<string, ModeCase<any>>;
-  modes[groupName] = { cases: {} };
-  const cases: string[] = [];
-
-  for (const caseName in flatGroup) {
-    const modeCase = flatGroup[caseName];
-    const model = getModelFromModeCase(modeCase);
-    const desc = model.$descriptor || analyzeModel(model._config);
-    modes[groupName].cases[caseName] = { offset: newOffset, descriptor: desc };
-    newOffset += desc.totalSize;
-    cases.push(caseName);
-  }
-
-  // Generate manager metadata for flat mode group
-  const managerMetadata: ModeManagerMetadata = {
-    groupName,
-    cases,
-    hasManager: true, // Flat modes always have manager API
-  };
-
-  return {
-    modes,
-    newOffset,
-    managerMetadata,
-  };
-}
-
-/**
- * Analyzes a feature definition and generates metadata.
- *
- * @param key - The feature key name
- * @param featureDef - The feature definition
- * @param offset - The current memory offset
- * @returns Object containing feature metadata, new offset, and manager metadata
- */
-function analyzeFeature(
-  key: string,
-  featureDef: FeatureDefinition,
-  offset: number,
-): {
-  features: Record<string, { offset: number; descriptor: any }>;
-  newOffset: number;
-  managerMetadata: FeatureManagerMetadata | null;
-} {
-  const features: Record<string, { offset: number; descriptor: any }> = {};
-  let model: any;
-  let featureType: 'dynamic' | 'reactive' | 'static' = 'static';
-  let hasManager = false;
-  let initial: boolean | undefined = undefined;
-
-  if (isModelReference(featureDef)) {
-    // Static feature - direct model reference
-    model = featureDef;
-    featureType = 'static';
-    hasManager = false;
-  } else if ('__type' in featureDef) {
-    // Dynamic or reactive feature
-    model = featureDef.model;
-    if (featureDef.__type === 'dynamic') {
-      featureType = 'dynamic';
-      hasManager = true;
-      initial = featureDef.initial;
-    } else if (featureDef.__type === 'reactive') {
-      featureType = 'reactive';
-      hasManager = true; // Reactive features have read-only manager API
+export function analyzeModel(config: ModelConfig<any, any, any> | UnionDefinition | GroupDefinition): ModelDescriptor {
+  const safeConfig = (config as any) || {};
+  
+  // Handle root structural types by wrapping them
+  if (typeof config === 'object' && config !== null && 'kind' in config) {
+    if (config.kind === 'union' || config.kind === 'group') {
+      return analyzeModel({ api: { __root: config as any } });
     }
-  } else {
-    throw new Error(
-      `[Apex] Invalid feature definition for '${key}'. Expected a Model, dynamic feature definition, or reactive feature definition.`,
-    );
   }
 
-  const desc = model.$descriptor || analyzeModel(model._config);
-  features[key] = { offset, descriptor: desc };
-
-  const managerMetadata: FeatureManagerMetadata = { key, type: featureType, hasManager, initial };
-
-  return {
-    features,
-    newOffset: offset + desc.totalSize,
-    managerMetadata,
-  };
-}
-
-/**
- * analyzeModel - Performs AOT (Ahead-Of-Time) analysis of a model configuration.
- *
- * This function calculates memory offsets for API, features, and modes,
- * and generates an accessor class with properties defined on its prototype.
- *
- * The generated descriptor contains:
- * - API: Direct property access with offset and initial value
- * - Features: Nested model accessors with their own offsets
- * - Modes: Mode groups with case-specific accessors
- * - Manager Metadata: For generating manager APIs at runtime
- * - AccessorClass: A dynamically generated class with all properties defined
- *
- * Supports flat mode configuration.
- *
- * Supports three feature types:
- * - Static (Model reference, always active)
- * - Dynamic (Model.active(boolean), manual control)
- * - Reactive (Model.active(store), external control)
- *
- * @param config - The model configuration to analyze
- * @returns A ModelDescriptor containing offset information and the AccessorClass
- */
-export function analyzeModel(config: ModelConfig<any, any, any, any, any>): ModelDescriptor {
-  const safeConfig = config || {};
-  // We start offset at 1 to ensure every model instance has a unique base offset
-  // for region tracking (CONTROLLERS/MANAGERS maps), even if it has no properties.
   let offset = 1;
   const props: Record<string, any> = {};
-  const features: Record<string, any> = {};
-  const modes: Record<string, any> = {};
-  const modeManagers: ModeManagerMetadata[] = [];
-  const featureManagers: FeatureManagerMetadata[] = [];
+  const unionManagers: any[] = [];
+  const groupManagers: any[] = [];
 
-  // Analyze deps - calculate offsets (must be included in total size)
+  // Analyze deps (Blueprints can declare requirements)
   if (safeConfig.deps) {
-    for (const key in config.deps) {
-      const def = config.deps[key];
+    for (const key in safeConfig.deps) {
+      const def = safeConfig.deps[key];
       if (!def || typeof def !== 'object') {
-        throw new Error(
-          `[Apex] Invalid dep definition for '${key}'. Expected a Definition object.`,
-        );
+        throw new Error(`[Apex] Invalid dep definition for '${key}'.`);
       }
-      const isModel = '$descriptor' in def || '_config' in def;
+      const isModel = isModelReference(def);
       props[key] = {
         kind: isModel ? 'model' : def.kind,
         offset: offset++,
-        initial: isModel ? null : (def.default ?? def.value),
+        initial: isModel ? null : (def.initial ?? def.default ?? def.value),
         isDep: true,
         optional: def.optional || false,
         direction: isModel ? 'bi' : def.direction,
@@ -217,108 +65,86 @@ export function analyzeModel(config: ModelConfig<any, any, any, any, any>): Mode
     }
   }
 
-  // Analyze API - calculate offsets and store initial values
-  const api = safeConfig.api || (safeConfig as any).props;
+  // Analyze API (Structural composition)
+  const api = safeConfig.api;
   if (api) {
     for (const key in api) {
-      if (props[key]) {
-        // If already defined in deps, skip but we might want to validate consistency
-        continue;
-      }
+      if (props[key]) continue;
       const def = api[key];
       if (!def || typeof def !== 'object') {
-        throw new Error(
-          `[Apex] Invalid API definition for '${key}'. Expected a Definition object.`,
-        );
+        throw new Error(`[Apex] Invalid API definition for '${key}'.`);
       }
-      const isModel = '$descriptor' in def || '_config' in def;
-      props[key] = {
-        kind: isModel ? 'model' : def.kind,
-        offset: offset++,
-        initial: isModel ? null : (def.default ?? def.value),
-        isDep: false, // API properties are not dependencies
+      const isModel = isModelReference(def);
+      const kind = isModel ? 'model' : (def.kind as UnitKind);
+      
+      const propDesc: any = {
+        kind,
+        offset,
+        initial: isModel ? null : (def.initial ?? def.default ?? def.value),
+        isDep: false,
         optional: def.optional || false,
-        direction: isModel ? 'bi' : def.direction,
-        model: isModel ? def : undefined,
+        direction: (isModel || kind === 'union' || kind === 'group') ? 'bi' : def.direction,
       };
-    }
-  }
+      
+      props[key] = propDesc;
+      offset++;
 
-  // Analyze features - calculate offsets and recursively analyze nested models
-  // Also generate manager metadata for dynamic/reactive features
-  if (safeConfig.features) {
-    for (const key in safeConfig.features) {
-      const featureDef = safeConfig.features[key];
-      const {
-        features: feat,
-        newOffset,
-        managerMetadata,
-      } = analyzeFeature(key, featureDef, offset);
-      Object.assign(features, feat);
-      offset = newOffset;
-      if (managerMetadata) {
-        featureManagers.push(managerMetadata);
+      if (kind === 'model') {
+        const model = def;
+        propDesc.model = model;
+        const desc = model.$descriptor || analyzeModel(model._config);
+        propDesc.offset = offset - 1; // Shell offset
+        offset += desc.totalSize;
+      }
+      else if (kind === 'union') {
+        propDesc.union = def;
+        const variants: any = {};
+        for (const vKey in def.variants) {
+          const vModel = def.variants[vKey];
+          const vDesc = vModel.$descriptor || analyzeModel(vModel._config);
+          variants[vKey] = { offset, descriptor: vDesc };
+          offset += vDesc.totalSize;
+        }
+        propDesc.variants = variants;
+        unionManagers.push({ key, variants, initial: def.initial });
+      }
+      else if (kind === 'group') {
+        propDesc.group = def;
+        const members: any = {};
+        for (const mKey in def.members) {
+          const mModel = def.members[mKey];
+          const mDesc = mModel.$descriptor || analyzeModel(mModel._config);
+          members[mKey] = { offset, descriptor: mDesc };
+          offset += mDesc.totalSize;
+        }
+        propDesc.members = members;
+        groupManagers.push({ key, members, initial: def.initial });
       }
     }
   }
 
-  // Analyze modes - calculate offsets for each mode group case
-  if (safeConfig.modes) {
-    for (const groupName in safeConfig.modes) {
-      const modeGroup = safeConfig.modes[groupName];
-      const result = analyzeModeGroup(groupName, modeGroup, offset);
-      Object.assign(modes, result.modes);
-      offset = result.newOffset;
-      if (result.managerMetadata) {
-        modeManagers.push(result.managerMetadata);
-      }
-    }
-  }
-
-  // Generate the accessor class for this model
   class ModelAccessor extends GeneratedAccessor {}
 
-  // Define properties on the accessor prototype
   for (const key in props) {
-    defineProp(ModelAccessor.prototype, key, props[key]);
+    const prop = props[key];
+    if (prop.kind === 'model') {
+      defineModel(ModelAccessor.prototype, key, prop);
+    } else if (prop.kind === 'union') {
+      defineUnion(ModelAccessor.prototype, key, prop);
+    } else if (prop.kind === 'group') {
+      defineGroup(ModelAccessor.prototype, key, prop);
+    } else {
+      defineProp(ModelAccessor.prototype, key, prop);
+    }
   }
 
-  // Define feature accessors on the prototype
-  for (const key in features) {
-    defineFeature(ModelAccessor.prototype, key, features[key], INSTANCES);
-  }
-
-  // Define mode group accessors on the prototype
-  for (const groupName in modes) {
-    defineModeGroup(ModelAccessor.prototype, groupName, modes[groupName], INSTANCES);
-  }
-
-  // Define mode manager API accessors on the prototype (via 'modes' property)
-  const modeDescriptors = modeManagers.map((m) => ({
-    groupName: m.groupName,
-    cases: m.cases,
-  }));
-
-  defineModeManagers(ModelAccessor.prototype, modeDescriptors);
-
-  // Define feature manager API accessors on the prototype (via 'features' property)
-  const featureDescriptors = featureManagers.map((f) => ({
-    key: f.key,
-    type: f.type,
-  }));
-
-  defineFeatureManagers(ModelAccessor.prototype, featureDescriptors);
-
-  // Define the root managers accessor for convenient access to all managers
-  defineManagersRoot(ModelAccessor.prototype, modeDescriptors, featureDescriptors);
+  defineManagersRoot(ModelAccessor.prototype, [], []);
 
   return {
     props,
-    features,
-    modes,
     totalSize: offset,
     AccessorClass: ModelAccessor,
-    modeManagers,
-    featureManagers,
+    unionManagers,
+    groupManagers,
   };
 }

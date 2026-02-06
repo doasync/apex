@@ -1,5 +1,5 @@
 import { is, sample, createStore, createEvent, createEffect } from 'effector';
-import type { ModelDescriptor } from './types';
+import type { ModelDescriptor, UnionDefinition, GroupDefinition } from './types';
 import type { Event, EventCallable, Effect, Store, Unit } from 'effector';
 import {
   INSTANCES,
@@ -67,7 +67,6 @@ export function getGuardedUnit(
 
 /**
  * GeneratedAccessor - The base class for model instance accessors.
- * V2.0 Pattern: Top-level API, lifecycle under `__`.
  */
 export class GeneratedAccessor {
   public ctrl: LifecycleCtrl;
@@ -129,7 +128,7 @@ export class GeneratedAccessor {
   }
 
   /**
-   * .disable() - Deactivate the model (High-Z).
+   * .disable() - Deactivate the model.
    */
   disable(): void {
     this.ctrl.disable();
@@ -155,10 +154,7 @@ export class GeneratedAccessor {
       const unit = this[key];
       if (!unit) continue;
 
-      // Unwrap units: instance[key] returns a safeUnit proxy.
-      // proxy[RAW_UNIT] returns the guardedStore (combine result) or rawStore.
-      // guardedStore[RAW_UNIT] returns the rawStore.
-      let rawUnit = (unit as any)[RAW_UNIT] || unit;
+      let rawUnit: any = (unit as any)[RAW_UNIT] || unit;
       if ((rawUnit as any)[RAW_UNIT]) rawUnit = (rawUnit as any)[RAW_UNIT];
 
       if (is.effect(rawUnit)) {
@@ -170,27 +166,18 @@ export class GeneratedAccessor {
           return transformFn(v);
         });
       } else if (is.event(rawUnit)) {
-        // v2.0 transformation logic:
-        // Output mapping (Events/Stores) uses .map()
-        // Input mapping (Actions/Effects) uses .prepend()
-
         if (is.targetable(unit)) {
-          // v2.0 bidirectional mapping:
-          // Input mapping uses .prepend(), Output mapping uses .map()
-          const input = rawUnit.prepend((p: any) => {
+          const input = (rawUnit as any).prepend((p: any) => {
             if (p === UNREACHABLE) return UNREACHABLE;
             return transformFn(p);
           });
-          const output = rawUnit.map((v: any) => {
+          const output = (rawUnit as any).map((v: any) => {
             if (v === UNREACHABLE) return UNREACHABLE;
             return transformFn(v);
           });
-
-          // v2.0: For targetable units (Actions/Effects), we prioritize INPUT mapping.
           projected[key] = input;
         } else {
-          // Plain event (OUTPUT): Map the output signal
-          projected[key] = rawUnit.map((v: any) => {
+          projected[key] = (rawUnit as any).map((v: any) => {
             if (v === UNREACHABLE) return UNREACHABLE;
             return transformFn(v);
           });
@@ -200,7 +187,6 @@ export class GeneratedAccessor {
       }
     }
 
-    // Copy all other properties from the original instance
     const internalKeys = [
       '__',
       'api',
@@ -213,14 +199,12 @@ export class GeneratedAccessor {
       'toggle',
     ];
 
-    // Use Object.getOwnPropertyNames to get all properties including getters from the prototype chain
     let current = this;
     while (current && current !== Object.prototype) {
       for (const propKey of Object.getOwnPropertyNames(current)) {
         if (!(propKey in projected) && !internalKeys.includes(propKey)) {
           // @ts-ignore
           const val = this[propKey];
-          // We want to copy everything that looks like an API property (units, primitive values)
           if (typeof val !== 'function' || is.unit(val)) {
             projected[propKey] = val;
           }
@@ -264,25 +248,6 @@ export interface PropDescriptor {
   initial: any;
   direction?: string;
 }
-export interface FeatureDescriptor {
-  offset: number;
-  descriptor: ModelDescriptor;
-}
-export interface ModeCaseDescriptor {
-  offset: number;
-  descriptor: ModelDescriptor;
-}
-export interface ModeGroupDescriptor {
-  cases: Record<string, ModeCaseDescriptor>;
-}
-export interface ModeManagerDescriptor {
-  groupName: string;
-  cases: string[];
-}
-export interface FeatureManagerDescriptor {
-  key: string;
-  type: 'dynamic' | 'reactive' | 'static';
-}
 
 /**
  * Defines a property on the accessor prototype with zombie protection.
@@ -295,7 +260,6 @@ export function defineProp(
 ): void {
   Object.defineProperty(prototype, key, {
     get(this: GeneratedAccessor) {
-      // Get the value first to check if it's a unit
       const val = this.memory[this.baseOffset + descriptor.offset];
 
       if (
@@ -312,12 +276,10 @@ export function defineProp(
     },
     set(this: GeneratedAccessor, v: any) {
       if (getConstructionDepth() === 0) {
-        // Read-only check: NEVER bypassed by unsafeZombieAccess
         const isWritable = descriptor.kind !== 'val' && descriptor.direction === 'bi';
         if (!isWritable) {
           throw new Error(`Property '${key}' is read-only.`);
         }
-        // Zombie check: Bypassed by unsafeZombieAccess or if active
         if (!this.ctrl.isActive && !getAllowZombieAccess()) {
           throw new RuntimePanic(
             `⛔ ZOMBIE WRITE: Attempted to write prop '${key}' to inactive region '${this.ctrl.name}'.`,
@@ -332,41 +294,42 @@ export function defineProp(
 }
 
 /**
- * Defines a feature property on the accessor prototype.
+ * Helper to get or create model instance at specific memory location.
  */
-export function defineFeature(
-  prototype: any,
-  key: string,
-  descriptor: FeatureDescriptor,
-  instancesSymbol: symbol,
-): void {
+function getOrCreateInstance(accessor: GeneratedAccessor, abs: number, descriptor: any): any {
+  const cache = (accessor.memory as any)[INSTANCES] as InstancesCache;
+  let sub = cache.get(abs);
+  if (!sub || !(sub instanceof Map)) {
+    sub = new Map<any, any>();
+    cache.set(abs, sub);
+  }
+  const klass = descriptor.AccessorClass;
+  if (sub.has(klass)) return sub.get(klass);
+
+  const existing = accessor.memory[abs];
+  if (existing instanceof klass) {
+    sub.set(klass, existing);
+    return existing;
+  }
+
+  const controllers = (accessor.memory as any)[CONTROLLERS];
+  const ctrl = controllers?.get(abs);
+  const inst = new klass(accessor.memory, abs, ctrl);
+  sub.set(klass, inst);
+  return inst;
+}
+
+/**
+ * Defines a model property (Static Feature) on the accessor prototype.
+ */
+export function defineModel(prototype: any, key: string, descriptor: any): void {
   Object.defineProperty(prototype, key, {
-    set(this: GeneratedAccessor, v: any) {
-      this.memory[this.baseOffset + descriptor.offset] = v;
-    },
     get(this: GeneratedAccessor) {
-      const abs = this.baseOffset + descriptor.offset;
-      const cache = (this.memory as any)[instancesSymbol] as InstancesCache;
-      let sub = cache.get(abs);
-      if (!sub || !(sub instanceof Map)) {
-        sub = new Map<any, any>();
-        cache.set(abs, sub);
-      }
-      const klass = descriptor.descriptor.AccessorClass;
-      if (sub.has(klass)) return sub.get(klass);
-
-      // Check if instance already exists in memory (from factory)
-      const existing = this.memory[abs];
-      if (existing instanceof klass) {
-        sub.set(klass, existing);
-        return existing;
-      }
-
-      const controllers = (this.memory as any)[CONTROLLERS];
-      const featCtrl = controllers?.get(abs);
-      const inst = new klass(this.memory, abs, featCtrl);
-      sub.set(klass, inst);
-      return inst;
+      return getOrCreateInstance(
+        this,
+        this.baseOffset + descriptor.offset,
+        descriptor.model.$descriptor,
+      );
     },
     enumerable: true,
     configurable: true,
@@ -374,71 +337,49 @@ export function defineFeature(
 }
 
 /**
- * Defines a mode group property on the accessor prototype with V2 pattern.
+ * Defines a union property on the accessor prototype.
  */
-export function defineModeGroup(
-  prototype: any,
-  groupName: string,
-  modeDescriptor: ModeGroupDescriptor,
-  instancesSymbol: symbol,
-): void {
-  Object.defineProperty(prototype, groupName, {
+export function defineUnion(prototype: any, key: string, descriptor: any): void {
+  Object.defineProperty(prototype, key, {
     get(this: GeneratedAccessor) {
       const gObj: any = {};
       const self = this;
 
-      // Mode group controller under __
       Object.defineProperty(gObj, '__', {
         get: () => {
           const managers = (self.memory as any)[MANAGERS] as ManagersCache;
           const managerApis = managers?.get(self.baseOffset);
-          const modeManager = managerApis?.modes?.[groupName];
-
-          if (!modeManager) {
-            // Fallback for modes that haven't been initialized (e.g. nested modes of inactive case)
-            // or if managers cache is somehow missing this group.
-            return {
-              $current: createStore(null),
-              changed: createEvent(),
-              setMode: createEvent(),
-            };
-          }
-
-          return {
-            $current: modeManager?.$current,
-            changed: modeManager?.changed,
-            setMode: modeManager?.setMode,
-          };
+          const manager = managerApis?.modes?.[key];
+          return manager || { $current: createStore(null), set: createEvent() };
         },
         enumerable: false,
         configurable: true,
       });
 
-      for (const caseName in modeDescriptor.cases) {
-        const caseDesc = modeDescriptor.cases[caseName];
-        Object.defineProperty(gObj, caseName, {
+      for (const vKey in descriptor.variants) {
+        const variant = descriptor.variants[vKey];
+        Object.defineProperty(gObj, vKey, {
           get: () => {
-            const abs = self.baseOffset + caseDesc.offset;
-            const cache = (self.memory as any)[instancesSymbol] as InstancesCache;
-            let sub = cache.get(abs);
-            if (!sub || !(sub instanceof Map)) {
-              sub = new Map<any, any>();
-              cache.set(abs, sub);
-            }
-            const klass = caseDesc.descriptor.AccessorClass;
-            if (sub.has(klass)) return sub.get(klass);
+            const inst = getOrCreateInstance(
+              self,
+              self.baseOffset + variant.offset,
+              variant.descriptor,
+            );
 
-            // Check if instance already exists in memory (from factory)
-            const existing = self.memory[abs];
-            if (existing instanceof klass) {
-              sub.set(klass, existing);
-              return existing;
+            // SingleModeLifecycle under __
+            if (!(inst as any)._vLifecycleCache) {
+              const controllers = (self.memory as any)[CONTROLLERS];
+              const ctrl = controllers.get(self.baseOffset + variant.offset) as LifecycleCtrl;
+              (inst as any)._vLifecycleCache = {
+                $active: ctrl.isActiveStore,
+                enable: ctrl.enable,
+              };
+              Object.defineProperty(inst, '__', {
+                get: () => (inst as any)._vLifecycleCache,
+                configurable: true,
+              });
             }
 
-            const controllers = (self.memory as any)[CONTROLLERS];
-            const caseCtrl = controllers?.get(abs);
-            const inst = new klass(self.memory, abs, caseCtrl);
-            sub.set(klass, inst);
             return inst;
           },
           enumerable: true,
@@ -452,22 +393,82 @@ export function defineModeGroup(
   });
 }
 
-export function defineModeManagers(prototype: any, descriptors: ModeManagerDescriptor[]): void {}
+/**
+ * Defines a group property on the accessor prototype.
+ */
+export function defineGroup(prototype: any, key: string, descriptor: any): void {
+  Object.defineProperty(prototype, key, {
+    get(this: GeneratedAccessor) {
+      const gObj: any = {};
+      const self = this;
 
-export function defineFeatureManagers(
-  prototype: any,
-  descriptors: FeatureManagerDescriptor[],
-): void {}
+      Object.defineProperty(gObj, '__', {
+        get: () => {
+          const managers = (self.memory as any)[MANAGERS] as ManagersCache;
+          const managerApis = managers?.get(self.baseOffset);
+          const manager = managerApis?.features?.[key];
+          return (
+            manager || {
+              $current: createStore(new Set()),
+              enable: createEvent(),
+              disable: createEvent(),
+              toggle: createEvent(),
+              all: createEvent(),
+            }
+          );
+        },
+        enumerable: false,
+        configurable: true,
+      });
+
+      for (const mKey in descriptor.members) {
+        const member = descriptor.members[mKey];
+        Object.defineProperty(gObj, mKey, {
+          get: () => {
+            const inst = getOrCreateInstance(
+              self,
+              self.baseOffset + member.offset,
+              member.descriptor,
+            );
+
+            // InstanceLifecycle under __
+            if (!(inst as any)._gLifecycleCache) {
+              const controllers = (self.memory as any)[CONTROLLERS];
+              const ctrl = controllers.get(self.baseOffset + member.offset) as LifecycleCtrl;
+              (inst as any)._gLifecycleCache = {
+                $active: ctrl.isActiveStore,
+                enable: ctrl.enable,
+                disable: ctrl.disable,
+                toggle: ctrl.toggle,
+              };
+              Object.defineProperty(inst, '__', {
+                get: () => (inst as any)._gLifecycleCache,
+                configurable: true,
+              });
+            }
+
+            return inst;
+          },
+          enumerable: true,
+          configurable: true,
+        });
+      }
+      return gObj;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+}
 
 export function defineManagersRoot(
   prototype: any,
-  _modeDescriptors: ModeManagerDescriptor[],
-  _featureDescriptors: FeatureManagerDescriptor[],
+  _modeDescriptors: any[],
+  _featureDescriptors: any[],
 ): void {
   Object.defineProperty(prototype, 'managers', {
     get(this: any) {
       const managers = (this.memory as any)[MANAGERS] as ManagersCache;
-      return managers?.get(this.baseOffset) || { modes: {}, features: {} };
+      return managers?.get(this.baseOffset) || { api: {} };
     },
     enumerable: false,
     configurable: true,

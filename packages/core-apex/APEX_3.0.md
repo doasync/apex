@@ -212,8 +212,8 @@ enum Document {
 **Apex v3.0:**
 
 ```typescript
-// Определение (через define.enum или словарь моделей)
-const DocumentEnum = define.enum({
+// Определение (через define.union или словарь моделей)
+const DocumentEnum = define.union('None', {
   // Вариант 1: Полноценная модель со своим стором
   Passport: PassportModel,
   // Вариант 2: Другая модель
@@ -244,7 +244,7 @@ doc = Document::IdCard { chip_id: "123" };
 **Apex v3.0:**
 
 ```typescript
-const doc = create({ modes: DocumentEnum });
+const doc = create(DocumentEnum);
 
 // 1. Старая логика Passport уничтожается (clearNode).
 //    Сторы Passport сбрасываются (если не cache).
@@ -315,19 +315,22 @@ struct User {
 const UserFeature = model({
   api: {
     $id: define.store(0), // Общее
-    doc: DocumentEnum, // Вариативное
+    doc: DocumentEnum, // Вариативное (blueprint)
   },
   impl: ({ api }) => {
     // Мы создаем энам и внедряем в него общее состояние
-    create({
-      modes: DocumentEnum,
+    const doc = create({
+      model: DocumentEnum,
       deps: { userId: api.$id }, // Прокидываем dependency внутрь вариантов
     });
+
+    // Возвращаем настоящий инстанс с зависимостями вместо дефолтного
+    return { doc };
   },
 });
 ```
 
-Это демонстрирует, что **Enums в Apex — это не просто переключатели UI, это полноценные алгебраические типы данных.**
+Это демонстрирует, что **Unions в Apex — это не просто переключатели UI, это полноценные алгебраические типы данных.**
 
 ---
 
@@ -359,9 +362,9 @@ Rust гарантирует безопасность через **`fn foo<T: Tra
 - **Apex:** Фабрика `create` проверяет, был ли инстанс в `deps` порожден именно от этого `TraitModel`.
   Это «защита от дурака» — вы не сможете подключить «аудио-кабель» в «розетку питания», даже если они оба выглядят как круглые штекеры.
 
-##### 4. Варианты: Закрытые суммы (Enums)
+##### 4. Варианты: Закрытые суммы (Unions)
 
-Rust использует **`enum`** для создания типов, которые могут быть чем-то одним из списка. Apex v3.0 реализует это через **`create({ modes: ... })`**.
+Rust использует **`enum`** для создания типов, которые могут быть чем-то одним из списка. Apex v3.0 реализует это через **`create({ model: ApexUnion })`**.
 
 - **Rust:** Перечисление вариантов, где каждый может нести свои данные.
 - **Apex:** Словарь моделей (вариантов), где каждый — это изолированный `impl` со своим стейтом.
@@ -523,7 +526,7 @@ ECS очень эффективен, потому что системы могу
 
 ```typescript
 // app_plugins.ts
-const DefaultPlugins = define.enum({
+const DefaultPlugins = define.union(null, {
   Production: prodParams,
   Debug: debugParams,
 });

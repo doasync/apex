@@ -61,7 +61,7 @@ Below is the **Comprehensive Table of Contents** for the Apex v3.0 Architecture 
 
 ### 8. Logical Isolation: Modes and Sum Types
 
-- 8.1. Closed Sums: Enums as Hardware Rotary Switches.
+- 8.1. Closed Sums: Unions as Hardware Rotary Switches.
 - 8.2. Ownership Move: Automated `disable()` during mode switching.
 - 8.3. Cross-Mode Shared State: Bridging data through the Parent's closure.
 - 8.4. Pattern Matching the Active Core: Guards and Disjoint API access.
@@ -152,10 +152,10 @@ In Apex v3.0 there is the distinction between **Data** and **Codata**.
 
 **The Structural Benefit:** In ADTs, types can "bubble up" through a component tree. Codata kills this effect. Once a model is constructed, it is manipulated strictly through its interface of destructors. The parent doesn't need to know _how_ the child was built, only _what observations_ it supports, managing type complexity.
 
-Also in Apex v3.0 there is the distinction between **Product Types** (structs) and **Sum Types** (enums).
+Also in Apex v3.0 there is the distinction between **Product Types** (structs) and **Sum Types** (enums/unions).
 
 - **Product Types (Composition):** Implemented by defining nested models directly in the `api` block. A model is a Product Type of all its components.
-- **Sum Types (Exclusivity):** Implemented via `define.enum`. This creates a mutually exclusive set of model variants, ensuring the system can only exist in one of the defined states.
+- **Sum Types (Exclusivity):** Implemented via `define.union`. This creates a mutually exclusive set of model variants, ensuring the system can only exist in one of the defined states.
 
 **The Structural Benefit:** This dualism eliminates the "type bubble-up" effect. Once a model is constructed, it is manipulated strictly through its interface of destructors (Codata), managing type complexity.
 
@@ -244,7 +244,7 @@ The lifecycle of an Apex v3.0 model is a strict, multi-stage progression. By dec
 
 ### 4.1. Phase 1: Boot/Allocation (PCB Layout)
 
-When the root of an Apex application is initialized, the system enters the **Boot Phase**. Apex performs a "static crawl" of the entire **public configuration tree** (all public nested models and enums declared in **`api`**). During this phase, the **Shell** for every publicly declared component is allocated. At the end of Phase 1, you have a complete "Skeleton" of the application's public interfaces. The system is **Cold**.
+When the root of an Apex application is initialized, the system enters the **Boot Phase**. Apex performs a "static crawl" of the entire **public configuration tree** (all public nested models and unions declared in **`api`**). During this phase, the **Shell** for every publicly declared component is allocated. At the end of Phase 1, you have a complete "Skeleton" of the application's public interfaces. The system is **Cold**.
 
 ### 4.2. Phase 2: Instantiation & Linking (`create()`) (The Soldering Phase)
 
@@ -391,7 +391,7 @@ The most advanced capability is **Functor Mapping**, transforming the _container
 
 Apex v3.0 implements **Closed Sum Types** (Variants) at the graph level, enforcing mutual exclusivity not just in data, but in the physical existence of reactive logic.
 
-### 8.1. Closed Sums: Modes as Hardware Enums
+### 8.1. Closed Sums: Modes as Hardware Unions
 
 **Modes** are a fixed, finite set of "Positions" a model can occupy, defined statically in the configuration. A Mode Group is like a **multi-position rotary switch**: when turned, the entire internal wiring of the machine is reconfigured.
 

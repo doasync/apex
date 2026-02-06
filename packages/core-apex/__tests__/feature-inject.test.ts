@@ -45,7 +45,7 @@ describe('Constructor Injection API (v2.0)', () => {
 
   it('should support root-level feature injection (v2.0 Deep Injection)', async () => {
     const Parent = model({
-      features: {
+      api: {
         child: Child.active(true),
       },
     });
@@ -56,7 +56,7 @@ describe('Constructor Injection API (v2.0)', () => {
 
     const inst = create({
       model: Parent,
-      features: {
+      api: {
         child: {
           deps: {
             $input: $extStore,

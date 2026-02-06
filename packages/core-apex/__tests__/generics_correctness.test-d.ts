@@ -11,7 +11,7 @@ import { create } from '../src/factory';
   const $T = define.type();
 
   const DateModel = model({
-    props: {
+    api: {
       date: define.store<Date>(new Date()),
       // Making it explicitly safe to avoid "Required Initials" overload error,
       // or providing initial in create. Here we make it safe.
@@ -45,7 +45,7 @@ import { create } from '../src/factory';
   }
 
   const IntersectionModel = model({
-    props: {
+    api: {
       // Intersection: User & Metadata
       // Providing override in create to satisfy overload if strict
       item: define.store<typeof $T & Metadata>({}),
@@ -78,7 +78,7 @@ import { create } from '../src/factory';
   const $K = define.type('K');
 
   const ContainerModel = model({
-    props: {
+    api: {
       userMap: define.store<Map<string, typeof $T>>(new Map()),
       userSet: define.store<Set<typeof $T>>(new Set()),
       promise: define.store<Promise<typeof $T>>(Promise.resolve({})),
@@ -108,7 +108,7 @@ import { create } from '../src/factory';
   const $T = define.type();
 
   const ModifierModel = model({
-    props: {
+    api: {
       data: define.store<typeof $T>({}),
     },
   });

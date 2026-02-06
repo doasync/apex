@@ -16,31 +16,6 @@ import { create } from './factory';
  *
  * @internal This function is attached to Model instances as a method
  */
-function createFeatureDefinition(
-  model: Model<any, any, any, any, any>,
-  initialOrControl?: boolean | Store<boolean>,
-): any {
-  // No argument: Static feature (always on)
-  if (initialOrControl === undefined) {
-    return model;
-  }
-
-  // Boolean argument: Dynamic manual feature with initial state
-  if (typeof initialOrControl === 'boolean') {
-    return {
-      __type: 'dynamic' as const,
-      model,
-      initial: initialOrControl,
-    };
-  }
-
-  // Store argument: Dynamic reactive feature
-  return {
-    __type: 'reactive' as const,
-    model,
-    $control: initialOrControl,
-  };
-}
 
 /**
  * GenericMapping - Stores generic type mapping information.
@@ -76,75 +51,26 @@ interface GenericMapping {
 export function model<
   Props extends { [K in keyof Props]: Definition } = {},
   deps extends { [K in keyof deps]: Definition } = {},
-  Features extends Record<string, any> = {},
-  Modes extends Record<string, any> = {},
   Result = void,
 >(
-  config: ModelConfig<Props, deps, Features, Modes, Result> &
-    ValidateConfig<Props, Features, Modes>,
-): Model<Props, deps, Features, Modes, Result> {
+  config: ModelConfig<Props, deps, Result>,
+): Model<Props, deps, Result> {
   const $descriptor = analyzeModel(config);
-
-  // Strict Fail-Fast Runtime Collision Checks
-  // These provide runtime validation in addition to compile-time checks
-
-  // 1. API vs Features
-  const api = config.api;
-  if (api && config.features) {
-    for (const k in api) {
-      if (k in config.features) {
-        throw new Error(`⛔ CONFIG ERROR: Prop name '${k}' collides with a Feature name.`);
-      }
-    }
-  }
-
-  // 2. API vs Modes
-  if (api && config.modes) {
-    for (const k in api) {
-      if (k in config.modes) {
-        throw new Error(`⛔ CONFIG ERROR: Prop name '${k}' collides with a Mode Group name.`);
-      }
-    }
-  }
-
-  // 3. Features vs Modes
-  if (config.features && config.modes) {
-    for (const k in config.features) {
-      if (k in config.modes) {
-        throw new Error(`⛔ CONFIG ERROR: Feature name '${k}' collides with a Mode Group name.`);
-      }
-    }
-  }
 
   const baseObj = {
     _config: config,
     $descriptor,
   };
 
-  // Attach active() method to model instance
-  baseObj.active = function (
-    this: Model<any, any, any, any, any>,
-    initialOrControl?: boolean | Store<boolean>,
-  ) {
-    return createFeatureDefinition(this, initialOrControl);
-  };
-
   // Attach mapGeneric() method to model instance
-  // This creates a new "template" from an existing model definition
-  // by marking certain properties as generic type parameters
   baseObj.mapGeneric = function (
-    this: Model<any, any, any, any, any>,
+    this: Model<any, any, any>,
     mapping: GenericMapping,
-  ): Model<any, any, any, any, any> {
-    // Return a new object to avoid mutation (Blueprint pattern)
+  ): Model<any, any, any> {
     const cloned = Object.assign(Object.create(Object.getPrototypeOf(this)), this);
     cloned.__genericMapping = mapping;
     return cloned;
   };
 
-  // NOTE: In v2.0, Model.use() is REMOVED
-  // All instantiation must use the create() function
-  // mapGeneric() is preserved for model specialization (Blueprint pattern)
-
-  return baseObj as unknown as Model<Props, deps, Features, Modes, Result>;
+  return baseObj as unknown as Model<Props, deps, Result>;
 }

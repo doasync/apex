@@ -53,7 +53,7 @@
 | :---------------------------------- | :---------------------------------- | :--------------- | :----------------------------------------------------- |
 | `api: { $name: define.store(...) }` | `api: { $name: define.store(...) }` | `define.store`   | Primitive Units remain in `api`.                       |
 | `features: { logger: LoggerModel }` | `api: { logger: LoggerModel }`      | `ModelBlueprint` | **REMOVED Block:** Feature composition moved to `api`. |
-| `modes: { nav: { login: Login } }`  | `api: { nav: define.enum(...) }`    | `define.enum`    | **REMOVED Block:** Mode definition moved to `api`.     |
+| `modes: { nav: { login: Login } }`  | `api: { nav: define.union(...) }`   | `define.union`   | **REMOVED Block:** Mode definition moved to `api`.     |
 
 **New Features:**
 
@@ -304,7 +304,7 @@ game.modes.state.winning.__.$active; // Read-only store
 | **Interface**      | `trait`                  | `Model Blueprint`               |
 | **Implementation** | `impl Trait for Struct`  | `impl` function                 |
 | **Data Types**     | `struct` (Product Type)  | `Model` with `define.store`     |
-| **Variant Types**  | `enum` (Closed Sum Type) | `define.enum`                   |
+| **Variant Types**  | `enum` (Closed Sum Type) | `define.union`                  |
 | **Safety**         | Compiler Checks          | Runtime Panics (Active Defense) |
 
 **Key ECS Principles Adopted:**

@@ -110,19 +110,17 @@ export function guardEffect<P, D, F>(
  */
 export function guardStore<T>(
   store: Store<T>,
-  ctrl: { isActive: boolean; isActiveStore: Store<boolean> },
+  ctrl: { isActive: boolean; isActiveStore: Store<boolean>; scope?: Node },
   name: string,
 ): Store<UnreachableStore<T>> {
-  // v2.0: Use combine to ensure scope-aware reactive guarding.
-  // This automatically handles initial values and scope propagation.
   const guarded = combine(store, ctrl.isActiveStore, (val, active) => {
     return active ? val : UNREACHABLE;
   });
 
-  // Keep a reference to the raw unit for adapters
+  // Attach raw unit for unwrapping during impl wiring and zombie access
   (guarded as any)[RAW_UNIT] = store;
 
-  return guarded;
+  return guarded as any;
 }
 
 /**
@@ -167,8 +165,8 @@ export type ImplContextV2 = {
  * ManagerAPIs - The structure of manager APIs stored in memory.
  */
 export type ManagerAPIs = {
-  modes: Record<string, any>;
-  features: Record<string, any>;
+  api?: Record<string, any>;
+  [key: string]: any;
 };
 
 /**
@@ -220,7 +218,6 @@ export class LifecycleCtrl {
   /** Reactive store tracking activation state */
   public isActiveStore: StoreWritable<boolean>;
 
-  /** Source of truth events for v2.0 */
   public enable: EventCallable<void>;
   public disable: EventCallable<void>;
   public toggle: EventCallable<void>;
@@ -228,6 +225,9 @@ export class LifecycleCtrl {
   public name: string;
   public id: number;
   public scope?: Node;
+  // Shared scope for persistent connections (experimental)
+  public sharedScope?: Node;
+
   public enter: EventCallable<void>;
   public exit: EventCallable<void>;
   /** @internal */
@@ -235,14 +235,22 @@ export class LifecycleCtrl {
   private children: { ctrl: LifecycleCtrl; autoEnable: boolean }[] = [];
 
   private isInitialized = false;
+  private implHasRun = false;
   private implFn?: () => void;
   /** @internal */
   public implContext?: ImplContextV2;
   private memory?: any[];
   private offset?: number;
-  private descriptor?: ModelDescriptor;
+  public descriptor?: ModelDescriptor;
   private managersCache?: Map<number, any>;
   private cleanups: (() => void)[] = [];
+  /** Flag to control whether sample connections can be created during impl */
+  private allowSampleCreation = true;
+
+  /** Allow factory to temporarily disable sample creation for initial sweep */
+  public setAllowSampleCreation(allow: boolean): void {
+    this.allowSampleCreation = allow;
+  }
 
   /** @internal */
   public setActivated = createEvent<boolean>({ name: 'setActivated' });
@@ -255,8 +263,14 @@ export class LifecycleCtrl {
     this.id = ++CTRL_ID_COUNTER;
     this.name = `${name}#${this.id}`;
     this.isActive = active;
-    this.isActiveStore = createStore(active, { name: `${this.name}.$active` });
-    this.isActiveStore.on(this.setActivated, (_, v) => v);
+    this.isActiveStore = createStore(active, {
+      name: `${this.name}.$active`,
+      sid: `apex:${this.name}:$active:${this.id}`,
+    });
+    this.isActiveStore.on(this.setActivated, (_, v) => {
+      // console.log(`[Lifecycle] ${name}.$active -> ${v}`);
+      return v;
+    });
 
     this.enable = createEvent({ name: `${this.name}.enable` });
     this.disable = createEvent({ name: `${this.name}.disable` });
@@ -314,6 +328,7 @@ export class LifecycleCtrl {
     offset: number,
     descriptor: ModelDescriptor,
     managersCache: Map<number, any>,
+    sharedDeps: Set<string> = new Set(),
   ): void {
     this.implFn = implFn;
     this.implContext = implContext;
@@ -321,10 +336,13 @@ export class LifecycleCtrl {
     this.offset = offset;
     this.descriptor = descriptor;
     this.managersCache = managersCache;
+    // Store sharedDeps for wireImpl to know which deps are shared
+    (this.implContext as any)._sharedDeps = sharedDeps;
   }
 
   /** @internal */
   public engineEnable(force = false): void {
+    // console.log(`[Lifecycle] engineEnable for ${this.name}, force=${force}, init=${this.isInitialized}, active=${this.isActive}`);
     // If already active AND initialized, we don't need to do anything.
     // If active but NOT initialized (e.g. started active), we must proceed to run impl.
     if (this.isActive && this.isInitialized && !force) return;
@@ -349,8 +367,12 @@ export class LifecycleCtrl {
       this.verifyDependenciesActive(this.implContext.deps);
     }
     this.isActive = true;
+    const isFirstTime = !this.isInitialized;
     this.isInitialized = true;
-    this.scope = createNode();
+
+    if (!this.scope) {
+      this.scope = createNode();
+    }
 
     // Signal activation BEFORE running impl logic
     this.setActivated(true);
@@ -364,7 +386,11 @@ export class LifecycleCtrl {
         const prevCtrl = EXECUTING_CTRL;
         EXECUTING_CTRL = this;
         try {
-          this.implFn!();
+          if (!this.implHasRun && this.allowSampleCreation) {
+            // console.log(`[Lifecycle] Running implFn for ${this.name}`);
+            this.implFn!();
+            this.implHasRun = true;
+          }
         } finally {
           setConstructionDepth(getConstructionDepth() - 1);
           EXECUTING_CTRL = prevCtrl;
@@ -387,9 +413,17 @@ export class LifecycleCtrl {
 
   /** @internal */
   public engineDisable(): void {
+    // console.log(`[Lifecycle] engineDisable for ${this.name}`);
     if (!this.isActive) return;
     this.isActive = false; // Immediate protection
-    this.isInitialized = false;
+
+    // PHYSICAL DESTRUCTION: Clear all connections in the scope
+    if (this.scope) {
+      clearNode(this.scope);
+      this.scope = undefined;
+    }
+    this.implHasRun = false;
+
     this.setActivated(false);
     this.teardownTrigger();
 
@@ -416,11 +450,6 @@ export class LifecycleCtrl {
     }
     this.cleanups = [];
 
-    if (this.scope) {
-      clearNode(this.scope);
-      this.scope = undefined;
-    }
-
     this.exit();
   }
 
@@ -431,6 +460,18 @@ export class LifecycleCtrl {
 
   public registerCleanup(fn: () => void): void {
     this.cleanups.push(fn);
+  }
+
+  /**
+   * Fully destroy the controller and its connections.
+   */
+  public destroy(): void {
+    if (this.scope) {
+      clearNode(this.scope);
+      this.scope = undefined;
+    }
+    this.isActive = false;
+    this.isInitialized = false;
   }
 
   /** @internal */
@@ -471,41 +512,7 @@ export class LifecycleCtrl {
     descriptor: ModelDescriptor,
     managersCache: Map<number, any>,
     offset: number,
-  ): void {
-    for (const featureKey in descriptor.features) {
-      const featureMeta = descriptor.features[featureKey];
-      const featureOffset = offset + featureMeta.offset;
-      const managers = managersCache.get(featureOffset);
-
-      if (managers?.features?.[featureKey]) {
-        const featureCtrl = managers.features[featureKey].ctrl;
-        const $control = managers.features[featureKey].$control;
-
-        if (featureCtrl instanceof LifecycleCtrl) {
-          if (is.store($control)) {
-            sample({
-              clock: $control,
-              filter: (v: boolean) => v && !featureCtrl.isActive,
-              target: featureCtrl.enable,
-            });
-            sample({
-              clock: $control,
-              filter: (v: boolean) => !v && featureCtrl.isActive,
-              target: featureCtrl.disable,
-            });
-          } else {
-            const fm = descriptor.featureManagers.find((fm) => fm.key === featureKey);
-            // v2.0: Static features are lazy. Only dynamic features with initial: true are auto-enabled.
-            // Nested static features do NOT auto-enable via enableChildren (handled by addChild autoEnable)
-            const shouldAutoEnableStatic = fm?.type === 'dynamic' && fm.initial;
-            if (shouldAutoEnableStatic) {
-              featureCtrl.enable();
-            }
-          }
-        }
-      }
-    }
-  }
+  ): void {}
 
   private disableChildren(): void {
     for (const { ctrl } of this.children) {
@@ -537,7 +544,13 @@ export function safeUnit<T extends Record<string | symbol, any>>(
       if (prop === 'getState' && is.store(target)) {
         return (scope?: any) => {
           const active = scope ? scope.getState(ctrl.isActiveStore) : ctrl.isActive;
-          if (!active && !ALLOW_ZOMBIE_ACCESS) return UNREACHABLE;
+
+          if (!active && !ALLOW_ZOMBIE_ACCESS) {
+            throw new RuntimePanic(
+              `⛔ ZOMBIE ACCESS DETECTED: Attempted to read store state from inactive region '${ctrl.name}'. Use unsafeZombieAccess() if this is intentional.`,
+            );
+          }
+
           return scope ? scope.getState(target) : target.getState();
         };
       }
@@ -560,9 +573,6 @@ export function safeUnit<T extends Record<string | symbol, any>>(
       ];
 
       if (typeof prop === 'symbol' || (typeof prop === 'string' && effectorProps.includes(prop))) {
-        // v2.0 Active Defense: Relaxed - allow get access to internal properties even if inactive
-        // This is needed for Effector's internal mechanisms during mode switching or graph propagation
-        // Only throw for execution (apply/call), not property access
         return Reflect.get(target, prop, target);
       }
 

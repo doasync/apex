@@ -5,6 +5,8 @@ import {
   is,
   sample,
   combine,
+  createNode,
+  withRegion,
   type Store,
   type Event,
   type Effect,
@@ -21,6 +23,8 @@ import type {
   InferInstance,
   MappedModel,
   CreateOptions,
+  UnionManagerMetadata,
+  GroupManagerMetadata,
 } from './types';
 import {
   RAW_UNIT,
@@ -53,6 +57,8 @@ interface MaterializationContext {
   parentOffset: number;
   rootController: any;
   injectModeDependenciesInstance?: any;
+  config: any; // Track the create config to identify shared deps
+  overrideInitials: Record<string, any>; // Track initial overrides for unions/groups
 }
 
 interface MaterializedModel {
@@ -62,15 +68,12 @@ interface MaterializedModel {
 }
 
 /**
- * Factory - V2.0 Factory class for model instantiation and materialization.
+ * Factory - Apex 3.0 Factory class for model instantiation and materialization.
  */
 export class Factory {
   private queue: LifecycleCtrl[] = [];
   private isDraining = false;
 
-  /**
-   * create() is the Engine (Runtime) that instantiates blueprints.
-   */
   constructor() {
     _INTERNALS.enqueueHandler = (ctrl: any) => this.enqueueEnable(ctrl);
     _INTERNALS.drainHandler = () => this.drainQueue();
@@ -96,7 +99,12 @@ export class Factory {
       finalOptions = options || {};
     }
 
-    const desc = modelDef.$descriptor;
+    // Support deprecated isActive parameter for backward compatibility
+    // if options contains isActive, use it
+    // Apex 2.0 allowed second arg { isActive: false }
+    const isActiveLegacy = (options as any)?.isActive;
+
+    const desc = (modelDef as any).$descriptor;
 
     // Allocate memory
     const mem = new Array(desc.totalSize);
@@ -108,13 +116,15 @@ export class Factory {
     mem[MANAGERS] = new Map<number, any>() as ManagersCache;
 
     // Root controller
-    const shouldActivate = finalOptions?.isActive !== false;
+    let shouldActivate = finalOptions?.isActive !== false;
+    // Legacy override
+    if (isActiveLegacy !== undefined) shouldActivate = isActiveLegacy;
+
     const rootCtrl = new LifecycleCtrl('root', shouldActivate);
     rootCtrl.isRoot = true;
     // @ts-ignore
     mem[CONTROLLERS].set(0, rootCtrl);
 
-    // Power Waterfall: Register with parent if created inside impl
     const parentExecutingCtrl = getExecutingCtrl();
     if (parentExecutingCtrl) {
       parentExecutingCtrl.addChild(rootCtrl);
@@ -130,114 +140,179 @@ export class Factory {
       managersCache: mem[MANAGERS],
       parentOffset: 0,
       rootController: rootCtrl,
+      config: finalOptions,
+      // Track union/group initial overrides for materialization
+      overrideInitials: finalOptions.initial !== undefined ? finalOptions.initial : {},
     };
+    
+    console.log('[create] New instance, managersCache ref:', mem[MANAGERS] === (globalThis as any)._lastManagersCache, 'size:', mem[MANAGERS].size);
+    (globalThis as any)._lastManagersCache = mem[MANAGERS];
 
-    // Materialize static shell
     const materialized = this.materializeModel(modelDef, ctx, 0, rootCtrl);
 
-    // Identity sharing for dependencies and props
-    if (finalOptions?.deps) {
-      this.injectDependencies(materialized, finalOptions.deps, desc, ctx);
-    }
+    // Identity sharing (Apex 3.0 Advanced Injection)
+    this.injectDependenciesRecursive(materialized, finalOptions, desc, ctx, null);
 
-    // Verify dependencies immediately for root model if it's active
+    // Wire impl logic recursively - sets up implFn for all controllers
+    this.wireImplRecursive(modelDef, materialized.instance, 0, ctx);
+
+    // Resolve structural initials (Unions/Groups) AFTER wiring impl
+    // This ensures implFn is set before we try to activate controllers
+    this.resolveStructuralInitials(materialized, finalOptions.initial, ctx);
+
     if (shouldActivate) {
-      // @ts-ignore
-      rootCtrl.descriptor = desc; // Set descriptor temporarily for verification
-      rootCtrl.verifyDependenciesActive(finalOptions.deps || {});
+      rootCtrl.engineEnable(true);
     }
 
-    // Support root-level feature/mode overrides (common with override() utility)
-    for (const key in finalOptions) {
-      if (
-        key === 'deps' ||
-        key === 'props' ||
-        key === 'features' ||
-        key === 'model' ||
-        key === 'isActive'
-      )
-        continue;
+    return materialized.instance;
+  }
 
-      // Handle features
-      const featDesc = desc.features[key];
-      if (featDesc) {
-        const featConfig = finalOptions[key];
-        const featOffset = materialized.offset + featDesc.offset;
-        const featInstance = ctx.memory[featOffset];
-        const featModelDesc = featDesc.descriptor;
-        this.injectDependencies(
-          { instance: featInstance, offset: featOffset, descriptor: featModelDesc },
-          featConfig.deps || featConfig.props || featConfig,
-          featModelDesc,
-          ctx,
-        );
+  private resolveStructuralInitials(
+    target: MaterializedModel,
+    initial: any,
+    ctx: MaterializationContext,
+  ): void {
+    const desc = target.descriptor;
+
+    for (const unionManager of desc.unionManagers) {
+      const managerApi = ctx.managersCache.get(target.offset)?.modes?.[unionManager.key];
+      if (managerApi) {
+        const initialVariant =
+          typeof initial === 'string'
+            ? initial
+            : initial?.[unionManager.key];
+        // Only update if we have a specific initial value to set
+        if (initialVariant !== undefined && initialVariant !== managerApi.$current.getState()) {
+          managerApi.set(initialVariant);
+        }
       }
+    }
 
-      // Handle modes
-      const modeDesc = desc.modes[key];
-      if (modeDesc) {
-        const groupConfig = finalOptions[key];
-        for (const caseName in groupConfig) {
-          const caseDesc = modeDesc.cases[caseName];
-          if (caseDesc) {
-            const caseConfig = groupConfig[caseName];
-            const caseOffset = materialized.offset + caseDesc.offset;
-            const caseInstance = ctx.memory[caseOffset];
-            const caseModelDesc = caseDesc.descriptor;
-            this.injectDependencies(
-              { instance: caseInstance, offset: caseOffset, descriptor: caseModelDesc },
-              caseConfig.deps || caseConfig.props || caseConfig,
-              caseModelDesc,
-              ctx,
-            );
+    for (const groupManager of desc.groupManagers) {
+      const managerApi = ctx.managersCache.get(target.offset)?.features?.[groupManager.key];
+      if (managerApi) {
+        const initialMembers =
+          typeof initial === 'object' && initial !== null && !Array.isArray(initial)
+            ? initial[groupManager.key]
+            : Array.isArray(initial)
+              ? initial
+              : undefined;
+        // Only update if we have a specific initial value to set
+        if (initialMembers !== undefined) {
+          const currentSet = managerApi.$current.getState();
+          const targetSet = Array.isArray(initialMembers)
+            ? new Set(initialMembers)
+            : initialMembers === true
+              ? new Set(Object.keys(groupManager.members))
+              : initialMembers === false
+                ? new Set<string>()
+                : new Set<string>();
+          
+          // Compare Sets properly to determine if we need to update
+          const needsUpdate =
+            targetSet.size !== currentSet.size ||
+            ![...targetSet].every(key => currentSet.has(key));
+          
+          if (needsUpdate) {
+            if (Array.isArray(initialMembers)) {
+              for (const key of initialMembers) managerApi.enable(key);
+            } else if (initialMembers === true) {
+              managerApi.all(true);
+            } else if (initialMembers === false) {
+              managerApi.all(false);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private injectDependenciesRecursive(
+    target: MaterializedModel,
+    config: any,
+    descriptor: ModelDescriptor,
+    ctx: MaterializationContext,
+    childKey: string | null,
+  ): void {
+    // 1. Resolve and inject into units
+    for (const key in descriptor.props) {
+      const prop = descriptor.props[key];
+      if (prop.isDep) {
+        const injected = this.resolveDependency(key, childKey, config);
+        if (injected !== undefined) {
+          const offset = target.offset + prop.offset;
+          if ((prop.kind === 'store' || prop.kind === 'storeWritable') && !is.unit(injected)) {
+            const ctrl = ctx.controllersCache.get(target.offset);
+            const rawStore = createStore(injected, {
+              name: key,
+              sid: `apex:dep:${target.offset}:${key}`,
+            });
+            const proxy = safeUnit(rawStore, ctrl, prop.direction === 'bi');
+            (proxy as any)[RAW_UNIT] = rawStore;
+            ctx.memory[offset] = proxy;
+          } else {
+            ctx.memory[offset] = injected;
           }
         }
       }
     }
 
-    // V2.0: Deep Injection for features
-    if (finalOptions && typeof finalOptions === 'object' && 'features' in finalOptions) {
-      const features = finalOptions.features;
-      for (const featKey in features) {
-        const featConfig = features[featKey];
-        const featDesc = desc.features[featKey];
-        if (featDesc && featConfig && typeof featConfig === 'object') {
-          const featOffset = materialized.offset + featDesc.offset;
-          const featInstance = ctx.memory[featOffset];
-          const featModelDesc = featDesc.descriptor;
-          this.injectDependencies(
-            { instance: featInstance, offset: featOffset, descriptor: featModelDesc },
-            featConfig.deps || featConfig.props || featConfig,
-            featModelDesc,
-            ctx,
-          );
-        }
+    // 2. Recurse into Child Models (Static Features)
+    for (const key in descriptor.props) {
+      const prop = descriptor.props[key];
+      if (prop.kind === 'model' && prop.model) {
+        const childOffset = target.offset + prop.offset;
+        const childInstance = ctx.memory[childOffset];
+        const childDesc = (prop.model as any).$descriptor;
+        this.injectDependenciesRecursive(
+          { instance: childInstance, offset: childOffset, descriptor: childDesc },
+          config,
+          childDesc,
+          ctx,
+          key,
+        );
       }
     }
 
-    // Support for explicit 'props' override or legacy direct options
-    const explicitProps = finalOptions.props;
-    if (explicitProps) {
-      this.injectDependencies(materialized, explicitProps, desc, ctx);
-    } else if (finalOptions !== options && finalOptions.model) {
-      // It's a config object, but no explicit props. Already handled deps.
-    } else if (options) {
-      // It's the model + options pattern. If options has no 'deps', assume direct props (Legacy)
-      if (!options.deps) {
-        this.injectDependencies(materialized, options, desc, ctx);
+    // 3. Recurse into Union Variants
+    for (const manager of descriptor.unionManagers) {
+      for (const vKey in manager.variants) {
+        const variant = manager.variants[vKey];
+        const vOffset = target.offset + variant.offset;
+        const vInstance = ctx.memory[vOffset];
+        this.injectDependenciesRecursive(
+          { instance: vInstance, offset: vOffset, descriptor: variant.descriptor },
+          config,
+          variant.descriptor,
+          ctx,
+          vKey,
+        );
       }
     }
 
-    // Wire impl logic recursively after injection
-    this.wireImplRecursive(modelDef, materialized.instance, 0, ctx);
-
-    // Active by Default in v2.0
-    if (shouldActivate) {
-      // Force synchronous enable for the root model to ensure impl runs immediately
-      rootCtrl.engineEnable(true);
+    // 4. Recurse into Group Members
+    for (const manager of descriptor.groupManagers) {
+      for (const mKey in manager.members) {
+        const member = manager.members[mKey];
+        const mOffset = target.offset + member.offset;
+        const mInstance = ctx.memory[mOffset];
+        this.injectDependenciesRecursive(
+          { instance: mInstance, offset: mOffset, descriptor: member.descriptor },
+          config,
+          member.descriptor,
+          ctx,
+          mKey,
+        );
+      }
     }
+  }
 
-    return materialized.instance;
+  private resolveDependency(reqName: string, childKey: string | null, config: any): any {
+    if (childKey && config.deps?.[childKey]?.[reqName]) return config.deps[childKey][reqName];
+    if (config.deps?.[reqName]) return config.deps[reqName];
+    if (config.sharedDeps?.[reqName]) return config.sharedDeps[reqName];
+    if (config.props?.[reqName]) return config.props[reqName];
+    return undefined;
   }
 
   private enqueueEnable(ctrl: LifecycleCtrl) {
@@ -247,8 +322,6 @@ export class Factory {
 
   private drainQueue() {
     if (this.isDraining) return;
-    // Linearization: If a impl is already in progress, wait for it to finish.
-    // The finally block in engineEnable will trigger the next drain.
     if (_INTERNALS.isQueueProcessing) return;
 
     this.isDraining = true;
@@ -268,18 +341,11 @@ export class Factory {
     offset: number,
     ctrl: any,
   ): MaterializedModel {
-    const desc = modelDef.$descriptor;
+    const desc = (modelDef as any).$descriptor;
+    ctrl.descriptor = desc;
     ctx.controllersCache.set(offset, ctrl);
 
     this.materializeApi(modelDef, ctx, offset, ctrl);
-
-    if (modelDef._config.features) {
-      this.materializeFeatures(modelDef, ctx, offset, ctrl);
-    }
-
-    if (modelDef._config.modes) {
-      this.materializeModes(modelDef, ctx, offset, ctrl);
-    }
 
     const instance = new desc.AccessorClass(ctx.memory, offset, ctrl);
 
@@ -296,12 +362,12 @@ export class Factory {
     offset: number,
     ctx: MaterializationContext,
   ): void {
-    const desc = modelDef.$descriptor;
+    const desc = (modelDef as any).$descriptor;
 
-    // Wire this level
-    this.wireImpl(modelDef, instance, offset, ctx);
+    // Post-order traversal (Bottom-up wiring)
+    // We recurse into children FIRST, so that their implFns are attached
+    // BEFORE the parent attempts to enable them during its Initial Sweep.
 
-    // Recurse into nested models in API
     for (const key in desc.props) {
       const propDef = desc.props[key];
       if (propDef.kind === 'model' && propDef.model) {
@@ -313,40 +379,34 @@ export class Factory {
       }
     }
 
-    // Recurse into features
-    const config = modelDef._config;
-    for (const key in config.features) {
-      const featureDef = config.features[key];
-      const featureDesc = desc.features[key];
-      const featureOffset = offset + featureDesc.offset;
-      const featureInstance = ctx.memory[featureOffset];
-      const isDynamic = featureDef && typeof featureDef === 'object' && '__type' in featureDef;
-      const featureModel = isDynamic ? featureDef.model : featureDef;
-
-      if (featureInstance && featureModel) {
-        this.wireImplRecursive(featureModel, featureInstance, featureOffset, ctx);
-      }
-    }
-
-    // Recurse into modes
-    for (const groupName in config.modes) {
-      const groupDesc = desc.modes[groupName];
-      for (const caseName in groupDesc.cases) {
-        const caseDesc = groupDesc.cases[caseName];
-        const caseOffset = offset + caseDesc.offset;
-        const groupConfig = config.modes[groupName];
-        const modeCase = groupConfig[caseName];
-        const modeModel =
-          modeCase && typeof modeCase === 'object' && 'model' in modeCase
-            ? modeCase.model
-            : modeCase;
-        const caseInstance = ctx.memory[caseOffset];
-
-        if (caseInstance && modeModel) {
-          this.wireImplRecursive(modeModel, caseInstance, caseOffset, ctx);
+    for (const manager of desc.unionManagers) {
+      const unionDef = (desc.props[manager.key] as any).union;
+      for (const vKey in manager.variants) {
+        const variant = manager.variants[vKey];
+        const vOffset = offset + variant.offset;
+        const vInstance = ctx.memory[vOffset];
+        const vModelDef = unionDef.variants[vKey];
+        if (vInstance && vModelDef) {
+          this.wireImplRecursive(vModelDef, vInstance, vOffset, ctx);
         }
       }
     }
+
+    for (const manager of desc.groupManagers) {
+      const groupDef = (desc.props[manager.key] as any).group;
+      for (const mKey in manager.members) {
+        const member = manager.members[mKey];
+        const mOffset = offset + member.offset;
+        const mInstance = ctx.memory[mOffset];
+        const mModelDef = groupDef.members[mKey];
+        if (mInstance && mModelDef) {
+          this.wireImplRecursive(mModelDef, mInstance, mOffset, ctx);
+        }
+      }
+    }
+
+    // Now wire self (Parent), which triggers the Initial Sweep of children
+    this.wireImpl(modelDef, instance, offset, ctx);
   }
 
   private materializeApi(
@@ -355,94 +415,145 @@ export class Factory {
     offset: number,
     ctrl: any,
   ): void {
-    const desc = modelDef.$descriptor;
+    const desc = (modelDef as any).$descriptor;
     for (const key in desc.props) {
       const propDef = desc.props[key];
+      const absOffset = offset + propDef.offset;
+
       if (propDef.kind === 'model' && propDef.model) {
         const nestedModel = propDef.model;
-        const nestedDesc = nestedModel.$descriptor;
-        const nestedOffset = offset + propDef.offset;
+        const nestedDesc = (nestedModel as any).$descriptor;
         const nestedCtrl = new LifecycleCtrl(`${ctrl.name}.${key}`, ctrl.isActive);
-
-        this.materializeModel(nestedModel, ctx, nestedOffset, nestedCtrl);
-        const nestedInstance = new nestedDesc.AccessorClass(ctx.memory, nestedOffset, nestedCtrl);
-        ctx.memory[nestedOffset] = nestedInstance;
-
-        // Waterfall linkage
         ctrl.addChild(nestedCtrl);
+
+        this.materializeModel(nestedModel, ctx, absOffset, nestedCtrl);
+        const nestedInstance = new nestedDesc.AccessorClass(ctx.memory, absOffset, nestedCtrl);
+        ctx.memory[absOffset] = nestedInstance;
+      } else if (propDef.kind === 'union' && propDef.union) {
+        this.materializeUnion(key, propDef.union, offset, ctx, ctrl);
+      } else if (propDef.kind === 'group' && propDef.group) {
+        this.materializeGroup(key, propDef.group, offset, ctx, ctrl);
       } else {
-        this.createPrimitiveUnit(propDef, offset + propDef.offset, ctx, ctrl);
+        this.createPrimitiveUnit(propDef, absOffset, ctx, ctrl);
       }
     }
   }
 
-  private materializeFeatures(
-    modelDef: AnyModel,
-    ctx: MaterializationContext,
+  private materializeUnion(
+    key: string,
+    union: any,
     offset: number,
+    ctx: MaterializationContext,
     ctrl: any,
   ): void {
-    const desc = modelDef.$descriptor;
-    const config = modelDef._config;
+    const modelDesc = ctrl.descriptor as ModelDescriptor;
+    const managerMeta = modelDesc.unionManagers.find((m) => m.key === key)!;
+    const controllers = (ctx.memory as any)[CONTROLLERS_SYM];
+    
+    // Use override initial if provided, otherwise fall back to meta.initial
+    const overrideInitial = ctx.overrideInitials?.[key];
+    const effectiveInitial = overrideInitial !== undefined
+      ? overrideInitial
+      : managerMeta.initial;
 
-    for (const key in config.features) {
-      const featureDef = config.features[key];
-      const featureDesc = desc.features[key];
-      const featureOffset = offset + featureDesc.offset;
+    for (const vKey in managerMeta.variants) {
+      const variant = managerMeta.variants[vKey];
+      const vOffset = offset + variant.offset;
+      // Initialize controller with correct active state
+      // This ensures $active store starts with correct value
+      const isActive = vKey === effectiveInitial;
+      const vCtrl = new LifecycleCtrl(`${ctrl.name}.${key}.${vKey}`, isActive);
+      controllers.set(vOffset, vCtrl);
 
-      const isDynamic = featureDef && typeof featureDef === 'object' && '__type' in featureDef;
-      // Static features: only root-level get autoEnable=true (lazy nesting)
-      // Dynamic features: need initial: true for autoEnable
-      const autoEnable =
-        (!isDynamic && ctrl.isRoot) || (isDynamic && (featureDef as any).initial === true);
-      const featureCtrl = new LifecycleCtrl(`feature.${key}`, autoEnable);
-      ctrl.addChild(featureCtrl, autoEnable);
+      const vModel = union.variants[vKey];
+      this.materializeModel(vModel, ctx, vOffset, vCtrl);
+      const vInstance = new variant.descriptor.AccessorClass(ctx.memory, vOffset, vCtrl);
+      ctx.memory[vOffset] = vInstance;
 
-      const featureModel = isDynamic ? featureDef.model : featureDef;
-      this.materializeModel(featureModel, ctx, featureOffset, featureCtrl);
-
-      const featureInstance = new featureDesc.descriptor.AccessorClass(
-        ctx.memory,
-        featureOffset,
-        featureCtrl,
-      );
-      ctx.memory[featureOffset] = featureInstance;
+      // Add variant as child to parent controller
+      // For initially active variants, use autoEnable=true so they're enabled when parent is enabled
+      // For inactive variants, use autoEnable=false to match the initial state
+      // Note: All variants need to be enabled at least once to run their impl functions
+      // This is a design choice - we enable all variants to support shared deps
+      // BUT: We need the union manager to control which variant is actually active
+      // The union manager's sample connections will disable the inactive ones
+      ctrl.addChild(vCtrl, false);
     }
   }
 
-  private materializeModes(
-    modelDef: AnyModel,
-    ctx: MaterializationContext,
+  private materializeGroup(
+    key: string,
+    group: any,
     offset: number,
+    ctx: MaterializationContext,
     ctrl: any,
   ): void {
-    const desc = modelDef.$descriptor;
-    const config = modelDef._config;
-    // @ts-ignore
-    const controllers = ctx.memory[CONTROLLERS_SYM];
-
-    for (const groupName in config.modes) {
-      const groupDesc = desc.modes[groupName];
-      for (const caseName in groupDesc.cases) {
-        const caseDesc = groupDesc.cases[caseName];
-        const caseOffset = offset + caseDesc.offset;
-        const caseCtrl = new LifecycleCtrl(`${groupName}.${caseName}`, false);
-        // ctrl.addChild(caseCtrl); // Modes are governed by Manager, not Waterfall
-
-        // Store case controller in controllers map so it can be retrieved for mode manager
-        controllers.set(caseOffset, caseCtrl);
-
-        const groupConfig = config.modes[groupName];
-        const modeCase = groupConfig[caseName];
-        const modeModel =
-          modeCase && typeof modeCase === 'object' && 'model' in modeCase
-            ? modeCase.model
-            : modeCase;
-
-        const materialized = this.materializeModel(modeModel, ctx, caseOffset, caseCtrl);
-        ctx.memory[caseOffset] = materialized.instance;
-      }
+    const modelDesc = ctrl.descriptor as ModelDescriptor;
+    const managerMeta = modelDesc.groupManagers.find((m) => m.key === key)!;
+    const controllers = (ctx.memory as any)[CONTROLLERS_SYM];
+    
+    // Use override initial if provided, otherwise fall back to meta.initial
+    let overrideInitial = ctx.overrideInitials?.[key];
+    
+    // Support direct form for single group: initial: ['A', 'B'] instead of { u: ['A', 'B'] }
+    if (overrideInitial === undefined && ctx.overrideInitials && Array.isArray(ctx.overrideInitials)) {
+      overrideInitial = ctx.overrideInitials;
     }
+    
+    // Support direct form for null: initial: null instead of { u: null }
+    if (overrideInitial === undefined && ctx.overrideInitials === null) {
+      overrideInitial = null;
+    }
+    
+    const effectiveInitial = overrideInitial !== undefined
+      ? overrideInitial
+      : managerMeta.initial;
+    
+    // Convert effectiveInitial to Set for easy checking
+    const effectiveInitialSet = Array.isArray(effectiveInitial)
+      ? new Set(effectiveInitial)
+      : effectiveInitial === true
+        ? new Set(Object.keys(managerMeta.members))
+        : effectiveInitial === false || effectiveInitial === null
+          ? new Set<string>()
+          : new Set<string>();
+
+    for (const mKey in managerMeta.members) {
+      const member = managerMeta.members[mKey];
+      const mOffset = offset + member.offset;
+      // Initialize controller with correct active state
+      // This ensures $active store starts with correct value
+      const isActive = effectiveInitialSet.has(mKey);
+      const mCtrl = new LifecycleCtrl(`${ctrl.name}.${key}.${mKey}`, isActive);
+      controllers.set(mOffset, mCtrl);
+
+      const mModel = group.members[mKey];
+      this.materializeModel(mModel, ctx, mOffset, mCtrl);
+      const mInstance = new member.descriptor.AccessorClass(ctx.memory, mOffset, mCtrl);
+      ctx.memory[mOffset] = mInstance;
+
+      // Add member as child to parent controller
+      // For initially active members, use autoEnable=true so they're enabled when parent is enabled
+      // For inactive members, use autoEnable=false to match the initial state
+      // Note: All members need to be enabled at least once to run their impl functions
+      // This is a design choice - we enable all members to support shared deps
+      ctrl.addChild(mCtrl, false);
+    }
+    
+    // Store effectiveInitial for createGroupManager to use
+    // This ensures the Initial Sweep uses the same initial state as materialization
+    if (!ctx.managersCache.has(offset)) {
+      ctx.managersCache.set(offset, {});
+    }
+    const existingApis = ctx.managersCache.get(offset)!;
+    console.log('[materializeGroup] Storing at offset:', offset, 'key:', key, 'effectiveInitial:', effectiveInitial);
+    ctx.managersCache.set(offset, {
+      ...existingApis,
+      _effectiveGroupInitials: {
+        ...(existingApis._effectiveGroupInitials || {}),
+        [key]: effectiveInitial,
+      },
+    });
   }
 
   private wireImpl(
@@ -451,58 +562,62 @@ export class Factory {
     offset: number,
     ctx: MaterializationContext,
   ): void {
-    const desc = modelDef.$descriptor;
-    const config = modelDef._config;
+    const desc = (modelDef as any).$descriptor;
+    const config = (modelDef as any)._config;
+    if (!config) return;
 
     try {
       setConstructionDepth(1);
-      const managerApis: any = { modes: {}, features: {} };
+      const managerApis: any = { api: {} };
 
-      // Create mode managers (v2 Switchboard)
-      for (const modeMetadata of desc.modeManagers) {
-        managerApis.modes[modeMetadata.groupName] = this.createModeManager(
-          modeMetadata,
+      // Initialize if not present (crucial for recursive post-order traversal)
+      if (!ctx.managersCache.has(offset)) {
+        ctx.managersCache.set(offset, {});
+      }
+      const existingApis = ctx.managersCache.get(offset)!;
+      // Merge with existing (if any)
+      managerApis.modes = { ...(existingApis.modes || {}) };
+      managerApis.features = { ...(existingApis.features || {}) };
+
+      for (const meta of desc.unionManagers) {
+        managerApis.modes[meta.key] = this.createUnionManager(
+          meta,
           offset,
           ctx,
-          desc,
           instance.ctrl,
         );
       }
 
-      // Create feature managers
-      for (const featureMetadata of desc.featureManagers) {
-        if (featureMetadata.type === 'dynamic') {
-          const featDesc = desc.features[featureMetadata.key];
-          managerApis.features[featureMetadata.key] = this.createFeatureManager(
-            featureMetadata,
-            featDesc.offset,
-            ctx,
-          );
-        }
+      for (const meta of desc.groupManagers) {
+        managerApis.features[meta.key] = this.createGroupManager(
+          meta,
+          offset,
+          ctx,
+          instance.ctrl,
+        );
       }
 
       ctx.managersCache.set(offset, managerApis);
 
       const depsObj: any = {};
-      if (config.deps) {
-        for (const key in config.deps) depsObj[key] = instance[key];
+      // Include both instance-specific deps and sharedDeps
+      const allDeps = { ...config.deps, ...config.sharedDeps };
+      // Track which deps are shared
+      const sharedDepsSet = new Set(config.sharedDeps ? Object.keys(config.sharedDeps) : []);
+      if (allDeps) {
+        for (const key in allDeps) {
+          const unit = instance[key];
+          // Unwrap safeUnit proxy for Effector internal compatibility
+          depsObj[key] = unit?.[RAW_UNIT] || unit;
+        }
       }
 
       const apiObj: any = {};
       if (config.api) {
         for (const key in config.api) {
           const unit = instance[key];
-          // Provide RAW unit to impl for writability
           apiObj[key] = unit?.[RAW_UNIT] || unit;
         }
-      }
-
-      // Flatten modes and features into API object
-      for (const groupName in desc.modes) {
-        apiObj[groupName] = instance[groupName];
-      }
-      for (const featKey in desc.features) {
-        apiObj[featKey] = instance[featKey];
       }
 
       const mounted = createEvent<void>();
@@ -519,6 +634,10 @@ export class Factory {
         mounted,
       };
 
+      // Note: Shared deps connections are automatically scoped by withRegion(scope)
+      // in engineEnable. When a variant is disabled, clearNode(scope) removes all
+      // connections created during impl execution.
+
       const implFn = () => {
         const res = config.impl ? config.impl(context) : undefined;
         mounted();
@@ -526,18 +645,13 @@ export class Factory {
         if (typeof res === 'function') {
           instance.ctrl.registerCleanup(res);
         } else if (res && typeof res === 'object' && !('__LOCK__' in res)) {
-          if (typeof res.cleanup === 'function') {
-            instance.ctrl.registerCleanup(res.cleanup);
-          }
-          if (typeof res.destroy === 'function') {
-            instance.ctrl.registerCleanup(res.destroy);
-          }
+          if (typeof res.cleanup === 'function') instance.ctrl.registerCleanup(res.cleanup);
+          if (typeof res.destroy === 'function') instance.ctrl.registerCleanup(res.destroy);
           for (const key in res) {
             const val = res[key];
             const allocated = instance[key];
             const propDef = desc.props[key];
 
-            // 1. Reactive Continuity: If it's a store or event, wire the new one to the old one.
             if (propDef && allocated && val && allocated !== val) {
               const isStore = propDef.kind === 'store' || propDef.kind === 'storeWritable';
               const isEvent =
@@ -547,36 +661,24 @@ export class Factory {
 
               if (isStore && is.store(val) && is.store(allocated)) {
                 sample({
-                  // @ts-ignore
                   clock: (val as any)[RAW_UNIT] || val,
-                  target: (allocated as any)[RAW_UNIT] || allocated,
-                });
+                  target: (allocated as any)[RAW_UNIT] || (allocated as any),
+                } as any);
               } else if (isEvent && is.event(val) && is.event(allocated)) {
                 sample({
-                  // @ts-ignore
                   clock: (val as any)[RAW_UNIT] || val,
-                  target: (allocated as any)[RAW_UNIT] || allocated,
-                });
+                  target: (allocated as any)[RAW_UNIT] || (allocated as any),
+                } as any);
               }
             }
 
-            // 2. API Override: Use shadowing on the instance to ensure the API returns the new value.
             Object.defineProperty(instance, key, {
               value: val,
               enumerable: true,
               configurable: true,
               writable: true,
             });
-
-            // 3. Memory Update: Ensure underlying memory is consistent.
-            if (propDef) {
-              ctx.memory[offset + propDef.offset] = val;
-            } else {
-              const featDesc = desc.features[key];
-              if (featDesc) {
-                ctx.memory[offset + featDesc.offset] = val;
-              }
-            }
+            if (propDef) ctx.memory[offset + propDef.offset] = val;
           }
         }
       };
@@ -588,101 +690,171 @@ export class Factory {
         offset,
         desc,
         ctx.managersCache,
+        sharedDepsSet,
       );
     } finally {
       setConstructionDepth(0);
     }
   }
 
-  private createModeManager(
-    metadata: any,
+  private createUnionManager(
+    meta: UnionManagerMetadata,
     offset: number,
     ctx: MaterializationContext,
-    desc: ModelDescriptor,
     ownerCtrl: LifecycleCtrl,
   ): any {
     const setMode = createEvent<string | null>();
-    const $current = createStore<string | null>(null);
-    const changed = createEvent<{ from: string; to: string }>();
-
-    const transition = sample({
-      clock: setMode,
-      source: $current,
-      filter: (current, next) =>
-        current !== next && (next === null || metadata.cases.includes(next)),
-      fn: (current, next) => ({ from: current, to: next }),
+    // Get the initial variant that was already used in materializeUnion
+    // Handle both object form { u: 'A' } and primitive form 'A' (for single union)
+    let initialOverride = ctx.overrideInitials?.[meta.key];
+    // If overrideInitials is a primitive (not an object), use it directly for single unions
+    if (initialOverride === undefined && ctx.overrideInitials && typeof ctx.overrideInitials !== 'object') {
+      initialOverride = ctx.overrideInitials;
+    }
+    const initialVariant = initialOverride !== undefined
+      ? initialOverride
+      : meta.initial === undefined ? null : meta.initial;
+    const $current = createStore<string | null>(initialVariant, {
+      sid: `apex:union:${offset}:${meta.key}:$current`,
     });
 
-    // State Update (Must be FIRST to break loops)
-    sample({
-      clock: transition,
-      fn: ({ to }) => to,
-      target: $current,
-    });
-
+    // Initial Sweep: Enable all variants once to run their impl and set up connections.
+    // This ensures that shared dependencies connections are created in sharedScope.
+    // We do this BEFORE setting up the switcher logic to avoid race conditions.
     const controllersMap = (ctx.memory as any)[CONTROLLERS_SYM];
+    for (const vKey in meta.variants) {
+      const variant = meta.variants[vKey];
+      const vCtrl = controllersMap.get(offset + variant.offset) as LifecycleCtrl;
+      vCtrl.engineEnable(true);
+    }
 
-    for (const caseName of metadata.cases) {
-      const caseMeta = desc.modes[metadata.groupName].cases[caseName];
-      const caseCtrl = controllersMap?.get(offset + caseMeta.offset) as LifecycleCtrl;
+    // Now disable all except the initial one.
+    // This ensures that only the intended initial variant is active.
+    for (const vKey in meta.variants) {
+      if (vKey !== initialVariant) {
+        const variant = meta.variants[vKey];
+        const vCtrl = controllersMap.get(offset + variant.offset) as LifecycleCtrl;
+        console.log('[createUnionManager] Disabling non-initial variant:', vKey, 'isActive before:', vCtrl.isActive);
+        vCtrl.engineDisable();
+        console.log('[createUnionManager] Disabled non-initial variant:', vKey, 'isActive after:', vCtrl.isActive);
+      }
+    }
 
-      // Sync case.enable -> setMode
+    for (const vKey in meta.variants) {
+      const variant = meta.variants[vKey];
+      const vCtrl = controllersMap.get(offset + variant.offset) as LifecycleCtrl;
+
       sample({
-        clock: caseCtrl.enable,
-        source: $current,
-        filter: (curr) => curr !== caseName,
-        fn: () => caseName,
-        target: setMode,
+        clock: setMode,
+        filter: (next) => next === vKey,
+        target: vCtrl.enable,
+      });
+      sample({
+        clock: setMode,
+        filter: (next) => next !== vKey,
+        target: vCtrl.disable,
       });
 
-      // Sync transition -> disable old case
       sample({
-        clock: transition,
-        filter: ({ from }) => from === caseName,
-        target: caseCtrl.disable,
-      });
-
-      // Sync transition -> enable new case
-      sample({
-        clock: transition,
-        filter: ({ to }) => to === caseName,
-        target: caseCtrl.enable,
+        clock: vCtrl.isActiveStore,
+        filter: (active) => active,
+        fn: () => vKey,
+        target: $current,
       });
     }
 
-    // Changed Event
-    sample({
-      clock: transition,
-      filter: ({ from, to }) => from !== null && to !== null,
-      fn: ({ from, to }) => ({ from: from!, to: to! }),
-      target: changed,
-    });
+    sample({ clock: setMode, target: $current });
+    sample({ clock: ownerCtrl.disable, fn: () => null, target: setMode });
 
-    // Cleanup: Reset mode group when owner is deactivated
-    sample({
-      clock: ownerCtrl.disable,
-      fn: () => null,
-      target: setMode,
-    });
-
-    return { $current, setMode, changed };
+    return { $current, set: setMode };
   }
 
-  private createFeatureManager(
-    metadata: any,
-    _featureOffset: number,
-    _ctx: MaterializationContext,
+  private createGroupManager(
+    meta: GroupManagerMetadata,
+    offset: number,
+    ctx: MaterializationContext,
+    ownerCtrl: LifecycleCtrl,
   ): any {
-    const initial = metadata.initial ?? false;
-    const $active = createStore<boolean>(initial);
-    const enable = createEvent<void>(),
-      disable = createEvent<void>(),
-      toggle = createEvent<void>();
-    $active
-      .on(enable, () => true)
-      .on(disable, () => false)
-      .on(toggle, (s: boolean) => !s);
-    return { $active, enable, disable, toggle };
+    // Get the effective initial from the cache (set by materializeGroup)
+    // This ensures we use the same initial state that was used during materialization
+    const cachedApis = ctx.managersCache.get(offset);
+    let effectiveInitial = cachedApis?._effectiveGroupInitials?.[meta.key];
+    
+    // Support direct form for single group: initial: ['A', 'B'] instead of { u: ['A', 'B'] }
+    if (effectiveInitial === undefined && ctx.overrideInitials && Array.isArray(ctx.overrideInitials)) {
+      effectiveInitial = ctx.overrideInitials;
+    }
+    
+    // Support direct form for null: initial: null instead of { u: null }
+    if (effectiveInitial === undefined && ctx.overrideInitials === null) {
+      effectiveInitial = null;
+    }
+    
+    console.log('[createGroupManager] offset:', offset, 'meta.key:', meta.key, 'effectiveInitial:', effectiveInitial, 'cached:', cachedApis?._effectiveGroupInitials);
+    
+    // Compute initialMembers from effectiveInitial
+    const initialMembers = Array.isArray(effectiveInitial)
+      ? new Set(effectiveInitial)
+      : effectiveInitial === true
+        ? new Set(Object.keys(meta.members))
+        : effectiveInitial === null || effectiveInitial === false
+          ? new Set<string>()
+          : Array.isArray(meta.initial)
+            ? new Set(meta.initial)
+            : meta.initial === true
+              ? new Set(Object.keys(meta.members))
+              : new Set<string>();
+    const $current = createStore<Set<string>>(initialMembers, {
+      sid: `apex:group:${offset}:${meta.key}:$current`,
+    });
+    const enable = createEvent<string>();
+    const disable = createEvent<string>();
+    const toggle = createEvent<string>();
+    const all = createEvent<boolean>();
+
+    const controllersMap = (ctx.memory as any)[CONTROLLERS_SYM];
+
+    // Initial Sweep: Enable all members once to run their impl and set up connections.
+    for (const mKey in meta.members) {
+      const member = meta.members[mKey];
+      const mCtrl = controllersMap.get(offset + member.offset) as LifecycleCtrl;
+      mCtrl.engineEnable(true);
+    }
+
+    // Now disable the ones that shouldn't be active.
+    for (const mKey in meta.members) {
+      if (!initialMembers.has(mKey)) {
+        const member = meta.members[mKey];
+        const mCtrl = controllersMap.get(offset + member.offset) as LifecycleCtrl;
+        mCtrl.engineDisable();
+      }
+    }
+
+    for (const mKey in meta.members) {
+      const member = meta.members[mKey];
+      const mCtrl = controllersMap.get(offset + member.offset) as LifecycleCtrl;
+
+      sample({ clock: enable, filter: (key) => key === mKey, target: mCtrl.enable });
+      sample({ clock: disable, filter: (key) => key === mKey, target: mCtrl.disable });
+      sample({ clock: toggle, filter: (key) => key === mKey, target: mCtrl.toggle });
+
+      sample({ clock: all, filter: (v) => v === true, target: mCtrl.enable });
+      sample({ clock: all, filter: (v) => v === false, target: mCtrl.disable });
+
+      sample({
+        clock: mCtrl.isActiveStore,
+        source: $current,
+        fn: (set, active) => {
+          const next = new Set(set);
+          if (active) next.add(mKey);
+          else next.delete(mKey);
+          return next;
+        },
+        target: $current,
+      });
+    }
+
+    return { $current, enable, disable, toggle, all };
   }
 
   private injectDependencies(
@@ -691,27 +863,39 @@ export class Factory {
     descriptor: ModelDescriptor,
     ctx: MaterializationContext,
   ): void {
+    // Track shared deps to use the parent controller instead of creating new stores
+    const sharedDeps = (ctx.config && (ctx.config as any).sharedDeps) || {};
+
     for (const key in dependencies) {
       const propDef = descriptor.props[key];
       if (propDef) {
         const injected = dependencies[key];
         const offset = target.offset + propDef.offset;
-
-        // Support for injecting raw values into stores (Specialization)
         if ((propDef.kind === 'store' || propDef.kind === 'storeWritable') && !is.unit(injected)) {
           const ctrl = ctx.controllersCache.get(target.offset);
-          const rawStore = createStore(injected, { name: key });
+
+          // Check if this dependency is shared (from sharedDeps)
+          // If so, we should NOT create a new store but instead inject
+          // the existing shared store reference at the parent level
+          const isSharedDep = sharedDeps[key];
+
+          if (isSharedDep) {
+            // Shared dependency: use parent's controller, don't create a new store
+            // For debugging: log shared dependency injection
+            ctx.memory[offset] = injected;
+            continue;
+          }
+
+          // Regular dependency: create a new store with variant's controller
+          const rawStore = createStore(injected, {
+            name: key,
+            sid: `apex:inject:${target.offset}:${key}`,
+          });
           const proxy = safeUnit(rawStore, ctrl, propDef.direction === 'bi');
           (proxy as any)[RAW_UNIT] = rawStore;
           ctx.memory[offset] = proxy;
           continue;
         }
-
-        // Nominal Validation for Model dependencies
-        if (propDef.kind === 'model' && propDef.model) {
-          // TODO: Meticulous symbolic branding check
-        }
-
         ctx.memory[offset] = injected;
       }
     }
@@ -731,10 +915,11 @@ export class Factory {
       propDef.kind === 'storeWritable' ||
       propDef.kind === 'derived'
     ) {
-      rawStore = createStore(initialValue, { name: propDef.id });
+      rawStore = createStore(initialValue, {
+        name: propDef.id,
+        sid: `apex:unit:${offset}:${propDef.id}`,
+      });
       unit = guardStore(rawStore, ctrl, propDef.id || 'store');
-
-      // Wire reset logic
       rawStore.on(ctrl.internalReset, () => initialValue);
       rawStore.on(ctrl.teardownTrigger, () => UNREACHABLE);
     } else if (
@@ -762,8 +947,6 @@ export class Factory {
       if (noop) unit = noop;
     }
 
-    // V2.0 Active Defense: Units are now guarded by guardStore/guardAction/etc.
-
     const proxy = safeUnit(unit, ctrl, propDef.direction === 'bi');
     if (rawStore) proxy[RAW_UNIT] = rawStore;
     ctx.memory[offset] = proxy;
@@ -772,9 +955,6 @@ export class Factory {
 
 export const factory = new Factory();
 
-/**
- * create() is the Engine Runtime that instantiates Blueprints.
- */
 export function create<T1 = any, M extends AnyModel = AnyModel, T2 = any, T3 = any>(
   modelOrConfig: M | CreateOptions<M>,
   options?: Omit<CreateOptions<M>, 'model'>,

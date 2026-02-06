@@ -8,8 +8,8 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
       const ModeA = model({ api: { $status: define.store('a') } });
       const ModeB = model({ api: { $status: define.store('b') } });
       const AppModel = model({
-        modes: {
-          nav: { a: ModeA, b: ModeB },
+        api: {
+          nav: define.union(null, { a: ModeA, b: ModeB }),
         },
       });
 
@@ -43,7 +43,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
         },
       });
 
-      const App = model({ modes: { counter: { a: ModeA } } });
+      const App = model({ api: { counter: define.union(null, { a: ModeA }) } });
       const inst = create(App);
 
       unsafeZombieAccess(() => {
@@ -56,7 +56,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
   describe('Mode Activation', () => {
     test('should activate mode via case.__.enable alias', async () => {
       const ModeA = model({ api: { $v: define.store(1) } });
-      const App = model({ modes: { nav: { a: ModeA } } });
+      const App = model({ api: { nav: define.union(null, { a: ModeA }) } });
       const inst = create(App);
       const scope = fork();
 
@@ -70,7 +70,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
 
     test('should deactivate mode group via group.__.setMode(null)', async () => {
       const ModeA = model({ api: { $v: define.store(1) } });
-      const App = model({ modes: { nav: { a: ModeA } } });
+      const App = model({ api: { nav: define.union(null, { a: ModeA }) } });
       const inst = create(App);
       const scope = fork();
 
@@ -86,7 +86,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
     test('should switch modes atomically (old disabled, new enabled)', async () => {
       const ModeA = model({ api: { $v: define.store('a') } });
       const ModeB = model({ api: { $v: define.store('b') } });
-      const App = model({ modes: { nav: { a: ModeA, b: ModeB } } });
+      const App = model({ api: { nav: define.union(null, { a: ModeA, b: ModeB }) } });
       const inst = create(App);
       const scope = fork();
 
@@ -102,7 +102,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
     test('should trigger changed event during transition', async () => {
       const ModeA = model({});
       const ModeB = model({});
-      const App = model({ modes: { nav: { a: ModeA, b: ModeB } } });
+      const App = model({ api: { nav: define.union(null, { a: ModeA, b: ModeB }) } });
       const inst = create(App);
       const scope = fork();
 
@@ -126,7 +126,9 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
           implFn();
         },
       });
-      const App = model({ modes: { nav: { a: ModeA } } });
+      const App = model({
+        api: { nav: define.union(null, { a: ModeA, b: ModeA, c: ModeA, d: ModeA }) },
+      });
       const inst = create(App);
       const scope = fork();
 
@@ -144,7 +146,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
           sample({ clock: api.inc, source: api.$count, fn: (s) => s + 1, target: api.$count });
         },
       });
-      const App = model({ modes: { nav: { a: Counter, b: model({}) } } });
+      const App = model({ api: { nav: define.union(null, { a: Counter, b: model({}) }) } });
       const inst = create(App);
       const scope = fork();
 
@@ -167,8 +169,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
     test('should isolate mode-specific state from parent', async () => {
       const ModeA = model({ api: { $data: define.store('a') } });
       const App = model({
-        api: { $p: define.store('parent') },
-        modes: { nav: { a: ModeA } },
+        api: { $p: define.store('parent'), nav: define.union(null, { a: ModeA }) },
       });
       const inst = create(App);
       const scope = fork();
@@ -184,9 +185,9 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
     test('should support nested mode groups', async () => {
       const SubMode = model({ api: { $v: define.store('sub') } });
       const ParentMode = model({
-        modes: { sub: { s: SubMode } },
+        api: { sub: define.union(null, { s: SubMode }) },
       });
-      const App = model({ modes: { main: { p: ParentMode } } });
+      const App = model({ api: { main: define.union(null, { p: ParentMode }) } });
       const inst = create(App);
       const scope = fork();
 
@@ -200,9 +201,9 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
     test('should support independent multiple mode groups', async () => {
       const M = model({ api: { $v: define.store(1) } });
       const App = model({
-        modes: {
-          g1: { a: M, b: M },
-          g2: { x: M, y: M },
+        api: {
+          g1: define.union(null, { a: M, b: M }),
+          g2: define.union(null, { x: M, y: M }),
         },
       });
       const inst = create(App);
@@ -227,9 +228,9 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
         },
       });
       const ParentMode = model({
-        modes: { sub: { s: SubMode } },
+        api: { sub: define.union(null, { s: SubMode }) },
       });
-      const App = model({ modes: { main: { p: ParentMode } } });
+      const App = model({ api: { main: define.union(null, { p: ParentMode }) } });
       const inst = create(App);
       const scope = fork();
 
@@ -265,7 +266,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
         },
       });
 
-      const App = model({ modes: { nav: { a: ModeA, b: ModeB } } });
+      const App = model({ api: { nav: define.union(null, { a: ModeA, b: ModeB }) } });
       const inst = create(App);
       const scope = fork();
 
@@ -281,7 +282,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
   describe('Mode Error Handling', () => {
     test('should handle invalid mode names in setMode gracefully', async () => {
       const ModeA = model({});
-      const App = model({ modes: { nav: { a: ModeA } } });
+      const App = model({ api: { nav: define.union(null, { a: ModeA }) } });
       const inst = create(App);
       const scope = fork();
 

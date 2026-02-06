@@ -26,7 +26,7 @@ describe('core-apex Memory Leak Suite', () => {
   // Phase B: Feature Accessor Cache Retention
   it('Phase B: should garbage collect parent and child feature instances', async () => {
     const Child = model({ api: { $childValue: define.store(0) } });
-    const Parent = model({ features: { child: Child } });
+    const Parent = model({ api: { child: Child } });
 
     await detectLeak(
       () => create(Parent),
@@ -44,8 +44,8 @@ describe('core-apex Memory Leak Suite', () => {
     const ModeA = model({ api: { $data: define.store('A') } });
     const ModeB = model({ api: { $data: define.store('B') } });
     const Switcher = model({
-      modes: {
-        group: { A: ModeA, B: ModeB },
+      api: {
+        group: define.union('A', { A: ModeA, B: ModeB }),
       },
     });
 
@@ -73,8 +73,8 @@ describe('core-apex Memory Leak Suite', () => {
   // Phase D: Recursive Models
   it('Phase D: should garbage collect deep hierarchies', async () => {
     const Leaf = model({ api: { $value: define.store(0) } });
-    const Branch = model({ features: { leaf: Leaf } });
-    const Root = model({ features: { branch: Branch } });
+    const Branch = model({ api: { leaf: Leaf } });
+    const Root = model({ api: { branch: Branch } });
 
     const instance: any = create(Root);
 
@@ -124,8 +124,8 @@ describe('core-apex Memory Leak Suite', () => {
     const ModeA = model({ api: { $a: define.store(0) } });
     const ModeB = model({ api: { $b: define.store(0) } });
     const Switcher = model({
-      modes: {
-        group: { A: ModeA, B: ModeB },
+      api: {
+        group: define.union(null, { A: ModeA, B: ModeB }),
       },
     });
 
