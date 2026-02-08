@@ -29,6 +29,9 @@ function isModelReference(def: unknown): def is { $descriptor?: any; _config?: a
  * analyzeModel - Performs AOT (Ahead-Of-Time) analysis of a structural definition.
  * 
  * Supports Unified Structural Definition (Unions, Groups, Nested Models).
+ * 
+ * APEX 3.1: Now tracks deferred structural types (unions/groups marked with deferred: true)
+ * that require creation in impl() and returning from the factory function.
  */
 export function analyzeModel(config: ModelConfig<any, any, any> | UnionDefinition | GroupDefinition): ModelDescriptor {
   const safeConfig = (config as any) || {};
@@ -44,6 +47,7 @@ export function analyzeModel(config: ModelConfig<any, any, any> | UnionDefinitio
   const props: Record<string, any> = {};
   const unionManagers: any[] = [];
   const groupManagers: any[] = [];
+  const deferredKeys: string[] = [];
 
   // Analyze deps (Blueprints can declare requirements)
   if (safeConfig.deps) {
@@ -107,6 +111,12 @@ export function analyzeModel(config: ModelConfig<any, any, any> | UnionDefinitio
         }
         propDesc.variants = variants;
         unionManagers.push({ key, variants, initial: def.initial });
+        
+        // APEX 3.1: Track deferred unions
+        if (def.deferred === true) {
+          deferredKeys.push(key);
+          propDesc.deferred = true;
+        }
       }
       else if (kind === 'group') {
         propDesc.group = def;
@@ -119,6 +129,12 @@ export function analyzeModel(config: ModelConfig<any, any, any> | UnionDefinitio
         }
         propDesc.members = members;
         groupManagers.push({ key, members, initial: def.initial });
+        
+        // APEX 3.1: Track deferred groups
+        if (def.deferred === true) {
+          deferredKeys.push(key);
+          propDesc.deferred = true;
+        }
       }
     }
   }
@@ -146,5 +162,6 @@ export function analyzeModel(config: ModelConfig<any, any, any> | UnionDefinitio
     AccessorClass: ModelAccessor,
     unionManagers,
     groupManagers,
+    deferredKeys,
   };
 }

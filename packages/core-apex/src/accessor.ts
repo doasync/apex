@@ -350,7 +350,8 @@ export function defineUnion(prototype: any, key: string, descriptor: any): void 
           const managers = (self.memory as any)[MANAGERS] as ManagersCache;
           const managerApis = managers?.get(self.baseOffset);
           const manager = managerApis?.modes?.[key];
-          return manager || { $current: createStore(null), set: createEvent() };
+          // Fallback must include $active for consistency when manager not yet cached
+          return manager || { $current: createStore(null), set: createEvent(), $active: createStore(false) };
         },
         enumerable: false,
         configurable: true,
@@ -407,6 +408,7 @@ export function defineGroup(prototype: any, key: string, descriptor: any): void 
           const managers = (self.memory as any)[MANAGERS] as ManagersCache;
           const managerApis = managers?.get(self.baseOffset);
           const manager = managerApis?.features?.[key];
+          // Fallback must include $active for consistency when manager not yet cached
           return (
             manager || {
               $current: createStore(new Set()),
@@ -414,6 +416,7 @@ export function defineGroup(prototype: any, key: string, descriptor: any): void 
               disable: createEvent(),
               toggle: createEvent(),
               all: createEvent(),
+              $active: createStore(false),
             }
           );
         },

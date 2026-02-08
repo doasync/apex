@@ -1,8 +1,8 @@
 import { model, define } from '@effector/model-apex';
-import { sample } from 'effector';
+import { sample, createEvent } from 'effector';
 
 /**
- * Losing Model
+ * Losing Model (Apex 3.0 Blueprint)
  * Handles the losing state of the game with intensity-based red color.
  *
  * Dependencies:
@@ -20,22 +20,24 @@ export const losingModel = model({
     $intensity: define.store<number>(0),
     $color: define.store<string>('rgba(255, 0, 0, 0.3)'),
   },
-  impl: ({ deps, api }) => {
+  impl: ({ deps, api, mounted }) => {
     // 1. Score -> Intensity
-    // Max intensity (100) reached at score = -20 (with multiplier 5)
     sample({
-      clock: deps.$score,
-      fn: (score: number) => Math.min(Math.abs(score) * 5, 100),
+      clock: [deps.$score, mounted],
+      source: deps.$score,
+      fn: (score) => {
+        return Math.min(Math.floor(Math.abs(score) * (100 / 90)), 100);
+      },
       target: api.$intensity,
     });
 
-    // 2. Intensity -> Color
-    // Opacity formula: 0.3 + intensity / 140
-    // At intensity 0 -> 0.3 opacity
-    // At intensity 100 -> ~1.014 opacity (clamped by browser to 1)
+    // 3. Intensity -> Color
     sample({
       clock: api.$intensity,
-      fn: (i: number) => `rgba(255, 0, 0, ${0.3 + i / 140})`,
+      fn: (i) => {
+        const alpha = Math.min(0.3 + i / 140, 1);
+        return `rgba(255, 0, 0, ${alpha})`;
+      },
       target: api.$color,
     });
   },

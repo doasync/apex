@@ -1,33 +1,43 @@
 import { model, define, action, create } from '@effector/model-apex';
-import { sample, createEvent, combine, split } from 'effector';
+import { sample, split } from 'effector';
 import { winningModel } from './model/winning';
 import { losingModel } from './model/loosing';
 import { drawModel } from './model/draw';
 
 // Simple feature for demonstration
-const loggerFeature = model({
+const LoggerFeature = model({
   api: {
     $lastLog: define.store(''),
+    log: define.event<string>(),
   },
   impl: ({ api }) => {
-    const log = createEvent<string>();
     sample({
-      clock: log,
+      clock: api.log,
       fn: (message: string) => `[${new Date().toISOString()}] ${message}`,
       target: api.$lastLog,
     });
-    return { log };
   },
 });
 
+// Define union for mutually exclusive game states
+const GameState = define.union({
+  initial: 'draw',
+  variants: {
+    winning: winningModel,
+    losing: losingModel,
+    draw: drawModel,
+  },
+  deferred: true,
+});
+
 /**
- * Game Model
+ * Game Model (Apex 3.0)
  *
  * Main game model that manages:
  * - Score tracking
- * - Mode switching (winning/losing/draw)
+ * - Mode switching (winning/losing/draw) via Union
  * - Color display based on current mode
- * - Dynamic feature (logger) enabled in losing mode
+ * - Dynamic feature (logger) via Group
  */
 export const GameModel = model({
   api: {
@@ -36,21 +46,19 @@ export const GameModel = model({
     $color: define.store('gray'),
     $activeMode: define.store('draw'),
     $isLosing: define.store(false),
-  },
-
-  features: {
-    logger: loggerFeature.active(false),
-  },
-
-  modes: {
-    state: {
-      winning: winningModel,
-      losing: losingModel,
-      draw: drawModel,
-    },
+    logger: LoggerFeature,
+    state: GameState,
   },
 
   impl: ({ api }) => {
+    // Create the union with required deps injected
+    const state = create({
+      model: GameState,
+      sharedDeps: {
+        $score: api.$score,
+      },
+    });
+
     // Derived: IsLosing from ActiveMode
     sample({
       source: api.$activeMode,
@@ -63,10 +71,10 @@ export const GameModel = model({
       clock: api.$score,
       source: api.$score,
       target: {
-        setMode: api.state.__.setMode,
+        setMode: state.__.set,
         $activeMode: api.$activeMode,
       },
-      commit: (target, score: number) => {
+      commit: (target, score) => {
         const newMode = score > 0 ? 'winning' : score < 0 ? 'losing' : 'draw';
         target.setMode(newMode);
         target.$activeMode(newMode);
@@ -76,10 +84,14 @@ export const GameModel = model({
     // Color selection: Current Mode + Mode Colors -> $color
     sample({
       source: {
-        mode: api.state.__.$current,
-        winning: api.state.winning.$color,
-        draw: api.state.draw.$color,
-        losing: api.state.losing.$color,
+        mode: state.__.$current,
+        winning: state.winning.$color,
+        draw: state.draw.$color,
+        losing: state.losing.$color,
+      },
+      filter: ({ mode, winning, draw, losing }: any) => {
+        const color = mode === 'winning' ? winning : mode === 'losing' ? losing : draw;
+        return typeof color === 'string';
       },
       fn: ({ mode, winning, draw, losing }: any) => {
         return mode === 'winning' ? winning : mode === 'losing' ? losing : draw;
@@ -89,7 +101,7 @@ export const GameModel = model({
 
     // Feature interaction: Enable logger when losing, disable otherwise
     split({
-      source: api.state.losing.__.$active,
+      source: state.losing.__.$active,
       match: String,
       cases: {
         true: api.logger.__.enable,
@@ -97,15 +109,21 @@ export const GameModel = model({
       },
     });
 
-    // Input wiring: updateScore action -> $score store
-    action({
-      clock: api.updateScore,
-      target: {
-        $score: api.$score,
-      },
-      commit: (target, _, newScore: number) => {
-        target.$score(newScore);
-      },
+    // Set initial logger state based on current mode (since split doesn't fire on initial)
+    // When mode changes to losing, enable logger; otherwise disable
+    sample({
+      source: state.__.$current,
+      filter: (mode: string | null) => mode !== 'losing',
+      target: api.logger.__.disable,
     });
+
+    // Input wiring: updateScore action -> $score store
+    sample({
+      clock: api.updateScore,
+      target: api.$score,
+    });
+
+    // Return the created state to satisfy the api contract
+    return { state };
   },
 });

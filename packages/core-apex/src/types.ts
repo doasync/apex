@@ -70,6 +70,34 @@ export type ResolveUnit<D, C extends AccessContext = 'public'> = D extends {
 export type AnyModel = Model<any, any, any> | UnionDefinition | GroupDefinition;
 
 // ============================================================================
+// APEX 3.1: DEFERRED TYPE UTILITIES
+// ============================================================================
+
+/**
+ * Extract keys of deferred structural types from the API.
+ * Deferred types are unions/groups marked with `deferred: true`.
+ */
+export type DeferredKeys<T> = T extends object
+  ? {
+      [K in keyof T]: T[K] extends UnionDefinition
+        ? T[K]['deferred'] extends true
+          ? K
+          : never
+        : T[K] extends GroupDefinition
+          ? T[K]['deferred'] extends true
+            ? K
+            : never
+          : never;
+    }[keyof T]
+  : never;
+
+/**
+ * Filter out deferred keys from a type.
+ * Used to hide deferred types from api parameter in impl context.
+ */
+export type ExcludeDeferred<T, DeferredK extends keyof T = never> = Omit<T, DeferredK>;
+
+// ============================================================================
 // MODEL MATERIALIZATION TYPES
 // ============================================================================
 
@@ -294,18 +322,46 @@ export interface ModelConfig<
   impl?: (context: ImplContext<Props, Deps>) => Result;
 }
 
+/**
+ * APEX 3.1: ImplContext with conditional API exposure.
+ * 
+ * Deferred structural types (unions/groups marked with deferred: true)
+ * are EXCLUDED from the `api` parameter. They MUST be created using `create()`
+ * and returned from the factory function.
+ */
 export type ImplContext<
   Props extends Record<string, Definition> = any,
   Deps extends Record<string, Definition> = any,
 > = {
   /** Inputs/Dependencies (Privileged views inside impl) */
   deps: ResolveShape<Deps, 'impl'>;
-  /** Outputs/State with structural accessors */
-  api: ResolveShape<Props, 'impl'>;
+  /** 
+   * Outputs/State with structural accessors.
+   * APEX 3.1: Deferred structural types are NOT exposed here.
+   * They must be created via `create()` and returned from impl.
+   */
+  api: ResolveShape<ExcludeDeferred<Props, DeferredKeys<Props>>, 'impl'>;
   /** Privileged access to OWN lifecycle and orchestrate children */
   __: PrivateInstanceLifecycle;
   /** Event that fires when model implementation executes */
   mounted: Event<void>;
+  /**
+   * APEX 3.1: Factory function for creating structural types.
+   * This is the ONLY way to instantiate deferred unions/groups.
+   */
+  create: CreateFactory;
+};
+
+/**
+ * APEX 3.1: Factory function type for creating structural types.
+ */
+export type CreateFactory = {
+  /** Create a union instance */
+  <U extends UnionDefinition>(union: U): ResolveUnion<U, 'public'>;
+  /** Create a group instance */
+  <G extends GroupDefinition>(group: G): ResolveGroup<G, 'public'>;
+  /** Create a model instance */
+  <M extends Model<any, any, any>>(model: M): InferInstance<M>;
 };
 
 // ============================================================================
@@ -327,6 +383,11 @@ export type GroupManagerMetadata = {
   initial: string[] | null;
 };
 
+/**
+ * APEX 3.1: ModelDescriptor now includes deferredKeys to track
+ * structural types (unions/groups) that are marked with deferred: true.
+ * These types require creation in impl() and must be returned from the factory.
+ */
 export interface ModelDescriptor {
   props: Record<
     string,
@@ -341,12 +402,16 @@ export interface ModelDescriptor {
       model?: AnyModel;
       union?: UnionDefinition;
       group?: GroupDefinition;
+      /** APEX 3.1: True if this structural type is deferred */
+      deferred?: boolean;
     }
   >;
   totalSize: number;
   AccessorClass: new (memory: unknown[], baseOffset: number, ctrl?: any) => any;
   unionManagers: UnionManagerMetadata[];
   groupManagers: GroupManagerMetadata[];
+  /** APEX 3.1: Keys of deferred structural types that must be created in impl() */
+  deferredKeys: string[];
 }
 
 // ============================================================================
@@ -415,3 +480,28 @@ export type DeepPartial<T> = {
         ? DeepPartial<T[P]>
         : T[P];
 };
+
+// ============================================================================
+// APEX 3.1: RETURN CONTRACT TYPES
+// ============================================================================
+
+/**
+ * APEX 3.1: Required return type for impl functions.
+ * If the model has deferred structural types in api, they MUST be returned.
+ * 
+ * This type enforces that all deferred keys are present in the return type.
+ */
+export type RequiredReturns<
+  Props extends Record<string, Definition>,
+  DeferredK extends keyof Props = DeferredKeys<Props>,
+> = DeferredK extends never
+  ? // No deferred keys - return type is optional
+    Record<string, any> | void
+  : // Has deferred keys - they MUST be returned
+    {
+      [K in DeferredK]: Props[K] extends UnionDefinition
+        ? ResolveUnion<Props[K], 'public'>
+        : Props[K] extends GroupDefinition
+          ? ResolveGroup<Props[K], 'public'>
+          : never;
+    } & Record<string, any>;

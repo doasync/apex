@@ -46,29 +46,28 @@ test.describe('Suite B: Business Logic - Scoring & Timers', () => {
     const slider = page.getByTestId('score-slider');
     const visualBox = page.getByTestId('visual-box');
 
-    // Formula: rgba(255, 0, 0, ${0.3 + i / 140}) where i = Math.min(Math.abs(score) * 5, 100)
+    // Wait for state to stabilize
+    await page.waitForTimeout(100);
 
-    // Score -10 => i = 50 => alpha = 0.3 + 50/140 = 0.3 + 0.357 = 0.657
+    // Formula: rgba(255, 0, 0, ${0.3 + i / 140}) where i = floor(min(|score| * (100/90), 100))
+
+    // Score -10 => i = floor(10 * 1.11) = 11 => alpha = 0.3 + 11/140 ≈ 0.379
     await slider.fill('-10');
+    await page.waitForTimeout(100);
 
     // Use toPass to wait for state/UI update
     await expect(async () => {
       const color = await visualBox.evaluate((el) => window.getComputedStyle(el).backgroundColor);
-      console.log('TC-B02 Color at -10:', color);
       expect(color).toContain('rgba(255, 0, 0');
     }).toPass();
 
-    // Score -100 => i = 100 => alpha = 0.3 + 100/140 = 0.3 + 0.714 = 1.014 (clamped by browser to 1)
-    await slider.fill('-100');
+    // Score -90 => i = floor(90 * 1.11) = 100 => alpha = 0.3 + 100/140 ≈ 1.0 (solid red)
+    await slider.fill('-90');
+    await page.waitForTimeout(100);
+
     await expect(async () => {
-      const colorFull = await visualBox.evaluate(
-        (el) => window.getComputedStyle(el).backgroundColor,
-      );
-      console.log('TC-B02 Color at -100:', colorFull);
-      // Accept both rgb() (fully opaque) and rgba(255, 0, 0, 1) formats
-      const isRgb = colorFull.includes('rgb(255, 0, 0)');
-      const isRgbaFullOpacity = colorFull === 'rgba(255, 0, 0, 1)';
-      expect(isRgb || isRgbaFullOpacity).toBeTruthy();
+      const color = await visualBox.evaluate((el) => window.getComputedStyle(el).backgroundColor);
+      expect(color).toBe('rgb(255, 0, 0)');
     }).toPass();
   });
 });

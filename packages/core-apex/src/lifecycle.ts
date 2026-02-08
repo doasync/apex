@@ -244,6 +244,10 @@ export class LifecycleCtrl {
   public descriptor?: ModelDescriptor;
   private managersCache?: Map<number, any>;
   private cleanups: (() => void)[] = [];
+  /** Mounted event callback - called on every enable after impl runs */
+  public mounted?: () => void;
+  /** Deferred destruction timer - to allow in-flight updates to complete */
+  private destroyTimer?: ReturnType<typeof queueMicrotask>;
   /** Flag to control whether sample connections can be created during impl */
   private allowSampleCreation = true;
 
@@ -298,10 +302,12 @@ export class LifecycleCtrl {
     sample({ clock: this.toggle, target: cmdToggle });
 
     // Scope-aware state updates
+    // Note: internalReset is called synchronously in engineEnable, not here,
+    // to avoid race conditions with mounted() callbacks
     sample({ clock: this.enable, fn: () => true, target: this.setActivated });
+    // Note: setActivated(false) is called synchronously in engineDisable, not via sample
+    // teardownTrigger() is deferred in engineDisable to prevent zombie samples
     sample({ clock: this.disable, fn: () => false, target: this.setActivated });
-    sample({ clock: this.disable, target: this.teardownTrigger });
-    sample({ clock: this.enable, target: this.internalReset });
 
     this.enter = createEvent({ name: `${name}.enter` });
     this.exit = createEvent({ name: `${name}.exit` });
@@ -391,6 +397,11 @@ export class LifecycleCtrl {
             this.implFn!();
             this.implHasRun = true;
           }
+          // Call mounted after impl runs (or on re-enable if impl already ran)
+          // This allows models to recalculate state when re-enabled
+          if (this.mounted) {
+            this.mounted();
+          }
         } finally {
           setConstructionDepth(getConstructionDepth() - 1);
           EXECUTING_CTRL = prevCtrl;
@@ -417,40 +428,57 @@ export class LifecycleCtrl {
     if (!this.isActive) return;
     this.isActive = false; // Immediate protection
 
-    // PHYSICAL DESTRUCTION: Clear all connections in the scope
-    if (this.scope) {
-      clearNode(this.scope);
-      this.scope = undefined;
-    }
-    this.implHasRun = false;
-
+    // Signal deactivation immediately (synchronous)
+    // This ensures $active store is updated right away for UI reactivity
     this.setActivated(false);
-    this.teardownTrigger();
 
-    if (this.memory && this.offset !== undefined) {
-      const cache = (this.memory as any)[INSTANCES] as InstancesCache;
-      if (cache) {
-        cache.delete(this.offset);
-      }
+    // Cancel any pending destruction from previous disable
+    if (this.destroyTimer) {
+      // queueMicrotask cannot be cancelled, but we track it to prevent double-cleanup
+      this.destroyTimer = undefined;
     }
 
+    // Disable children synchronously - they should also signal deactivation immediately
+    // This ensures the entire hierarchy shows as inactive right away
     this.disableChildren();
 
-    // Trigger teardown on all children (even if not active, to be safe)
-    for (const { ctrl } of this.children) {
-      ctrl.disable();
-    }
-
-    for (const cleanup of this.cleanups) {
-      try {
-        cleanup();
-      } catch (e) {
-        console.error(`[Apex] Cleanup error in '${this.name}':`, e);
+    // Schedule deferred destruction to allow in-flight updates to complete
+    this.destroyTimer = queueMicrotask(() => {
+      // Check if model was re-enabled before microtask ran
+      if (this.isActive) {
+        // Re-enabled, abort destruction - new enable will handle setup
+        return;
       }
-    }
-    this.cleanups = [];
 
-    this.exit();
+      // Now safe to destroy - all queued updates completed
+      // 1. PHYSICAL DESTRUCTION: Clear all internal wiring
+      if (this.scope) {
+        clearNode(this.scope);
+        this.scope = undefined;
+      }
+      this.implHasRun = false;
+
+      // 2. Set stores to UNREACHABLE (safe now - no internal wiring to react)
+      this.teardownTrigger();
+
+      if (this.memory && this.offset !== undefined) {
+        const cache = (this.memory as any)[INSTANCES] as InstancesCache;
+        if (cache) {
+          cache.delete(this.offset);
+        }
+      }
+
+      for (const cleanup of this.cleanups) {
+        try {
+          cleanup();
+        } catch (e) {
+          console.error(`[Apex] Cleanup error in '${this.name}':`, e);
+        }
+      }
+      this.cleanups = [];
+
+      this.exit();
+    });
   }
 
   public addChild(child: LifecycleCtrl, autoEnable = true): void {
@@ -516,7 +544,8 @@ export class LifecycleCtrl {
 
   private disableChildren(): void {
     for (const { ctrl } of this.children) {
-      ctrl.disable();
+      // Use engineDisable directly to ensure synchronous deactivation
+      ctrl.engineDisable();
     }
   }
 }
@@ -545,7 +574,7 @@ export function safeUnit<T extends Record<string | symbol, any>>(
         return (scope?: any) => {
           const active = scope ? scope.getState(ctrl.isActiveStore) : ctrl.isActive;
 
-          if (!active && !ALLOW_ZOMBIE_ACCESS) {
+          if (!active && !ALLOW_ZOMBIE_ACCESS && CONSTRUCTION_DEPTH === 0) {
             throw new RuntimePanic(
               `⛔ ZOMBIE ACCESS DETECTED: Attempted to read store state from inactive region '${ctrl.name}'. Use unsafeZombieAccess() if this is intentional.`,
             );

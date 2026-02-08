@@ -25,6 +25,8 @@ import type {
   CreateOptions,
   UnionManagerMetadata,
   GroupManagerMetadata,
+  UnionDefinition,
+  GroupDefinition,
 } from './types';
 import {
   RAW_UNIT,
@@ -36,6 +38,7 @@ import {
   LifecycleCtrl,
   safeUnit,
   setConstructionDepth,
+  getConstructionDepth,
   getExecutingCtrl,
   CONTROLLERS as CONTROLLERS_SYM,
   RuntimePanic,
@@ -48,6 +51,7 @@ import {
 } from './lifecycle';
 
 import { createNoopUnit } from './noop';
+import { analyzeModel } from './descriptor';
 
 interface MaterializationContext {
   memory: any[];
@@ -104,6 +108,22 @@ export class Factory {
     // Apex 2.0 allowed second arg { isActive: false }
     const isActiveLegacy = (options as any)?.isActive;
 
+    // Check if modelDef is a UnionDefinition or GroupDefinition (direct structural type creation)
+    // These don't have $descriptor, they have 'kind' property
+    const isUnionDefinition = (def: any): def is UnionDefinition =>
+      def && typeof def === 'object' && 'kind' in def && def.kind === 'union';
+    const isGroupDefinition = (def: any): def is GroupDefinition =>
+      def && typeof def === 'object' && 'kind' in def && def.kind === 'group';
+
+    // Handle direct UnionDefinition or GroupDefinition creation
+    // Wrap them in a synthetic model config to leverage existing materialization logic
+    if (isUnionDefinition(modelDef) || isGroupDefinition(modelDef)) {
+      return this.createStructuralType(
+        modelDef as UnionDefinition | GroupDefinition,
+        finalOptions,
+      ) as InferInstance<MappedModel<M, { T: T1; U: T2; V: T3 }>>;
+    }
+
     const desc = (modelDef as any).$descriptor;
 
     // Allocate memory
@@ -144,9 +164,6 @@ export class Factory {
       // Track union/group initial overrides for materialization
       overrideInitials: finalOptions.initial !== undefined ? finalOptions.initial : {},
     };
-    
-    console.log('[create] New instance, managersCache ref:', mem[MANAGERS] === (globalThis as any)._lastManagersCache, 'size:', mem[MANAGERS].size);
-    (globalThis as any)._lastManagersCache = mem[MANAGERS];
 
     const materialized = this.materializeModel(modelDef, ctx, 0, rootCtrl);
 
@@ -233,29 +250,56 @@ export class Factory {
     descriptor: ModelDescriptor,
     ctx: MaterializationContext,
     childKey: string | null,
+    parentInfo?: { memory: any[]; offset: number; descriptor: ModelDescriptor },
   ): void {
     // 1. Resolve and inject into units
     for (const key in descriptor.props) {
       const prop = descriptor.props[key];
       if (prop.isDep) {
-        const injected = this.resolveDependency(key, childKey, config);
+        const injected = this.resolveDependency(
+          key,
+          childKey,
+          config,
+          parentInfo?.memory,
+          parentInfo?.offset,
+          parentInfo?.descriptor,
+        );
         if (injected !== undefined) {
           const offset = target.offset + prop.offset;
-          if ((prop.kind === 'store' || prop.kind === 'storeWritable') && !is.unit(injected)) {
-            const ctrl = ctx.controllersCache.get(target.offset);
-            const rawStore = createStore(injected, {
-              name: key,
-              sid: `apex:dep:${target.offset}:${key}`,
-            });
-            const proxy = safeUnit(rawStore, ctrl, prop.direction === 'bi');
-            (proxy as any)[RAW_UNIT] = rawStore;
-            ctx.memory[offset] = proxy;
+          
+          if (prop.kind === 'store' || prop.kind === 'storeWritable') {
+            if (is.unit(injected)) {
+                // For injected units, use them directly without wrapping
+                // The lifecycle is managed by the variant's controller, not the dep itself
+                // Extract RAW_UNIT recursively to bypass parent's guardStore (UNREACHABLE)
+                // RAW_UNIT may be nested: proxy -> guarded store -> actual store
+                let rawUnit = injected;
+                let depth = 0;
+                while (rawUnit && (rawUnit as any)[RAW_UNIT] && depth < 10) {
+                  rawUnit = (rawUnit as any)[RAW_UNIT];
+                  depth++;
+                }
+                ctx.memory[offset] = rawUnit;
+            } else {
+              // Create a new store with the injected value
+              const ctrl = ctx.controllersCache.get(target.offset);
+              const rawStore = createStore(injected, {
+                name: key,
+                sid: `apex:dep:${target.offset}:${key}`,
+              });
+              const proxy = safeUnit(rawStore, ctrl, prop.direction === 'bi');
+              (proxy as any)[RAW_UNIT] = rawStore;
+              ctx.memory[offset] = proxy;
+            }
           } else {
             ctx.memory[offset] = injected;
           }
         }
       }
     }
+
+    // Build parent info for children (this model becomes their parent)
+    const currentParentInfo = { memory: ctx.memory, offset: target.offset, descriptor };
 
     // 2. Recurse into Child Models (Static Features)
     for (const key in descriptor.props) {
@@ -270,6 +314,7 @@ export class Factory {
           childDesc,
           ctx,
           key,
+          currentParentInfo,
         );
       }
     }
@@ -286,6 +331,7 @@ export class Factory {
           variant.descriptor,
           ctx,
           vKey,
+          currentParentInfo,
         );
       }
     }
@@ -302,16 +348,33 @@ export class Factory {
           member.descriptor,
           ctx,
           mKey,
+          currentParentInfo,
         );
       }
     }
   }
 
-  private resolveDependency(reqName: string, childKey: string | null, config: any): any {
+  private resolveDependency(
+    reqName: string,
+    childKey: string | null,
+    config: any,
+    parentMemory?: any[],
+    parentOffset?: number,
+    parentDescriptor?: ModelDescriptor,
+  ): any {
     if (childKey && config.deps?.[childKey]?.[reqName]) return config.deps[childKey][reqName];
     if (config.deps?.[reqName]) return config.deps[reqName];
     if (config.sharedDeps?.[reqName]) return config.sharedDeps[reqName];
     if (config.props?.[reqName]) return config.props[reqName];
+    
+    // Auto-resolve from parent's API stores if name matches
+    if (parentDescriptor && parentMemory && parentOffset !== undefined) {
+      const parentProp = parentDescriptor.props[reqName];
+      if (parentProp && !parentProp.isDep && (parentProp.kind === 'store' || parentProp.kind === 'storeWritable')) {
+        return parentMemory[parentOffset + parentProp.offset];
+      }
+    }
+    
     return undefined;
   }
 
@@ -430,8 +493,16 @@ export class Factory {
         const nestedInstance = new nestedDesc.AccessorClass(ctx.memory, absOffset, nestedCtrl);
         ctx.memory[absOffset] = nestedInstance;
       } else if (propDef.kind === 'union' && propDef.union) {
+        // APEX 3.1: Skip deferred unions - they must be created in impl via create()
+        if (propDef.deferred === true) {
+          continue;
+        }
         this.materializeUnion(key, propDef.union, offset, ctx, ctrl);
       } else if (propDef.kind === 'group' && propDef.group) {
+        // APEX 3.1: Skip deferred groups - they must be created in impl via create()
+        if (propDef.deferred === true) {
+          continue;
+        }
         this.materializeGroup(key, propDef.group, offset, ctx, ctrl);
       } else {
         this.createPrimitiveUnit(propDef, absOffset, ctx, ctrl);
@@ -580,6 +651,11 @@ export class Factory {
       managerApis.features = { ...(existingApis.features || {}) };
 
       for (const meta of desc.unionManagers) {
+        // APEX 3.1: Skip deferred unions - they are created in impl via create()
+        const propDef = desc.props[meta.key];
+        if (propDef?.deferred === true) {
+          continue;
+        }
         managerApis.modes[meta.key] = this.createUnionManager(
           meta,
           offset,
@@ -589,6 +665,11 @@ export class Factory {
       }
 
       for (const meta of desc.groupManagers) {
+        // APEX 3.1: Skip deferred groups - they are created in impl via create()
+        const propDef = desc.props[meta.key];
+        if (propDef?.deferred === true) {
+          continue;
+        }
         managerApis.features[meta.key] = this.createGroupManager(
           meta,
           offset,
@@ -613,14 +694,45 @@ export class Factory {
       }
 
       const apiObj: any = {};
+      // APEX 3.1: Filter out deferred structural types from api parameter
+      // Deferred types must be created via create() and returned from impl
+      const deferredKeys = desc.deferredKeys || [];
       if (config.api) {
         for (const key in config.api) {
+          // Skip deferred structural types - they are NOT available in impl's api
+          if (deferredKeys.includes(key)) continue;
           const unit = instance[key];
           apiObj[key] = unit?.[RAW_UNIT] || unit;
         }
       }
 
+      // Create mounted event once, outside implFn so it persists across re-enables
       const mounted = createEvent<void>();
+
+      // APEX 3.1: Create factory function for structural types
+      const createFactory = (structuralDef: any) => {
+        if (!structuralDef || typeof structuralDef !== 'object') {
+          throw new Error('[Apex] create() expects a union, group, or model definition');
+        }
+
+        // Handle union/group creation via createStructuralType
+        if (structuralDef.kind === 'union' || structuralDef.kind === 'group') {
+          return this.createStructuralType(
+            structuralDef,
+            { isActive: false } // Start inactive, will be enabled by impl
+          );
+        }
+
+        // Handle model creation via the public create function
+        if (structuralDef._config) {
+          return this.create({
+            model: structuralDef,
+            isActive: false,
+          });
+        }
+
+        throw new Error('[Apex] create() expects a valid union, group, or model definition');
+      };
 
       const context = {
         deps: depsObj,
@@ -632,6 +744,7 @@ export class Factory {
           toggle: instance.ctrl.toggle,
         },
         mounted,
+        create: createFactory,
       };
 
       // Note: Shared deps connections are automatically scoped by withRegion(scope)
@@ -647,10 +760,47 @@ export class Factory {
         } else if (res && typeof res === 'object' && !('__LOCK__' in res)) {
           if (typeof res.cleanup === 'function') instance.ctrl.registerCleanup(res.cleanup);
           if (typeof res.destroy === 'function') instance.ctrl.registerCleanup(res.destroy);
+
+          // Validate returned keys against api definition
+          // Only keys defined in api OR reserved cleanup/destroy keys are allowed
+          const apiKeys = Object.keys(config.api || {});
+          const reservedKeys = ['cleanup', 'destroy'];
+          const allowedReturnKeys = [...apiKeys, ...reservedKeys];
+
           for (const key in res) {
+            // Skip reserved lifecycle keys
+            if (reservedKeys.includes(key)) continue;
+
+            // Check if key is defined in api
+            if (!apiKeys.includes(key)) {
+              throw new Error(
+                `[Apex] Invalid return from impl: key '${key}' is not defined in the model's api. ` +
+                `Only keys defined in 'api' can be returned from impl(). ` +
+                `Defined keys: [${apiKeys.join(', ') || 'none'}]`
+              );
+            }
+
             const val = res[key];
             const allocated = instance[key];
             const propDef = desc.props[key];
+
+            // Handle union returned from impl - wire it to the API property
+            if (propDef && propDef.kind === 'union' && val) {
+              // Store the returned union instance so API accessor returns it
+              Object.defineProperty(instance, key, {
+                get() {
+                  return val;
+                },
+                enumerable: true,
+                configurable: true,
+              });
+              continue;
+            }
+
+            // Skip group properties - they are accessors that shouldn't be overwritten
+            if (propDef && propDef.kind === 'group') {
+              continue;
+            }
 
             if (propDef && allocated && val && allocated !== val) {
               const isStore = propDef.kind === 'store' || propDef.kind === 'storeWritable';
@@ -692,6 +842,9 @@ export class Factory {
         ctx.managersCache,
         sharedDepsSet,
       );
+
+      // Set mounted callback on controller so it's called on every enable
+      instance.ctrl.mounted = () => mounted();
     } finally {
       setConstructionDepth(0);
     }
@@ -734,9 +887,7 @@ export class Factory {
       if (vKey !== initialVariant) {
         const variant = meta.variants[vKey];
         const vCtrl = controllersMap.get(offset + variant.offset) as LifecycleCtrl;
-        console.log('[createUnionManager] Disabling non-initial variant:', vKey, 'isActive before:', vCtrl.isActive);
         vCtrl.engineDisable();
-        console.log('[createUnionManager] Disabled non-initial variant:', vKey, 'isActive after:', vCtrl.isActive);
       }
     }
 
@@ -744,14 +895,28 @@ export class Factory {
       const variant = meta.variants[vKey];
       const vCtrl = controllersMap.get(offset + variant.offset) as LifecycleCtrl;
 
+      console.log('[createUnionManager] Setting up samples for variant:', vKey, 'ctrl:', vCtrl.name);
+
+      // Watch the enable/disable events
+      vCtrl.enable.watch(() => console.log('[vCtrl.enable WATCH]', vKey, 'enabled'));
+      vCtrl.disable.watch(() => console.log('[vCtrl.disable WATCH]', vKey, 'disabled'));
+
       sample({
         clock: setMode,
-        filter: (next) => next === vKey,
+        filter: (next) => {
+          const result = next === vKey;
+          console.log('[union sample] enable filter:', next, '===', vKey, '?', result);
+          return result;
+        },
         target: vCtrl.enable,
       });
       sample({
         clock: setMode,
-        filter: (next) => next !== vKey,
+        filter: (next) => {
+          const result = next !== vKey;
+          console.log('[union sample] disable filter:', next, '!==', vKey, '?', result);
+          return result;
+        },
         target: vCtrl.disable,
       });
 
@@ -886,6 +1051,14 @@ export class Factory {
             continue;
           }
 
+          // Check if injected is a safeUnit proxy (has RAW_UNIT symbol)
+          // If so, extract the raw unit and use it directly
+          const rawUnit = (injected as any)?.[RAW_UNIT];
+          if (rawUnit && is.unit(rawUnit)) {
+            ctx.memory[offset] = injected;
+            continue;
+          }
+
           // Regular dependency: create a new store with variant's controller
           const rawStore = createStore(injected, {
             name: key,
@@ -899,6 +1072,99 @@ export class Factory {
         ctx.memory[offset] = injected;
       }
     }
+  }
+
+  /**
+   * Creates an instance from a UnionDefinition or GroupDefinition directly.
+   * This enables first-class structural type creation via create({ model: UnionDefinition }).
+   */
+  private createStructuralType(
+    definition: UnionDefinition | GroupDefinition,
+    options: any,
+  ): any {
+    // CRITICAL: Save the construction depth BEFORE any nested operations
+    // This is needed because when create() is called from within an impl(),
+    // the nested engineEnable calls will decrement depth back to 0.
+    // We need to restore the parent's depth after we're done.
+    const parentDepth = getConstructionDepth();
+
+    // Wrap the structural definition in a synthetic model config
+    // The __root key is a convention used by analyzeModel to handle structural types
+    // APEX 3.1: Strip deferred flag since we're actively creating this instance
+    const definitionWithoutDeferred = { ...definition, deferred: false };
+    const syntheticConfig = {
+      api: { __root: definitionWithoutDeferred },
+    };
+
+    // Create the descriptor for the synthetic model
+    const desc = analyzeModel(syntheticConfig);
+
+    // Allocate memory
+    const mem = new Array(desc.totalSize);
+    // @ts-ignore
+    mem[INSTANCES] = new Map() as InstancesCache;
+    // @ts-ignore
+    mem[CONTROLLERS] = new Map<number, any>();
+    // @ts-ignore
+    mem[MANAGERS] = new Map<number, any>() as ManagersCache;
+
+    // Determine if instance should be active by default
+    const shouldActivate = options?.isActive !== false;
+
+    // Create root controller
+    const rootCtrl = new LifecycleCtrl('root', shouldActivate);
+    rootCtrl.isRoot = true;
+    // @ts-ignore
+    mem[CONTROLLERS].set(0, rootCtrl);
+
+    const parentExecutingCtrl = getExecutingCtrl();
+    if (parentExecutingCtrl) {
+      parentExecutingCtrl.addChild(rootCtrl);
+    }
+
+    // Build the context for materialization
+    const ctx: MaterializationContext = {
+      memory: mem,
+      // @ts-ignore
+      instancesCache: mem[INSTANCES],
+      // @ts-ignore
+      controllersCache: mem[CONTROLLERS],
+      // @ts-ignore
+      managersCache: mem[MANAGERS],
+      parentOffset: 0,
+      rootController: rootCtrl,
+      config: options,
+      overrideInitials: options?.initial !== undefined ? options.initial : {},
+    };
+
+    // Materialize the synthetic model
+    const syntheticModel = { $descriptor: desc, _config: syntheticConfig } as AnyModel;
+    const materialized = this.materializeModel(syntheticModel, ctx, 0, rootCtrl);
+
+    // Inject dependencies for all children BEFORE wiring
+    // This ensures the injected stores are available when wireImpl creates the deps object
+    // Pass null as childKey so deps are resolved from top-level (e.g., deps.paused)
+    // rather than requiring the __root wrapper (e.g., deps.__root.paused)
+    this.injectDependenciesRecursive(materialized, options, desc, ctx, null);
+
+    // Wire impl logic recursively
+    this.wireImplRecursive(syntheticModel, materialized.instance, 0, ctx);
+
+    // Resolve structural initials (initial variant/member selection)
+    this.resolveStructuralInitials(materialized, options.initial, ctx);
+
+    // Activate if needed
+    if (shouldActivate) {
+      rootCtrl.engineEnable(true);
+    }
+
+    // Restore the parent's construction depth after all nested enable calls
+    // This ensures the parent impl() continues with the correct depth
+    setConstructionDepth(parentDepth);
+
+    // Return the __root accessor which contains the union/group API
+    // The materialized.instance has __root property pointing to the actual structural type
+    return materialized.instance.__root;
   }
 
   private createPrimitiveUnit(

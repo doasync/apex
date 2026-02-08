@@ -117,12 +117,16 @@ export type UnionDefinition = {
   kind: 'union';
   variants: Record<string, any>;
   initial: string | null;
+  /** APEX 3.1: When true, this union is NOT available in impl's api param and MUST be created via create() + return */
+  deferred?: boolean;
 };
 
 export type GroupDefinition = {
   kind: 'group';
   members: Record<string, any>;
   initial: string[] | null;
+  /** APEX 3.1: When true, this group is NOT available in impl's api param and MUST be created via create() + return */
+  deferred?: boolean;
 };
 
 /**
@@ -306,17 +310,27 @@ export const define = {
     if (typeof arg1 === 'string' || arg1 === null) {
       return { kind: 'union', initial: arg1, variants: arg2 };
     }
-    // Full: ({ variants, initial })
-    return { kind: 'union', variants: arg1.variants, initial: arg1.initial };
+    // Full: ({ variants, initial, deferred })
+    return { 
+      kind: 'union', 
+      variants: arg1.variants, 
+      initial: arg1.initial,
+      deferred: arg1.deferred,
+    };
   },
 
   /** Compositional Members (AND / Product Type) */
   group: (arg1: any, arg2?: any): GroupDefinition => {
-    // Shorthand: (initialKeys, members) OR (null, members)
-    if (Array.isArray(arg1) || arg1 === null) {
+    // Shorthand: (initialKeys, members) OR (null, members) OR (true/false, members)
+    if (Array.isArray(arg1) || arg1 === null || arg1 === true || arg1 === false) {
       return { kind: 'group', initial: arg1, members: arg2 };
     }
-    // Full: ({ members, initial })
-    return { kind: 'group', members: arg1.members, initial: arg1.initial };
+    // Full: ({ members, initial, deferred })
+    return { 
+      kind: 'group', 
+      members: arg1.members, 
+      initial: arg1.initial,
+      deferred: arg1.deferred,
+    };
   },
 };

@@ -317,3 +317,504 @@ describe('Apex 3.0 Structural Type System', () => {
     });
   });
 });
+
+describe('Direct Union/Group Creation (First-Class Citizens)', () => {
+  const LeafWithDeps = model({
+    deps: {
+      $shared: define.store(0),
+    },
+    api: {
+      $local: define.store(0),
+      inc: define.action<void>(),
+    },
+    impl: ({ deps, api }) => {
+      api.$local.on(api.inc, (s) => s + 1);
+      api.$local.on(deps.$shared, (_, v) => v);
+    },
+  });
+
+  describe('create() with UnionDefinition', () => {
+    it('should create a union definition directly with shorthand', () => {
+      const GameState = define.union('playing', {
+        playing: LeafWithDeps,
+        paused: LeafWithDeps,
+        gameOver: LeafWithDeps,
+      });
+
+      const instance = create({
+        model: GameState,
+        initial: 'playing',
+      });
+
+      const scope = fork();
+
+      expect(scope.getState(instance.playing.__.$active)).toBe(true);
+      expect(scope.getState(instance.paused.__.$active)).toBe(false);
+      expect(scope.getState(instance.gameOver.__.$active)).toBe(false);
+      expect(scope.getState(instance.__.$current)).toBe('playing');
+    });
+
+    it('should create a union definition directly with null initial', () => {
+      const GameState = define.union(null, {
+        playing: LeafWithDeps,
+        paused: LeafWithDeps,
+      });
+
+      const instance = create({
+        model: GameState,
+        initial: null,
+      });
+
+      const scope = fork();
+
+      expect(scope.getState(instance.playing.__.$active)).toBe(false);
+      expect(scope.getState(instance.paused.__.$active)).toBe(false);
+      expect(scope.getState(instance.__.$current)).toBe(null);
+    });
+
+    it('should support sharedDeps for direct union creation', async () => {
+      const GameState = define.union('playing', {
+        playing: LeafWithDeps,
+        paused: LeafWithDeps,
+      });
+
+      const $shared = createStore(42);
+      const instance = create({
+        model: GameState,
+        sharedDeps: { $shared },
+        initial: 'playing',
+      });
+
+      const scope = fork();
+
+      // Check that shared deps are wired correctly
+      await allSettled($shared, { scope, params: 100 });
+      expect(scope.getState(instance.playing.$local)).toBe(100);
+    });
+
+    it('should support variant-specific deps for direct union creation', async () => {
+      const GameState = define.union('playing', {
+        playing: LeafWithDeps,
+        paused: LeafWithDeps,
+      });
+
+      const $global = createStore(1);
+      const $specific = createStore(999);
+
+      const instance = create({
+        model: GameState,
+        initial: 'playing',
+        sharedDeps: { $shared: $global },
+        deps: {
+          paused: { $shared: $specific },
+        },
+      });
+
+      const scope = fork();
+
+      // playing should use shared dep
+      await allSettled($global, { scope, params: 1 });
+      expect(scope.getState(instance.playing.$local)).toBe(1);
+
+      // Switch to paused
+      await allSettled(instance.__.set, { scope, params: 'paused' });
+
+      // The impl sets up the .on() handler, but the store already has value 999.
+      // .on() only fires on updates, not on the current value.
+      // Trigger an update to see the propagation work.
+      await allSettled($specific, { scope, params: 999 });
+      expect(scope.getState(instance.paused.$local)).toBe(999);
+
+      // Update specific store and verify it propagates
+      await allSettled($specific, { scope, params: 888 });
+      expect(scope.getState(instance.paused.$local)).toBe(888);
+    });
+
+    it('should allow switching variants on directly created union', async () => {
+      const GameState = define.union('playing', {
+        playing: LeafWithDeps,
+        paused: LeafWithDeps,
+        gameOver: LeafWithDeps,
+      });
+
+      const instance = create({
+        model: GameState,
+        initial: 'playing',
+      });
+
+      const scope = fork();
+
+      // Initial state
+      expect(scope.getState(instance.__.$current)).toBe('playing');
+
+      // Switch to paused
+      await allSettled(instance.__.set, { scope, params: 'paused' });
+      expect(scope.getState(instance.__.$current)).toBe('paused');
+      expect(scope.getState(instance.playing.__.$active)).toBe(false);
+      expect(scope.getState(instance.paused.__.$active)).toBe(true);
+      expect(scope.getState(instance.gameOver.__.$active)).toBe(false);
+
+      // Switch to gameOver
+      await allSettled(instance.__.set, { scope, params: 'gameOver' });
+      expect(scope.getState(instance.__.$current)).toBe('gameOver');
+      expect(scope.getState(instance.paused.__.$active)).toBe(false);
+      expect(scope.getState(instance.gameOver.__.$active)).toBe(true);
+    });
+
+    it('should support using union definition inside a model api', () => {
+      // This is the existing behavior - unions inside models
+      const GameState = define.union('playing', {
+        playing: LeafWithDeps,
+        paused: LeafWithDeps,
+      });
+
+      const Game = model({
+        api: {
+          state: GameState,
+        },
+      });
+
+      const instance = create(Game);
+      expect(instance.state.playing).toBeDefined();
+      expect(instance.state.paused).toBeDefined();
+      expect(instance.state.__).toBeDefined();
+    });
+  });
+
+  describe('create() with GroupDefinition', () => {
+    it('should create a group definition directly with shorthand', () => {
+      const PlayerBundle = define.group(['pos'], {
+        pos: LeafWithDeps,
+        hp: LeafWithDeps,
+        render: LeafWithDeps,
+      });
+
+      const instance = create({
+        model: PlayerBundle,
+        initial: ['pos', 'hp'],
+      });
+
+      const scope = fork();
+
+      expect(scope.getState(instance.pos.__.$active)).toBe(true);
+      expect(scope.getState(instance.hp.__.$active)).toBe(true);
+      expect(scope.getState(instance.render.__.$active)).toBe(false);
+      expect(scope.getState(instance.__.$current).has('pos')).toBe(true);
+      expect(scope.getState(instance.__.$current).has('hp')).toBe(true);
+      expect(scope.getState(instance.__.$current).has('render')).toBe(false);
+    });
+
+    it('should create a group definition directly with null initial', () => {
+      const PlayerBundle = define.group(null, {
+        pos: LeafWithDeps,
+        hp: LeafWithDeps,
+      });
+
+      const instance = create({
+        model: PlayerBundle,
+        initial: null,
+      });
+
+      const scope = fork();
+
+      expect(scope.getState(instance.pos.__.$active)).toBe(false);
+      expect(scope.getState(instance.hp.__.$active)).toBe(false);
+    });
+
+    it('should create a group definition with default (all active)', () => {
+      // When using define.group with explicit initial: true (all active)
+      const PlayerBundle = define.group(true, { pos: LeafWithDeps, hp: LeafWithDeps });
+
+      const instance = create({
+        model: PlayerBundle,
+      });
+
+      const scope = fork();
+
+      // Default behavior for groups when initial: true: all active
+      expect(scope.getState(instance.pos.__.$active)).toBe(true);
+      expect(scope.getState(instance.hp.__.$active)).toBe(true);
+    });
+
+    it('should create a group definition with default (all disabled)', () => {
+      // When using define.group with explicit initial: false (all disabled)
+      const PlayerBundle = define.group(false, { pos: LeafWithDeps, hp: LeafWithDeps });
+
+      const instance = create({
+        model: PlayerBundle,
+      });
+
+      const scope = fork();
+
+      // Default behavior for groups when initial: false: all disabled
+      expect(scope.getState(instance.pos.__.$active)).toBe(false);
+      expect(scope.getState(instance.hp.__.$active)).toBe(false);
+    });
+
+    it('should support sharedDeps for direct group creation', async () => {
+      const PlayerBundle = define.group(['pos'], {
+        pos: LeafWithDeps,
+        hp: LeafWithDeps,
+      });
+
+      const $shared = createStore(42);
+      const instance = create({
+        model: PlayerBundle,
+        sharedDeps: { $shared },
+        initial: ['pos', 'hp'],
+      });
+
+      const scope = fork();
+
+      // Check that shared deps are wired correctly to both members
+      await allSettled($shared, { scope, params: 100 });
+      expect(scope.getState(instance.pos.$local)).toBe(100);
+      expect(scope.getState(instance.hp.$local)).toBe(100);
+    });
+
+    it('should support member-specific deps for direct group creation', async () => {
+      const PlayerBundle = define.group(['pos'], {
+        pos: LeafWithDeps,
+        hp: LeafWithDeps,
+      });
+
+      const $global = createStore(1);
+      const $specific = createStore(999);
+
+      const instance = create({
+        model: PlayerBundle,
+        initial: ['pos', 'hp'],
+        sharedDeps: { $shared: $global },
+        deps: {
+          hp: { $shared: $specific },
+        },
+      });
+
+      const scope = fork();
+
+      // Trigger initial propagation
+      await allSettled($global, { scope, params: 1 });
+
+      // pos should use shared dep
+      expect(scope.getState(instance.pos.$local)).toBe(1);
+
+      // hp has specific dep with value 999, but .on() only fires on updates.
+      // Trigger an update to see the propagation.
+      await allSettled($specific, { scope, params: 999 });
+      expect(scope.getState(instance.hp.$local)).toBe(999);
+
+      // Update specific store and verify
+      await allSettled($specific, { scope, params: 888 });
+      expect(scope.getState(instance.hp.$local)).toBe(888);
+      // pos should not be affected
+      expect(scope.getState(instance.pos.$local)).toBe(1);
+    });
+
+    it('should allow granular control on directly created group', async () => {
+      const PlayerBundle = define.group(['pos'], {
+        pos: LeafWithDeps,
+        hp: LeafWithDeps,
+        render: LeafWithDeps,
+      });
+
+      const instance = create({
+        model: PlayerBundle,
+        initial: ['pos'],
+      });
+
+      const scope = fork();
+
+      // Initial state
+      expect(scope.getState(instance.pos.__.$active)).toBe(true);
+      expect(scope.getState(instance.hp.__.$active)).toBe(false);
+
+      // Enable hp
+      await allSettled(instance.__.enable, { scope, params: 'hp' });
+      expect(scope.getState(instance.hp.__.$active)).toBe(true);
+
+      // Disable pos
+      await allSettled(instance.__.disable, { scope, params: 'pos' });
+      expect(scope.getState(instance.pos.__.$active)).toBe(false);
+
+      // Toggle render (inactive -> active)
+      await allSettled(instance.__.toggle, { scope, params: 'render' });
+      expect(scope.getState(instance.render.__.$active)).toBe(true);
+
+      // Toggle render again (active -> inactive)
+      await allSettled(instance.__.toggle, { scope, params: 'render' });
+      expect(scope.getState(instance.render.__.$active)).toBe(false);
+    });
+
+    it('should support master switch on directly created group', async () => {
+      const PlayerBundle = define.group(['pos'], {
+        pos: LeafWithDeps,
+        hp: LeafWithDeps,
+        render: LeafWithDeps,
+      });
+
+      const instance = create({
+        model: PlayerBundle,
+        initial: ['pos'],
+      });
+
+      const scope = fork();
+
+      // Enable all
+      await allSettled(instance.__.all, { scope, params: true });
+      expect(scope.getState(instance.pos.__.$active)).toBe(true);
+      expect(scope.getState(instance.hp.__.$active)).toBe(true);
+      expect(scope.getState(instance.render.__.$active)).toBe(true);
+
+      // Disable all
+      await allSettled(instance.__.all, { scope, params: false });
+      expect(scope.getState(instance.pos.__.$active)).toBe(false);
+      expect(scope.getState(instance.hp.__.$active)).toBe(false);
+      expect(scope.getState(instance.render.__.$active)).toBe(false);
+    });
+
+    it('should support using group definition inside a model api', () => {
+      // This is the existing behavior - groups inside models
+      const PlayerBundle = define.group(['pos'], {
+        pos: LeafWithDeps,
+        hp: LeafWithDeps,
+      });
+
+      const Game = model({
+        api: {
+          player: PlayerBundle,
+        },
+      });
+
+      const instance = create(Game);
+      expect(instance.player.pos).toBeDefined();
+      expect(instance.player.hp).toBeDefined();
+      expect(instance.player.__).toBeDefined();
+    });
+  });
+
+  describe('Complex Direct Structural Types', () => {
+    it('should handle nested unions in direct creation', async () => {
+      const SubUnion = define.union('A', {
+        A: LeafWithDeps,
+        B: LeafWithDeps,
+      });
+
+      // Union containing another union is not directly supported,
+      // but we can have models that contain unions
+      const Container = model({
+        api: {
+          sub: SubUnion,
+        },
+      });
+
+      const instance = create(Container);
+      const scope = fork();
+
+      expect(scope.getState(instance.sub.__.$current)).toBe('A');
+      expect(scope.getState(instance.sub.A.__.$active)).toBe(true);
+    });
+
+    it('should handle complex dependency injection scenarios', async () => {
+      const Logger = model({
+        api: {
+          log: define.action<string>(),
+        },
+        impl: ({ api }) => {
+          api.log.watch((msg) => console.log(`[LOG] ${msg}`));
+        },
+      });
+
+      const Service = model({
+        deps: {
+          logger: Logger,
+        },
+        api: {
+          doWork: define.action<void>(),
+        },
+        impl: ({ deps, api }) => {
+          api.doWork.watch(() => {
+            deps.logger.log('Work done!');
+          });
+        },
+      });
+
+      const ServiceUnion = define.union('service1', {
+        service1: Service,
+        service2: Service,
+      });
+
+      const loggerInstance = create(Logger);
+      const instance = create({
+        model: ServiceUnion,
+        sharedDeps: { logger: loggerInstance },
+        initial: 'service1',
+      });
+
+      const scope = fork();
+
+      // service1 is active, so we can access its API
+      expect(scope.getState(instance.service1.__.$active)).toBe(true);
+      expect(instance.service1.doWork).toBeDefined();
+
+      // service2 is not active (in zombie state), accessing API would throw
+      // We can verify it's accessible via unsafeZombieAccess or by activating it
+      unsafeZombieAccess(() => {
+        expect(instance.service2.doWork).toBeDefined();
+      });
+
+      // Switch to service2 and verify it's accessible
+      await allSettled(instance.__.set, { scope, params: 'service2' });
+      expect(scope.getState(instance.service2.__.$active)).toBe(true);
+      expect(instance.service2.doWork).toBeDefined();
+    });
+
+    it('should support lifecycle controls on directly created unions', async () => {
+      const GameState = define.union('playing', {
+        playing: LeafWithDeps,
+        paused: LeafWithDeps,
+      });
+
+      const instance = create({
+        model: GameState,
+        initial: 'playing',
+      });
+
+      const scope = fork();
+
+      // Verify __ lifecycle is available on variants
+      expect(instance.playing.__.$active).toBeDefined();
+      expect(instance.playing.__.enable).toBeDefined();
+
+      // Initially playing is active
+      expect(scope.getState(instance.playing.__.$active)).toBe(true);
+
+      // Switch via variant enable
+      await allSettled(instance.paused.__.enable, { scope });
+      expect(scope.getState(instance.__.$current)).toBe('paused');
+    });
+
+    it('should support lifecycle controls on directly created groups', async () => {
+      const Bundle = define.group(['A'], {
+        A: LeafWithDeps,
+        B: LeafWithDeps,
+      });
+
+      const instance = create({
+        model: Bundle,
+        initial: ['A'],
+      });
+
+      const scope = fork();
+
+      // Verify __ lifecycle is available on members
+      expect(instance.A.__.$active).toBeDefined();
+      expect(instance.A.__.enable).toBeDefined();
+      expect(instance.A.__.disable).toBeDefined();
+      expect(instance.A.__.toggle).toBeDefined();
+
+      // Initially A is active
+      expect(scope.getState(instance.A.__.$active)).toBe(true);
+      expect(scope.getState(instance.B.__.$active)).toBe(false);
+    });
+  });
+});

@@ -108,8 +108,6 @@ describe('Section 7.4: Internals & Architecture Tests', () => {
         // @ts-ignore - Complex nested type inference
         api: {
           nested: createNestedModel(currentDepth + 1),
-        },
-        api: {
           $level: define.store(depth),
         },
       });
@@ -148,8 +146,6 @@ describe('Section 7.4: Internals & Architecture Tests', () => {
     const MiddleModel = model({
       api: {
         nestedLeaf: LeafModel,
-      },
-      api: {
         $middle: define.store('middle'),
       },
       impl: () => {
@@ -160,8 +156,6 @@ describe('Section 7.4: Internals & Architecture Tests', () => {
     const RootModel = model({
       api: {
         nestedMiddle: MiddleModel,
-      },
-      api: {
         $root: define.store('root'),
       },
       impl: () => {
@@ -175,12 +169,12 @@ describe('Section 7.4: Internals & Architecture Tests', () => {
     // Verify linearized initialization order
     // In v2, impl functions are called in order during materialization
     // The task manager linearizes nested instantiation to prevent stack overflow
-    // Note: Nested features do NOT have impl called automatically in v2
+    // Note: Nested models in api DO have their impl called when parent is created
     expect(initOrder).toContain('RootModel');
+    // MiddleModel is nested inside RootModel, so its impl is called
     expect(initOrder).toContain('MiddleModel');
-    // LeafModel is nested inside MiddleModel, and nested features are lazy unless parent enables them
-    // MiddleModel is enabled because RootModel is enabled, but MiddleModel's features are not auto-enabled
-    expect(initOrder).not.toContain('LeafModel');
+    // LeafModel is nested inside MiddleModel, so its impl is called
+    expect(initOrder).toContain('LeafModel');
   });
 
   // =================================================================

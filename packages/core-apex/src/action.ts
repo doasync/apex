@@ -157,20 +157,38 @@ function createTargetProxy<T extends Shape>(targets: T, queue: OperationQueue): 
  * @param queue - The operation queue to apply
  */
 function applyOperations(queue: OperationQueue): void {
+  console.log('[applyOperations] applying', queue.length, 'operations');
   for (const op of queue) {
-    if (!op.target) continue;
+    if (!op.target) {
+      console.log('[applyOperations] skipping op with no target');
+      continue;
+    }
+
+    console.log('[applyOperations] applying op:', {
+      targetType: is.store(op.target) ? 'store' : is.event(op.target) ? 'event' : is.effect(op.target) ? 'effect' : 'unknown',
+      targetName: (op.target as any).shortName || 'unnamed',
+      targetId: (op.target as any).graphite?.id,
+      payload: op.payload,
+      isStoreUpdate: op.isStoreUpdate,
+    });
 
     // In Effector 23, scopeBind ensures imperative triggers remain within current scope/transaction
+    console.log('[applyOperations] scopeBinding target...');
     const trigger = scopeBind(op.target, { safe: true });
+    console.log('[applyOperations] scopeBind returned:', !!trigger);
 
     if (is.store(op.target)) {
       if (typeof op.target.setState === 'function') {
+        console.log('[applyOperations] using setState for store');
         op.target.setState(op.payload);
       } else {
+        console.log('[applyOperations] triggering store update via scopeBound trigger');
         trigger(op.payload);
       }
     } else {
-      trigger(op.payload);
+      console.log('[applyOperations] triggering event/effect via scopeBound trigger');
+      const result = trigger(op.payload);
+      console.log('[applyOperations] trigger returned:', result);
     }
   }
 }

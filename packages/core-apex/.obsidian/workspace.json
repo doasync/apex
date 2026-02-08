@@ -39,32 +39,14 @@
             "id": "465afe482c8a2ed3",
             "type": "leaf",
             "state": {
-              "type": "markdown",
-              "state": {
-                "file": "DEFINE_REDESIGN.md",
-                "mode": "source",
-                "source": false
-              },
+              "type": "empty",
+              "state": {},
               "icon": "lucide-file",
-              "title": "DEFINE_REDESIGN"
-            }
-          },
-          {
-            "id": "40b1551ab09ebfdc",
-            "type": "leaf",
-            "state": {
-              "type": "markdown",
-              "state": {
-                "file": "DEFINE_SYSTEM_ANALYSIS_AND_TEST_PLAN.md",
-                "mode": "preview",
-                "source": true
-              },
-              "icon": "lucide-file",
-              "title": "DEFINE_SYSTEM_ANALYSIS_AND_TEST_PLAN"
+              "title": "New tab"
             }
           }
         ],
-        "currentTab": 3
+        "currentTab": 2
       }
     ],
     "direction": "vertical"
@@ -121,7 +103,7 @@
       }
     ],
     "direction": "horizontal",
-    "width": 235.5
+    "width": 390.5
   },
   "right": {
     "id": "3dad60d2dcacae50",
@@ -239,8 +221,11 @@
       "bases:Create new base": false
     }
   },
-  "active": "40b1551ab09ebfdc",
+  "active": "465afe482c8a2ed3",
   "lastOpenFiles": [
+    "APEX_3.1_AUTO_DEFERRED_COMPREHENSIVE_PLAN.md",
+    "APEX_3.2_AUTO_DEFERRED.md",
+    "APEX_3.1_AUTO_DEFERRED_PLAN.md",
     "NOTES.md",
     "DEFINE_SYSTEM_ANALYSIS_AND_TEST_PLAN.md",
     "DEFINE_REDESIGN.md",

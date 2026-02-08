@@ -37,36 +37,32 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
   // =================================================================
 
   test('Zombie Interaction: Throws when calling action on disabled model', async () => {
-    const scope = fork();
-    const TestModel = model({
-      api: {
-        submit: define.action<string>(),
-      },
-    });
-
-    const instance = create(TestModel);
-    const action = instance.submit;
-
-    // Action is initially callable
-    expect(() => action('test')).not.toThrow();
-
     const FeatureModel = model({
       api: {
         featureAction: define.action<string>(),
       },
     });
 
+    // Create parent with a group containing the feature, initially disabled (null = all disabled)
     const ParentModel = model({
       api: {
-        testFeature: FeatureModel.active(false), // Initially disabled
+        features: define.group(null, {
+          testFeature: FeatureModel,
+        }),
       },
     });
 
     const parent = create(ParentModel);
 
-    // Feature is initially disabled
+    // Feature is initially disabled (groups start with all members disabled)
     // Attempting to call action should throw RuntimePanic
-    expect(() => parent.testFeature.featureAction('test')).toThrow(RuntimePanic);
+    expect(() => parent.features.testFeature.featureAction('test')).toThrow(RuntimePanic);
+
+    // Enable the feature
+    parent.features.__.enable('testFeature');
+
+    // Now it should work
+    expect(() => parent.features.testFeature.featureAction('test')).not.toThrow();
   });
 
   test('Async Race Condition: setTimeout callback blocked when model is disabled', async () => {
@@ -88,7 +84,9 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
 
     const ParentModel = model({
       api: {
-        testFeature: FeatureModel.active(false),
+        features: define.group(null, {
+          testFeature: FeatureModel,
+        }),
       },
     });
 
@@ -98,7 +96,7 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
     setTimeout(() => {
       asyncUpdateCalled = true;
       try {
-        parent.testFeature.update(42);
+        parent.features.testFeature.update(42);
       } catch (e: any) {
         threwError = true;
       }
@@ -124,14 +122,14 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
 
     const ParentModel = model({
       api: {
-        child: ChildModel.active(false),
-      },
-      api: {
+        features: define.group(null, {
+          child: ChildModel,
+        }),
         $input: define.store<number | typeof UNREACHABLE>(0),
       },
       impl: (context) => {
         // v2.0: In impl, use combine for logic and sample for side-effects
-        const $derived = combine(context.api.child.$data, (v) => v);
+        const $derived = combine(context.api.features.child.$data, (v) => v);
         sample({
           clock: [context.mounted, $derived],
           source: $derived,
@@ -140,20 +138,19 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       },
     });
 
-    // To test scoped activation, we create inactive and enable in scope
+    // To test scoped activation, we create inactive and enable
     const parent = create(ParentModel, { isActive: false });
-    const scope = fork();
 
-    // Activation in scope triggers impl and initial signals
-    await allSettled(parent.__.enable, { scope });
+    // Enable parent - child remains disabled (group members start disabled)
+    parent.__.enable();
 
     unsafeZombieAccess(() => {
-      // Child is disabled, so its stores return UNREACHABLE in scope
-      const childValue = scope.getState(parent.child.$data);
+      // Child is disabled (group members start disabled), so its stores return UNREACHABLE
+      const childValue = parent.features.child.$data.getState();
       expect(childValue).toBe(UNREACHABLE);
 
       // Parent's $input should have received it via reactive linkage
-      expect(scope.getState(parent.$input)).toBe(UNREACHABLE);
+      expect(parent.$input.getState()).toBe(UNREACHABLE);
     });
   });
 
@@ -167,13 +164,13 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
 
     const ParentModel = model({
       api: {
-        child: FeatureModel.active(true),
-      },
-      api: {
+        features: define.group(null, {
+          child: FeatureModel,
+        }),
         $combined: define.store<number | typeof UNREACHABLE>(0),
       },
       impl: (context) => {
-        const derived = combine(context.api.child.$x, context.api.child.$y, (x, y) => {
+        const derived = combine(context.api.features.child.$x, context.api.features.child.$y, (x, y) => {
           if (x === UNREACHABLE || y === UNREACHABLE) return UNREACHABLE;
           return (x as number) + (y as number);
         });
@@ -186,20 +183,22 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       },
     });
 
-    // To test scoped activation, we create inactive and enable in scope
+    // Create inactive and enable
     const parent = create(ParentModel, { isActive: false });
-    const scope = fork();
 
-    // Activation in scope triggers impl and initial signals
-    await allSettled(parent.__.enable, { scope });
+    // First enable the parent
+    parent.__.enable();
 
-    expect(scope.getState(parent.$combined)).toBe(30);
+    // Enable child
+    parent.features.__.enable('child');
+
+    expect(parent.$combined.getState()).toBe(30);
 
     // Disable child
-    await allSettled(parent.child.__.disable, { scope });
+    parent.features.__.disable('child');
     unsafeZombieAccess(() => {
       // Derived store should have UNREACHABLE
-      expect(scope.getState(parent.$combined)).toBe(UNREACHABLE);
+      expect(parent.$combined.getState()).toBe(UNREACHABLE);
     });
   });
 

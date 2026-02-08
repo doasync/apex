@@ -6,6 +6,7 @@ node_modules
 .vscode
 
 .roomodes
+.obsidian 
 
 coverage
 coverage-ts

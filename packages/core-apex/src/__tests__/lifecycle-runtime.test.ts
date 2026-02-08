@@ -75,6 +75,7 @@ describe('Section 7.2: Runtime Lifecycle & Memory Tests', () => {
     const ParentModel = model({
       api: {
         $parentData: define.store('parent'),
+        child: ChildModel,
       },
       impl: () => {
         const child = create(ChildModel);

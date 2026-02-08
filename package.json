@@ -18,7 +18,7 @@
     "size": "nx run-many --target=size --all",
     "qa": "pnpm format && pnpm lint:format && pnpm lint && pnpm test:types && pnpm test && pnpm build && pnpm size",
     "changes": "changeset",
-    "dev": "nx serve fast-food --port=3000"
+    "dev": "nx serve game-apex --port=3000"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
