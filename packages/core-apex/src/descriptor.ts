@@ -26,6 +26,46 @@ function isModelReference(def: unknown): def is { $descriptor?: any; _config?: a
 }
 
 /**
+ * APEX 3.2: Check if a model has required (non-optional) dependencies.
+ */
+function hasRequiredDeps(model: { _config?: any }): boolean {
+  const config = model._config || {};
+  if (!config.deps) return false;
+  
+  return Object.keys(config.deps).some(key => {
+    const dep = config.deps[key];
+    // A dependency is required if it's not explicitly marked as optional
+    return !(dep?.optional === true);
+  });
+}
+
+/**
+ * APEX 3.2: Check if a union has any variant with required dependencies.
+ */
+function unionHasVariantWithDeps(union: UnionDefinition): boolean {
+  for (const vKey in union.variants) {
+    const vModel = union.variants[vKey];
+    if (hasRequiredDeps(vModel)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * APEX 3.2: Check if a group has any member with required dependencies.
+ */
+function groupHasMemberWithDeps(group: GroupDefinition): boolean {
+  for (const mKey in group.members) {
+    const mModel = group.members[mKey];
+    if (hasRequiredDeps(mModel)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * analyzeModel - Performs AOT (Ahead-Of-Time) analysis of a structural definition.
  * 
  * Supports Unified Structural Definition (Unions, Groups, Nested Models).
@@ -99,6 +139,22 @@ export function analyzeModel(config: ModelConfig<any, any, any> | UnionDefinitio
         const desc = model.$descriptor || analyzeModel(model._config);
         propDesc.offset = offset - 1; // Shell offset
         offset += desc.totalSize;
+        
+        // APEX 3.2: Check if model should be auto-deferred
+        const modelConfig = model._config || {};
+        const hasRequiredDependencies = hasRequiredDeps(model);
+        
+        // Model is deferred if:
+        // 1. Explicitly deferred: true, OR
+        // 2. Has required deps AND not explicitly deferred: false
+        const isDeferred = modelConfig.deferred === true ||
+          (hasRequiredDependencies && modelConfig.deferred !== false);
+        
+        if (isDeferred) {
+          deferredKeys.push(key);
+          propDesc.deferred = true;
+          propDesc.hasRequiredDeps = hasRequiredDependencies;
+        }
       }
       else if (kind === 'union') {
         propDesc.union = def;
@@ -112,10 +168,19 @@ export function analyzeModel(config: ModelConfig<any, any, any> | UnionDefinitio
         propDesc.variants = variants;
         unionManagers.push({ key, variants, initial: def.initial });
         
-        // APEX 3.1: Track deferred unions
-        if (def.deferred === true) {
+        // APEX 3.2: Check if union should be auto-deferred
+        const anyVariantHasDeps = unionHasVariantWithDeps(def);
+        
+        // Union is deferred if:
+        // 1. Explicitly deferred: true, OR
+        // 2. Any variant has required deps AND not explicitly deferred: false
+        const isUnionDeferred = def.deferred === true ||
+          (anyVariantHasDeps && def.deferred !== false);
+        
+        if (isUnionDeferred) {
           deferredKeys.push(key);
           propDesc.deferred = true;
+          propDesc.variantsNeedDeps = anyVariantHasDeps;
         }
       }
       else if (kind === 'group') {
@@ -130,10 +195,19 @@ export function analyzeModel(config: ModelConfig<any, any, any> | UnionDefinitio
         propDesc.members = members;
         groupManagers.push({ key, members, initial: def.initial });
         
-        // APEX 3.1: Track deferred groups
-        if (def.deferred === true) {
+        // APEX 3.2: Check if group should be auto-deferred
+        const anyMemberHasDeps = groupHasMemberWithDeps(def);
+        
+        // Group is deferred if:
+        // 1. Explicitly deferred: true, OR
+        // 2. Any member has required deps AND not explicitly deferred: false
+        const isGroupDeferred = def.deferred === true ||
+          (anyMemberHasDeps && def.deferred !== false);
+        
+        if (isGroupDeferred) {
           deferredKeys.push(key);
           propDesc.deferred = true;
+          propDesc.membersNeedDeps = anyMemberHasDeps;
         }
       }
     }

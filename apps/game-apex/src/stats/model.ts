@@ -3,11 +3,11 @@ import { sample, createEvent } from 'effector';
 import { interval } from 'patronum';
 
 export const StatsModel = model({
-  api: {
-    $totalLosingTime: define.store(0),
-  },
   deps: {
     $isLosing: define.store(false),
+  },
+  api: {
+    $totalLosingTime: define.store(0),
   },
   impl: ({ deps, api, mounted }) => {
     const start = createEvent();

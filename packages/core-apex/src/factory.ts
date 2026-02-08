@@ -321,16 +321,22 @@ export class Factory {
 
     // 3. Recurse into Union Variants
     for (const manager of descriptor.unionManagers) {
+      // Build the path prefix for nested deps resolution
+      // e.g., if childKey is "u", then variant path is "u.variantKey"
+      const pathPrefix = childKey ? `${childKey}.` : '';
+      
       for (const vKey in manager.variants) {
         const variant = manager.variants[vKey];
         const vOffset = target.offset + variant.offset;
         const vInstance = ctx.memory[vOffset];
+        // Use full path for nested deps: "parent.child.variant"
+        const variantPath = `${pathPrefix}${vKey}`;
         this.injectDependenciesRecursive(
           { instance: vInstance, offset: vOffset, descriptor: variant.descriptor },
           config,
           variant.descriptor,
           ctx,
-          vKey,
+          variantPath,
           currentParentInfo,
         );
       }
@@ -338,16 +344,21 @@ export class Factory {
 
     // 4. Recurse into Group Members
     for (const manager of descriptor.groupManagers) {
+      // Build the path prefix for nested deps resolution
+      const pathPrefix = childKey ? `${childKey}.` : '';
+      
       for (const mKey in manager.members) {
         const member = manager.members[mKey];
         const mOffset = target.offset + member.offset;
         const mInstance = ctx.memory[mOffset];
+        // Use full path for nested deps: "parent.child.member"
+        const memberPath = `${pathPrefix}${mKey}`;
         this.injectDependenciesRecursive(
           { instance: mInstance, offset: mOffset, descriptor: member.descriptor },
           config,
           member.descriptor,
           ctx,
-          mKey,
+          memberPath,
           currentParentInfo,
         );
       }
@@ -362,6 +373,28 @@ export class Factory {
     parentOffset?: number,
     parentDescriptor?: ModelDescriptor,
   ): any {
+    // Handle nested path like "u.deep.$value" or "parent.child.variant"
+    if (childKey) {
+      const keys = childKey.split('.');
+      let current = config.deps;
+      
+      // Navigate through the path: deps[key1][key2]...[reqName]
+      for (const key of keys) {
+        if (current && typeof current === 'object' && key in current) {
+          current = current[key];
+        } else {
+          current = undefined;
+          break;
+        }
+      }
+      
+      // If we found the specific dep at the nested path, return it
+      if (current && typeof current === 'object' && reqName in current) {
+        return current[reqName];
+      }
+    }
+    
+    // Fallback to flat resolution for backward compatibility
     if (childKey && config.deps?.[childKey]?.[reqName]) return config.deps[childKey][reqName];
     if (config.deps?.[reqName]) return config.deps[reqName];
     if (config.sharedDeps?.[reqName]) return config.sharedDeps[reqName];
@@ -486,6 +519,28 @@ export class Factory {
       if (propDef.kind === 'model' && propDef.model) {
         const nestedModel = propDef.model;
         const nestedDesc = (nestedModel as any).$descriptor;
+        
+        // APEX 3.2: Handle auto-deferred models
+        if (propDef.deferred === true) {
+          if (propDef.hasRequiredDeps) {
+            // Create "dumb shell" - units exist but impl not wired (deferred: false behavior)
+            // This allows accessing units but impl runs only when deps are injected
+            const nestedCtrl = new LifecycleCtrl(`${ctrl.name}.${key}`, false); // Start disabled
+            nestedCtrl.needsDeps = true; // Mark as needing deps for activation
+            ctrl.addChild(nestedCtrl);
+            
+            this.materializeModel(nestedModel, ctx, absOffset, nestedCtrl);
+            const nestedInstance = new nestedDesc.AccessorClass(ctx.memory, absOffset, nestedCtrl);
+            ctx.memory[absOffset] = nestedInstance;
+            
+            // Skip wiring impl for now - it will be wired when deps are injected
+            continue;
+          } else {
+            // Explicitly deferred but no required deps - skip entirely (must be created in impl)
+            continue;
+          }
+        }
+        
         const nestedCtrl = new LifecycleCtrl(`${ctrl.name}.${key}`, ctrl.isActive);
         ctrl.addChild(nestedCtrl);
 
@@ -495,12 +550,22 @@ export class Factory {
       } else if (propDef.kind === 'union' && propDef.union) {
         // APEX 3.1: Skip deferred unions - they must be created in impl via create()
         if (propDef.deferred === true) {
+          // APEX 3.2: If union has variants that need deps, create a dumb shell
+          if (propDef.variantsNeedDeps) {
+            // Create dumb shell - variants exist but impl not fully wired
+            this.materializeUnion(key, propDef.union, offset, ctx, ctrl, true); // true = shell mode
+          }
           continue;
         }
         this.materializeUnion(key, propDef.union, offset, ctx, ctrl);
       } else if (propDef.kind === 'group' && propDef.group) {
         // APEX 3.1: Skip deferred groups - they must be created in impl via create()
         if (propDef.deferred === true) {
+          // APEX 3.2: If group has members that need deps, create a dumb shell
+          if (propDef.membersNeedDeps) {
+            // Create dumb shell - members exist but impl not fully wired
+            this.materializeGroup(key, propDef.group, offset, ctx, ctrl, true); // true = shell mode
+          }
           continue;
         }
         this.materializeGroup(key, propDef.group, offset, ctx, ctrl);
@@ -516,6 +581,7 @@ export class Factory {
     offset: number,
     ctx: MaterializationContext,
     ctrl: any,
+    shellMode: boolean = false,
   ): void {
     const modelDesc = ctrl.descriptor as ModelDescriptor;
     const managerMeta = modelDesc.unionManagers.find((m) => m.key === key)!;
@@ -537,6 +603,18 @@ export class Factory {
       controllers.set(vOffset, vCtrl);
 
       const vModel = union.variants[vKey];
+      
+      // APEX 3.2: In shell mode, check if variant needs deps
+      if (shellMode) {
+        const vConfig = vModel._config || {};
+        const hasDeps = vConfig.deps && Object.keys(vConfig.deps).some((k: string) => !vConfig.deps[k]?.optional);
+        if (hasDeps) {
+          vCtrl.needsDeps = true; // Mark as needing deps
+          // Start disabled - will be activated when deps are injected
+          vCtrl.isActive = false;
+        }
+      }
+      
       this.materializeModel(vModel, ctx, vOffset, vCtrl);
       const vInstance = new variant.descriptor.AccessorClass(ctx.memory, vOffset, vCtrl);
       ctx.memory[vOffset] = vInstance;
@@ -558,6 +636,7 @@ export class Factory {
     offset: number,
     ctx: MaterializationContext,
     ctrl: any,
+    shellMode: boolean = false,
   ): void {
     const modelDesc = ctrl.descriptor as ModelDescriptor;
     const managerMeta = modelDesc.groupManagers.find((m) => m.key === key)!;
@@ -599,6 +678,18 @@ export class Factory {
       controllers.set(mOffset, mCtrl);
 
       const mModel = group.members[mKey];
+      
+      // APEX 3.2: In shell mode, check if member needs deps
+      if (shellMode) {
+        const mConfig = mModel._config || {};
+        const hasDeps = mConfig.deps && Object.keys(mConfig.deps).some((k: string) => !mConfig.deps[k]?.optional);
+        if (hasDeps) {
+          mCtrl.needsDeps = true; // Mark as needing deps
+          // Start disabled - will be activated when deps are injected
+          mCtrl.isActive = false;
+        }
+      }
+      
       this.materializeModel(mModel, ctx, mOffset, mCtrl);
       const mInstance = new member.descriptor.AccessorClass(ctx.memory, mOffset, mCtrl);
       ctx.memory[mOffset] = mInstance;

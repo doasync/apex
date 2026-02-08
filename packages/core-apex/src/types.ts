@@ -70,26 +70,74 @@ export type ResolveUnit<D, C extends AccessContext = 'public'> = D extends {
 export type AnyModel = Model<any, any, any> | UnionDefinition | GroupDefinition;
 
 // ============================================================================
-// APEX 3.1: DEFERRED TYPE UTILITIES
+// APEX 3.2: DEFERRED TYPE UTILITIES
 // ============================================================================
 
 /**
  * Extract keys of deferred structural types from the API.
- * Deferred types are unions/groups marked with `deferred: true`.
+ * Deferred types are:
+ * - unions/groups marked with `deferred: true`
+ * - unions/groups where any variant/member has required deps
+ * - models with required (non-optional) dependencies
  */
 export type DeferredKeys<T> = T extends object
   ? {
       [K in keyof T]: T[K] extends UnionDefinition
-        ? T[K]['deferred'] extends true
+        ? // Union is deferred if explicitly deferred OR any variant has required deps
+          T[K]['deferred'] extends true
           ? K
-          : never
-        : T[K] extends GroupDefinition
-          ? T[K]['deferred'] extends true
-            ? K
+          : UnionHasVariantWithDeps<T[K]> extends true
+            ? T[K]['deferred'] extends false
+              ? never // Explicitly not deferred
+              : K // Auto-deferred due to variant deps
             : never
-          : never;
+        : T[K] extends GroupDefinition
+          ? // Group is deferred if explicitly deferred OR any member has required deps
+            T[K]['deferred'] extends true
+            ? K
+            : GroupHasMemberWithDeps<T[K]> extends true
+              ? T[K]['deferred'] extends false
+                ? never // Explicitly not deferred
+                : K // Auto-deferred due to member deps
+              : never
+          : // Model is deferred if explicitly deferred OR has required deps
+            T[K] extends Model<any, infer D, any>
+            ? D extends Record<string, Definition>
+              ? T[K] extends { _config: { deferred: true } }
+                ? K // Explicitly deferred
+                : HasRequiredDep<D> extends true
+                  ? T[K] extends { _config: { deferred: false } }
+                    ? never // Explicitly not deferred despite having deps
+                    : K // Auto-deferred due to required deps
+                  : never // No required deps, not deferred
+              : never
+            : never;
     }[keyof T]
   : never;
+
+/**
+ * APEX 3.2: Check if a union has any variant with required dependencies.
+ */
+type UnionHasVariantWithDeps<U extends UnionDefinition> =
+  U['variants'] extends Record<string, infer V>
+    ? V extends Model<any, infer D, any>
+      ? D extends Record<string, Definition>
+        ? HasRequiredDep<D>
+        : false
+      : false
+    : false;
+
+/**
+ * APEX 3.2: Check if a group has any member with required dependencies.
+ */
+type GroupHasMemberWithDeps<G extends GroupDefinition> =
+  G['members'] extends Record<string, infer M>
+    ? M extends Model<any, infer D, any>
+      ? D extends Record<string, Definition>
+        ? HasRequiredDep<D>
+        : false
+      : false
+    : false;
 
 /**
  * Filter out deferred keys from a type.
@@ -310,6 +358,15 @@ export interface Model<
 }
 
 /**
+ * APEX 3.2: Helper type to check if a model has required (non-optional) dependencies.
+ */
+type HasRequiredDep<Deps extends Record<string, Definition>> = {
+  [K in keyof Deps]: Deps[K] extends { optional: true } ? never : K;
+}[keyof Deps] extends never
+  ? false
+  : true;
+
+/**
  * ModelConfig - Configuration object for creating a Model (Blueprint).
  */
 export interface ModelConfig<
@@ -320,6 +377,8 @@ export interface ModelConfig<
   api?: Props;
   deps?: Deps;
   impl?: (context: ImplContext<Props, Deps>) => Result;
+  /** APEX 3.2: Explicitly mark model as deferred. Auto-detected based on required deps if not specified. */
+  deferred?: boolean;
 }
 
 /**
@@ -357,11 +416,11 @@ export type ImplContext<
  */
 export type CreateFactory = {
   /** Create a union instance */
-  <U extends UnionDefinition>(union: U): ResolveUnion<U, 'public'>;
+  <U extends UnionDefinition>(union: U, options?: { deps?: any; initial?: any }): ResolveUnion<U, 'public'>;
   /** Create a group instance */
-  <G extends GroupDefinition>(group: G): ResolveGroup<G, 'public'>;
+  <G extends GroupDefinition>(group: G, options?: { deps?: any; initial?: any }): ResolveGroup<G, 'public'>;
   /** Create a model instance */
-  <M extends Model<any, any, any>>(model: M): InferInstance<M>;
+  <M extends Model<any, any, any>>(model: M, options?: { deps?: any }): InferInstance<M>;
 };
 
 // ============================================================================
