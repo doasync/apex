@@ -1,12 +1,7 @@
 import { useMemo } from 'react';
 import { useUnit } from 'effector-react';
 import { EventCallable } from 'effector';
-import {
-  PlusIcon,
-  MinusIcon,
-  ArrowPathIcon,
-  TrashIcon,
-} from '@heroicons/react/24/outline';
+import { PlusIcon, MinusIcon, ArrowPathIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { useLens } from '../hooks';
 import { Match, ProductViewMode } from './ProductView';
 import { useApp } from '../AppContext';
@@ -50,7 +45,7 @@ export const CartItem = ({
 
   const openEdit = useUnit(events.editItem);
   const screen = useUnit(appInstance.input.$screen);
-  const isCheckout = (screen as any) === 'congrats';
+  const isCheckout = screen === 'congrats';
 
   const cases: Record<
     string,
@@ -94,9 +89,7 @@ export const CartItem = ({
 
         {/* Product Info */}
         <div className="flex-1 min-w-0">
-          <div className="font-bold text-lg leading-tight mb-0.5 truncate">
-            {name}
-          </div>
+          <div className="font-bold text-lg leading-tight mb-0.5 truncate">{name}</div>
           <div className="text-xs text-gray-500 leading-tight">
             <Match model={item} cases={cases} mode="cart" />
           </div>
@@ -105,9 +98,7 @@ export const CartItem = ({
 
       {/* Footer: Price, Edit, Quantity */}
       <div className="flex justify-between items-center mt-4">
-        <div
-          className={`transition-all ${isDeleted ? 'opacity-50 grayscale' : 'opacity-100'}`}
-        >
+        <div className={`transition-all ${isDeleted ? 'opacity-50 grayscale' : 'opacity-100'}`}>
           <div
             className="bg-gray-100 text-[var(--theme-color,#ff6900)] px-4 py-2 rounded-2xl font-bold text-base"
             data-testid="cart-item-price"

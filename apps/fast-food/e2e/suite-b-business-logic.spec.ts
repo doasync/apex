@@ -10,9 +10,7 @@ import {
 } from './support/helpers';
 
 test.describe('Suite B: Business Logic', () => {
-  test('B01. Price Calculation: Pizza (Base + Modifiers * Quantity)', async ({
-    page,
-  }) => {
+  test('B01. Price Calculation: Pizza (Base + Modifiers * Quantity)', async ({ page }) => {
     // Linked to: TC-002, TC-004, TC-017
     await openApp(page);
 
@@ -46,9 +44,7 @@ test.describe('Suite B: Business Logic', () => {
     const initialPrice = await getPrice(page, 'product-detail-add-button');
 
     // Remove default ingredient (e.g. Tomatoes, as Pepperoni Fresh doesn't have Onion)
-    const defaultIngredient = page.getByTestId(
-      'ingredients-default-item-tomatoes',
-    );
+    const defaultIngredient = page.getByTestId('ingredients-default-item-tomatoes');
     await defaultIngredient.click();
     // Verify price did NOT decrease (Requirement TC-005)
     const newPrice = await getPrice(page, 'product-detail-add-button');
@@ -66,14 +62,10 @@ test.describe('Suite B: Business Logic', () => {
 
     // Target Item: Pepperoni
     const cartItem = page.getByTestId('cart-item-pepperoni').first();
-    const decrementBtn = page
-      .getByTestId('cart-item-decrement-pepperoni')
-      .first();
+    const decrementBtn = page.getByTestId('cart-item-decrement-pepperoni').first();
     const restoreBtn = page.getByTestId('cart-item-restore-pepperoni').first();
     const deleteBtn = page.getByTestId('cart-item-delete-pepperoni').first();
-    const quantityDisplay = page
-      .getByTestId('cart-item-quantity-pepperoni')
-      .first();
+    const quantityDisplay = page.getByTestId('cart-item-quantity-pepperoni').first();
 
     // TC-027: Soft Delete Trigger (Quantity 1 -> 0)
     await decrementBtn.click();

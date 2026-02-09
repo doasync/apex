@@ -40,7 +40,7 @@ test.describe('Suite A: User Flows - Mode Transitions', () => {
     await expect(visualBox).toHaveText('losing');
   });
 
-  test('TC-A04: Should transition back to Draw mode when score is reset to 0', async ({ page }) => {
+  test('TC-A04: Should transition back to Draw mode when score is returned to 0', async ({ page }) => {
     const slider = page.getByTestId('score-slider');
     const visualBox = page.getByTestId('visual-box');
 
@@ -48,7 +48,7 @@ test.describe('Suite A: User Flows - Mode Transitions', () => {
     await slider.fill('10');
     await expect(visualBox).toHaveAttribute('data-mode', 'winning');
 
-    // Reset to 0
+    // Return to 0
     await slider.fill('0');
     await expect(visualBox).toHaveAttribute('data-mode', 'draw');
   });

@@ -11,15 +11,10 @@ const container = document.querySelector('#root') as HTMLElement;
 const root = ReactDOM.createRoot(container);
 
 function Root() {
-  const [apps, setApps] = useState(() => [
-    { id: 'initial', instance: invoke(createApp) },
-  ]);
+  const [apps, setApps] = useState(() => [{ id: 'initial', instance: invoke(createApp) }]);
 
   const addApp = () => {
-    setApps((prev) => [
-      ...prev,
-      { id: crypto.randomUUID(), instance: invoke(createApp) },
-    ]);
+    setApps((prev) => [...prev, { id: crypto.randomUUID(), instance: invoke(createApp) }]);
   };
 
   return (

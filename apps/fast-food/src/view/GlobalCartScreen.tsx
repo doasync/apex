@@ -6,10 +6,7 @@ type CartGroup = { items: any[]; total: number; count: number };
 
 export const GlobalCartScreen = () => {
   const { stores, events } = useApp();
-  const cartByRestaurant = useUnit(stores.$cartByRestaurant) as Record<
-    string,
-    CartGroup
-  >;
+  const cartByRestaurant = useUnit(stores.$cartByRestaurant) as Record<string, CartGroup>;
   const handleBack = useUnit(events.globalCartBack);
   const handleOpenCart = useUnit(events.openCart);
 
@@ -53,8 +50,7 @@ export const GlobalCartScreen = () => {
               .map((item: any) => item.name)
               .join(', ');
             const moreCount = data.items.length - 3;
-            const fullSummary =
-              moreCount > 0 ? `${summaryText} и еще ${moreCount}` : summaryText;
+            const fullSummary = moreCount > 0 ? `${summaryText} и еще ${moreCount}` : summaryText;
 
             return (
               <div
@@ -90,9 +86,7 @@ export const GlobalCartScreen = () => {
 
                 <div className="flex items-center justify-between">
                   <div className="flex items-baseline gap-3">
-                    <span className="text-2xl font-black text-[#222]">
-                      {data.total} ₽
-                    </span>
+                    <span className="text-2xl font-black text-[#222]">{data.total} ₽</span>
                     <span className="text-sm font-bold text-[#222]/50 relative -top-[2px]">
                       {data.count} шт
                     </span>
@@ -105,12 +99,7 @@ export const GlobalCartScreen = () => {
                     data-testid={`global-cart-link-${restaurantId}`}
                   >
                     <span>Перейти</span>
-                    <svg
-                      className="w-4 h-4"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path
                         strokeLinecap="round"
                         strokeLinejoin="round"

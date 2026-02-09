@@ -1,0 +1,435 @@
+import {
+  createStore,
+  createEvent,
+  createEffect,
+  is,
+  sample,
+  type Store,
+  type Event,
+  type Effect,
+  type Unit,
+  type StoreWritable,
+  type EventCallable,
+} from 'effector';
+
+import type {
+  Model,
+  AnyModel,
+  PortDirection,
+  ModelDescriptor,
+  InferInstance,
+} from './types';
+import {
+  RAW_UNIT,
+  INSTANCES,
+  CONTROLLERS,
+  MANAGERS,
+  type InstancesCache,
+  type ManagersCache,
+  LifecycleCtrl,
+  safeUnit,
+  setConstructionDepth,
+  CONTROLLERS as CONTROLLERS_SYM,
+} from './lifecycle';
+
+import { createNoopUnit } from './noop';
+import { RuntimePanic } from './accessor';
+
+interface MaterializationContext {
+  memory: any[];
+  instancesCache: InstancesCache;
+  controllersCache: Map<number, any>;
+  managersCache: ManagersCache;
+  parentOffset: number;
+  rootController: any;
+}
+
+interface MaterializedModel {
+  instance: any;
+  offset: number;
+  descriptor: ModelDescriptor;
+}
+
+/**
+ * Factory - V2.0 Factory class for model instantiation and materialization.
+ */
+export class Factory {
+  /**
+   * create() is the Engine (Runtime) that instantiates blueprints.
+   */
+  create<M extends AnyModel>(
+    modelDef: M,
+    options?: { deps?: Record<string, any>; isActive?: boolean },
+  ): InferInstance<M> {
+    const desc = modelDef.$descriptor;
+
+    // Allocate memory
+    const mem = new Array(desc.totalSize);
+    (mem as any)[INSTANCES] = new Map() as InstancesCache;
+    (mem as any)[CONTROLLERS] = new Map<number, any>();
+    (mem as any)[MANAGERS] = new Map<number, any>() as ManagersCache;
+
+    // Root controller
+    const rootCtrl = new LifecycleCtrl('root');
+    (mem as any)[CONTROLLERS].set(0, rootCtrl);
+
+    const ctx: MaterializationContext = {
+      memory: mem,
+      instancesCache: (mem as any)[INSTANCES],
+      controllersCache: (mem as any)[CONTROLLERS],
+      managersCache: (mem as any)[MANAGERS],
+      parentOffset: 0,
+      rootController: rootCtrl,
+    };
+
+    // Materialize static shell
+    const materialized = this.materializeModel(modelDef, ctx, 0, rootCtrl);
+
+    // Identity sharing for dependencies
+    if (options?.deps) {
+      this.injectDependencies(materialized, options.deps, desc, ctx);
+    }
+
+    // Active by Default in v2.0
+    const shouldActivate = options?.isActive !== false;
+    if (shouldActivate) {
+      materialized.instance.__.enable();
+    }
+
+    return materialized.instance as InferInstance<M>;
+  }
+
+  private materializeModel(
+    modelDef: AnyModel,
+    ctx: MaterializationContext,
+    offset: number,
+    ctrl: any,
+  ): MaterializedModel {
+    const desc = modelDef.$descriptor;
+    ctx.controllersCache.set(offset, ctrl);
+
+    this.materializeApi(modelDef, ctx, offset, ctrl);
+
+    if (modelDef._config.features) {
+      this.materializeFeatures(modelDef, ctx, offset, ctrl);
+    }
+
+    if (modelDef._config.modes) {
+      this.materializeModes(modelDef, ctx, offset, ctrl);
+    }
+
+    const instance = new desc.AccessorClass(ctx.memory, offset, ctrl);
+
+    // Wire impl logic immediately during materialization
+    this.wireImpl(modelDef, instance, offset, ctx);
+
+    return {
+      instance,
+      offset,
+      descriptor: desc,
+    };
+  }
+
+  private materializeApi(
+    modelDef: AnyModel,
+    ctx: MaterializationContext,
+    offset: number,
+    ctrl: any,
+  ): void {
+    const desc = modelDef.$descriptor;
+    for (const key in desc.props) {
+      const propDef = desc.props[key];
+      this.createPrimitiveUnit(propDef, offset + propDef.offset, ctx, ctrl);
+    }
+  }
+
+  private materializeFeatures(
+    modelDef: AnyModel,
+    ctx: MaterializationContext,
+    offset: number,
+    ctrl: any,
+  ): void {
+    const desc = modelDef.$descriptor;
+    const config = modelDef._config;
+
+    for (const key in config.features) {
+      const featureDef = config.features[key];
+      const featureDesc = desc.features[key];
+      const featureOffset = offset + featureDesc.offset;
+
+      const isDynamic = featureDef && typeof featureDef === 'object' && '__type' in featureDef;
+      const featureCtrl = new LifecycleCtrl(`feature.${key}`);
+      featureCtrl.isActive = !isDynamic;
+
+      const featureModel = isDynamic ? (featureDef as any).model : featureDef;
+      this.materializeModel(featureModel, ctx, featureOffset, featureCtrl);
+
+      const featureInstance = new featureDesc.descriptor.AccessorClass(
+        ctx.memory,
+        featureOffset,
+        featureCtrl,
+      );
+      ctx.memory[featureOffset] = featureInstance;
+    }
+  }
+
+  private materializeModes(
+    modelDef: AnyModel,
+    ctx: MaterializationContext,
+    offset: number,
+    ctrl: any,
+  ): void {
+    const desc = modelDef.$descriptor;
+    const config = modelDef._config;
+    const controllers = (ctx.memory as any)[CONTROLLERS_SYM];
+
+    for (const groupName in config.modes) {
+      const groupDesc = desc.modes[groupName];
+      for (const caseName in groupDesc.cases) {
+        const caseDesc = groupDesc.cases[caseName];
+        const caseOffset = offset + caseDesc.offset;
+        const caseCtrl = new LifecycleCtrl(`${groupName}.${caseName}`);
+        caseCtrl.isActive = false;
+
+        // Store case controller in controllers map so it can be retrieved for mode manager
+        controllers.set(caseOffset, caseCtrl);
+
+        const groupConfig = config.modes[groupName];
+        const modeCase = (groupConfig as any)[caseName];
+        const modeModel = modeCase && typeof modeCase === 'object' && 'model' in modeCase ? modeCase.model : modeCase;
+
+        this.materializeModel(modeModel, ctx, caseOffset, caseCtrl);
+      }
+    }
+  }
+
+  private wireImpl(
+    modelDef: AnyModel,
+    instance: any,
+    offset: number,
+    ctx: MaterializationContext,
+  ): void {
+    const desc = modelDef.$descriptor;
+    const config = modelDef._config;
+
+    try {
+      setConstructionDepth(1);
+      const managerApis: any = { modes: {}, features: {} };
+
+      // Create mode managers (v2 Switchboard)
+      for (const modeMetadata of desc.modeManagers) {
+        managerApis.modes[modeMetadata.groupName] = this.createModeManager(
+          modeMetadata,
+          offset,
+          ctx,
+          desc,
+        );
+      }
+
+      // Create feature managers
+      for (const featureMetadata of desc.featureManagers) {
+        if (featureMetadata.type === 'dynamic') {
+          const featDesc = desc.features[featureMetadata.key];
+          managerApis.features[featureMetadata.key] = this.createFeatureManager(
+            featureMetadata,
+            featDesc.offset,
+            ctx,
+          );
+        }
+      }
+
+      ctx.managersCache.set(offset, managerApis);
+
+      const depsObj: any = {};
+      if (config.deps) {
+        for (const key in config.deps) depsObj[key] = instance[key];
+      }
+
+      const apiObj: any = {};
+      if (config.api) {
+        for (const key in config.api) apiObj[key] = instance[key];
+      }
+
+      // Flatten modes and features into API object
+      for (const groupName in desc.modes) {
+        apiObj[groupName] = instance[groupName];
+      }
+      for (const featKey in desc.features) {
+        const featMetadata = desc.featureManagers.find((fm: any) => fm.key === featKey);
+        if (!featMetadata || featMetadata.type === 'static') {
+          apiObj[featKey] = instance[featKey];
+        }
+      }
+
+      const mounted = createEvent<void>();
+      
+      const context = {
+        deps: depsObj,
+        api: apiObj,
+        __: {
+          $active: instance.ctrl.isActiveStore,
+          enable: instance.ctrl.enable,
+          disable: instance.ctrl.disable,
+          toggle: instance.ctrl.toggle,
+        },
+        mounted,
+      };
+
+      const implFn = () => {
+        mounted();
+        const res = config.impl ? (config.impl as any)(context) : undefined;
+        if (res && typeof res === 'object' && !('__LOCK__' in res)) {
+          for (const key in res) {
+            const val = res[key];
+            const allocated = instance[key];
+
+            if (is.store(allocated) && is.store(val) && allocated !== val) {
+              sample({
+                clock: val as Unit<any>,
+                target: (allocated as any)[RAW_UNIT] || (allocated as any),
+              });
+            } else if (is.event(allocated) && is.event(val) && allocated !== val) {
+              sample({
+                clock: val as Unit<any>,
+                target: (allocated as any)[RAW_UNIT] || (allocated as any),
+              });
+            }
+            instance[key] = val;
+          }
+        }
+      };
+
+      instance.ctrl.attachImpl(
+        implFn,
+        { deps: depsObj },
+        ctx.memory,
+        offset,
+        desc,
+        ctx.managersCache,
+      );
+    } finally {
+      setConstructionDepth(0);
+    }
+  }
+
+  private createModeManager(
+    metadata: any,
+    offset: number,
+    ctx: MaterializationContext,
+    desc: ModelDescriptor,
+  ): any {
+    const setMode = createEvent<string | null>();
+    const $current = (createStore as any)(null);
+    const changed = createEvent<{ from: string; to: string }>();
+
+    for (const caseName of metadata.cases) {
+      const caseMeta = desc.modes[metadata.groupName].cases[caseName];
+      const caseCtrl = (ctx.memory as any)[CONTROLLERS_SYM]?.get(offset + caseMeta.offset) as LifecycleCtrl;
+      
+      const enable = caseCtrl.enable;
+      const disable = caseCtrl.disable;
+
+      // 1. Case enable triggers group switch
+      sample({
+        clock: enable as Unit<void>,
+        source: $current as Store<string | null>,
+        filter: (current: string | null) => current !== caseName,
+        fn: (current: string | null) => (current !== caseName ? caseName : undefined),
+        target: setMode as any,
+      });
+
+      // 2. Group switch triggers case enable
+      sample({
+        clock: setMode as Unit<string | null>,
+        filter: (next: string | null): next is string => next === caseName,
+        target: enable as any,
+      });
+
+      // 3. Group switch triggers old case disable
+      sample({
+        clock: setMode as Unit<string | null>,
+        source: $current as Store<string | null>,
+        filter: (current: string | null, next: string | null) => current === caseName && next !== caseName,
+        target: disable as any,
+      });
+    }
+
+    // Capture changes: from (current store) to (event payload)
+    sample({
+      clock: setMode as Unit<string | null>,
+      source: $current as Store<string | null>,
+      filter: (from, to) => from !== null && to !== null && from !== to,
+      fn: (from, to) => ({ from: from!, to: to! }),
+      target: changed as any,
+    });
+
+    // Finally, update the store
+    $current.on(setMode, (_: any, next: any) => next);
+
+    return { $current, setMode, changed };
+  }
+
+  private createFeatureManager(
+    metadata: any,
+    _featureOffset: number,
+    _ctx: MaterializationContext,
+  ): any {
+    const initial = metadata.initial ?? false;
+    const $active = createStore<boolean>(initial);
+    const enable = createEvent<void>(), disable = createEvent<void>(), toggle = createEvent<void>();
+    $active.on(enable, () => true).on(disable, () => false).on(toggle, (s: boolean) => !s);
+    return { $active, enable, disable, toggle };
+  }
+
+  private injectDependencies(
+    target: MaterializedModel,
+    dependencies: Record<string, any>,
+    descriptor: ModelDescriptor,
+    ctx: MaterializationContext,
+  ): void {
+    for (const key in dependencies) {
+      const propDef = descriptor.props[key];
+      if (propDef) {
+        ctx.memory[target.offset + propDef.offset] = dependencies[key];
+      }
+    }
+  }
+
+  private createPrimitiveUnit(
+    propDef: any,
+    offset: number,
+    ctx: MaterializationContext,
+    ctrl: any,
+  ): void {
+    let unit: any;
+    if (propDef.kind === 'store' || propDef.kind === 'storeWritable' || propDef.kind === 'array' || propDef.kind === 'derived') {
+      unit = createStore(propDef.initial ?? null);
+    } else if (propDef.kind === 'event' || propDef.kind === 'eventCallable' || propDef.kind === 'action') {
+      unit = createEvent();
+    } else if (propDef.kind === 'effect' || propDef.kind === 'effectCallable') {
+      unit = createEffect();
+    } else {
+      ctx.memory[offset] = propDef.initial;
+      return;
+    }
+
+    if (propDef.isDep && propDef.optional && is.store(unit) && (unit as Store<any>).defaultState === null) {
+      const noop = createNoopUnit(propDef);
+      if (noop) unit = noop;
+    }
+
+    ctx.memory[offset] = safeUnit(unit, ctrl);
+  }
+}
+
+export const factory = new Factory();
+
+/**
+ * create() is the Engine Runtime that instantiates Blueprints.
+ */
+export function create<M extends AnyModel>(
+  modelDef: M,
+  options?: { deps?: Record<string, any>; isActive?: boolean },
+): InferInstance<M> {
+  return factory.create<M>(modelDef, options);
+}

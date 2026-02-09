@@ -11,9 +11,7 @@ export const snackModel = model({
     description: define.store(''),
     composition: define.store(''),
     image: define.store(''),
-    nutritionalInfo: define.store<{ calories: number; weight: number } | null>(
-      null,
-    ),
+    nutritionalInfo: define.store<{ calories: number; weight: number } | null>(null),
     sizes: define.store<SizeOption[]>([]),
     defaultSize: define.store<string | undefined>(undefined),
   },
@@ -32,22 +30,16 @@ export const snackModel = model({
   }),
   impl: (input, facets) => {
     const $sizeCost = combine(facets.size.$size, input.sizes, (id, sizes) => {
-      const options = is.store(sizes) ? (sizes as any).getState() : sizes;
-      const list = Array.isArray(options)
-        ? options
-        : Object.values(options || {});
+      const options = is.store(sizes) ? sizes.getState() : sizes;
+      const list = Array.isArray(options) ? options : Object.values(options || {});
       return (list || []).find((s: any) => s.id === id)?.price || 0;
     });
 
-    const $calculatedPrice = combine(
-      input.basePrice,
-      $sizeCost,
-      (base, size) => {
-        const b = is.store(base) ? (base as any).getState() : base;
-        const s = is.store(size) ? (size as any).getState() : size;
-        return (b || 0) + (s || 0);
-      },
-    );
+    const $calculatedPrice = combine(input.basePrice, $sizeCost, (base, size) => {
+      const b = is.store(base) ? base.getState() : base;
+      const s = is.store(size) ? size.getState() : size;
+      return (b || 0) + (s || 0);
+    });
 
     return {
       product: {

@@ -1,0 +1,251 @@
+{
+  "main": {
+    "id": "5d7efb392adfed5f",
+    "type": "split",
+    "children": [
+      {
+        "id": "b7773d7e5c323d5a",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "f360e78d213b9823",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "DEFINE_SYSTEM_ANALYSIS_AND_TEST_PLAN.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "DEFINE_SYSTEM_ANALYSIS_AND_TEST_PLAN"
+            }
+          },
+          {
+            "id": "a649fcc425a9d957",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "NOTES.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "NOTES"
+            }
+          },
+          {
+            "id": "465afe482c8a2ed3",
+            "type": "leaf",
+            "state": {
+              "type": "empty",
+              "state": {},
+              "icon": "lucide-file",
+              "title": "New tab"
+            }
+          }
+        ],
+        "currentTab": 2
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "e276c776ec47e8ce",
+    "type": "split",
+    "children": [
+      {
+        "id": "566e6c8fbc54803e",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "453bfae519b95e0b",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false
+              },
+              "icon": "lucide-folder-closed",
+              "title": "Files"
+            }
+          },
+          {
+            "id": "f38dd245f041dba4",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "Search"
+            }
+          },
+          {
+            "id": "550a1651e55eba76",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {},
+              "icon": "lucide-bookmark",
+              "title": "Bookmarks"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 390.5
+  },
+  "right": {
+    "id": "3dad60d2dcacae50",
+    "type": "split",
+    "children": [
+      {
+        "id": "0a85d536c4d744be",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "218d624d0984b26e",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "file": "DEFINE_SYSTEM_ANALYSIS_AND_TEST_PLAN.md",
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "Backlinks for DEFINE_SYSTEM_ANALYSIS_AND_TEST_PLAN"
+            }
+          },
+          {
+            "id": "76ee7d35743afaa7",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "file": "DEFINE_SYSTEM_ANALYSIS_AND_TEST_PLAN.md",
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "Outgoing links from DEFINE_SYSTEM_ANALYSIS_AND_TEST_PLAN"
+            }
+          },
+          {
+            "id": "6cd3e0d7b5c569e2",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "Tags"
+            }
+          },
+          {
+            "id": "8abb65cbc326858f",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "All properties"
+            }
+          },
+          {
+            "id": "7f5c0914df15ab3f",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "file": "DEFINE_SYSTEM_ANALYSIS_AND_TEST_PLAN.md",
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "Outline of DEFINE_SYSTEM_ANALYSIS_AND_TEST_PLAN"
+            }
+          },
+          {
+            "id": "5b4fdb7bb036aecf",
+            "type": "leaf",
+            "state": {
+              "type": "file-properties",
+              "state": {
+                "file": "DEFINE_SYSTEM_ANALYSIS_AND_TEST_PLAN.md"
+              },
+              "icon": "lucide-info",
+              "title": "File properties for DEFINE_SYSTEM_ANALYSIS_AND_TEST_PLAN"
+            }
+          }
+        ],
+        "currentTab": 5
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:Open quick switcher": false,
+      "graph:Open graph view": false,
+      "canvas:Create new canvas": false,
+      "daily-notes:Open today's daily note": false,
+      "templates:Insert template": false,
+      "command-palette:Open command palette": false,
+      "bases:Create new base": false
+    }
+  },
+  "active": "465afe482c8a2ed3",
+  "lastOpenFiles": [
+    "debug-effect2.test.ts",
+    "debug-effect.test.ts",
+    "debug-cache.test.ts",
+    "debug-cache.ts",
+    "NEW_TEST_FIX_PLAN.md",
+    "src/__tests__/sync-teardown-store-isolation.test.ts",
+    "SYNC_TEARDOWN_AND_STORE_ISOLATION_PLAN.md",
+    "src/__tests__/needsDeps-debug.test.ts",
+    "DEFINE_SYSTEM_TEST_PLAN.md",
+    "TEST_FIX_PLAN.md",
+    "src/__tests__/apex-3.2-auto-deferred/index.ts",
+    "src/__tests__/apex-3.2-auto-deferred/type-safety-verification.test.ts",
+    "src/__tests__/apex-3.2-auto-deferred/additional-edge-cases.test.ts",
+    "src/__tests__/apex-3.2-auto-deferred/type-safety.test.ts",
+    "src/__tests__/apex-3.2-auto-deferred/create-factory.test.ts",
+    "APEX_3.1_AUTO_DEFERRED_COMPREHENSIVE_PLAN.md",
+    "APEX_3.2_AUTO_DEFERRED.md",
+    "APEX_3.1_AUTO_DEFERRED_PLAN.md",
+    "NOTES.md",
+    "DEFINE_SYSTEM_ANALYSIS_AND_TEST_PLAN.md",
+    "DEFINE_REDESIGN.md",
+    "REDESIGN_DEFINE_SYSTEM.md",
+    "DEFINE_SYSTEM_SUMMARY.md",
+    "MEMORY_LEAK_REPORT.md"
+  ]
+}

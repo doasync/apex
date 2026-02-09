@@ -19,9 +19,9 @@ const cases = {
 
 const ReceiptItem = ({ id, model }: { id: string; model: any }) => {
   const item = useMemo(() => model.getItem(id), [id, model]);
-  const name = useLens((item as any).facets.product.$name, 'Loading...');
-  const price = useLens((item as any).facets.product.$price, 0);
-  const quantity = useLens((item as any).facets.product.$quantity, 1);
+  const name = useLens(item.facets.product.$name, 'Loading...');
+  const price = useLens(item.facets.product.$price, 0);
+  const quantity = useLens(item.facets.product.$quantity, 1);
 
   const nameSlug = name.toLowerCase().includes('пепперони') ? 'Pepperoni' : id;
 
@@ -32,16 +32,14 @@ const ReceiptItem = ({ id, model }: { id: string; model: any }) => {
     >
       <div className="flex-1 pr-4">
         <div className="font-bold">{name}</div>
-        <Match model={item} cases={cases as any} mode="cart" />
+        <Match model={item} cases={cases} mode="cart" />
         {quantity > 1 && (
           <div className="text-gray-500 text-xs mt-0.5">
             {price} ₽ x {quantity}
           </div>
         )}
       </div>
-      <div className="text-right whitespace-nowrap font-bold">
-        {price * quantity} ₽
-      </div>
+      <div className="text-right whitespace-nowrap font-bold">{price * quantity} ₽</div>
     </div>
   );
 };
@@ -66,15 +64,10 @@ export const CheckoutScreen = () => {
       <div className="flex-1 overflow-y-auto bg-gray-50 scrollbar-none">
         <div className="pt-20 pb-8 px-8 flex flex-col items-center text-center">
           <div className="text-6xl mb-6">🎉</div>
-          <h1
-            className="text-2xl font-black mb-2 text-gray-900"
-            data-testid="success-message"
-          >
+          <h1 className="text-2xl font-black mb-2 text-gray-900" data-testid="success-message">
             Заказ оформлен!
           </h1>
-          <p className="text-gray-500 text-base mb-8">
-            Ваша вкусная еда уже в пути.
-          </p>
+          <p className="text-gray-500 text-base mb-8">Ваша вкусная еда уже в пути.</p>
         </div>
 
         <div className="px-6">

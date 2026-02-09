@@ -16,7 +16,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { createStore, sample, fork, allSettled, is } from 'effector';
+import { fork, allSettled, sample } from 'effector';
 import { model, define, create } from '../index';
 
 // ============================================================================
@@ -24,7 +24,7 @@ import { model, define, create } from '../index';
 // ============================================================================
 
 const SIZES = [10, 50, 100, 500, 1000];
-const ITERATIONS = 1_000_000; // Reduced for CI stability
+const ITERATIONS = 50_000; // Reduced to avoid JS heap out of memory
 const MEM_INSTANCE_COUNT = 100;
 
 // ============================================================================
@@ -34,7 +34,7 @@ const MEM_INSTANCE_COUNT = 100;
 describe('1. O(1) Field Access Verification (Harvard Architecture)', () => {
   it('should demonstrate O(1) shallow access', () => {
     const M = model({
-      props: {
+      api: {
         $a: define.store(0),
         $b: define.store(1),
         $c: define.store(2),
@@ -66,33 +66,33 @@ Time per Access: ${((time / (ITERATIONS * 5)) * 1_000_000).toFixed(2)}ns
     expect(dummy).toBe(ITERATIONS * 10);
   });
 
-  it('should demonstrate O(1) deep access across nested features', () => {
+  it('should demonstrate O(1) deep access across nested features', async () => {
     const Leaf = model({
-      props: {
+      api: {
         $x: define.store(100),
       },
     });
 
     const Branch = model({
-      props: {
+      api: {
         $y: define.store(10),
-      },
-      features: {
         leaf: Leaf,
       },
     });
 
     const Root = model({
-      props: {
+      api: {
         $z: define.store(1),
-      },
-      features: {
         branch: Branch,
       },
     });
 
     const instance: any = create(Root);
     const scope = fork();
+
+    // Enable features for performance test in scope
+    await allSettled(instance.branch.__.enable, { scope });
+    await allSettled(instance.branch.leaf.__.enable, { scope });
 
     const DEEP_ITERATIONS = ITERATIONS;
     const start = performance.now();
@@ -113,7 +113,7 @@ Time per Access: ${((time / DEEP_ITERATIONS) * 1_000_000).toFixed(2)}ns
 
   it('should compare O(1) model access vs O(Depth) object traversal', () => {
     const M = model({
-      props: {
+      api: {
         $value: define.store(42),
       },
     });
@@ -146,7 +146,7 @@ Time per Access: ${((time / DEEP_ITERATIONS) * 1_000_000).toFixed(2)}ns
 
     const startObject = performance.now();
     for (let i = 0; i < ITERATIONS_OBJ; i++) {
-      dummy += (nestedObject as any).level1.level2.level3.level4.level5.value;
+      dummy += nestedObject.level1.level2.level3.level4.level5.value;
     }
     const timeObject = performance.now() - startObject;
 
@@ -172,12 +172,12 @@ describe.skip('2. Memory Footprint Analysis (O(N) Scaling)', () => {
     const results: { size: number; sizeMB: number }[] = [];
 
     for (const size of SIZES) {
-      const props: Record<string, any> = {};
+      const api: Record<string, any> = {};
       for (let i = 0; i < size; i++) {
-        props[`field${i}`] = define.store(0);
+        api[`field${i}`] = define.store(0);
       }
 
-      const M = model({ props });
+      const M = model({ api });
 
       const instances: any[] = [];
       for (let i = 0; i < MEM_INSTANCE_COUNT; i++) {
@@ -216,16 +216,34 @@ describe('3. Linear Execution Verification (O(N) Update Propagation)', () => {
     console.log('\n=== Update Propagation Scaling ===');
 
     for (const count of UPDATE_COUNTS) {
+      // Build api object dynamically for varying chain lengths
+      const apiDefinition: any = { $source: define.store(0) };
+      for (let i = 0; i < count; i++) {
+        apiDefinition[`$step${i}`] = define.store(0);
+      }
+      apiDefinition.$final = define.store(0);
+
       const M = model({
-        props: {
-          $source: define.store(0),
-        },
-        impl: (scope: any) => {
-          let current = scope.$source;
+        api: apiDefinition,
+        impl(ctx) {
+          const api = ctx.api;
+          // Wire the chain manually using sample
+          let current = api.$source;
           for (let i = 0; i < count; i++) {
-            current = current.map((v: number) => v + 1);
+            const next = api[`$step${i}`];
+            sample({
+              // @ts-ignore
+              clock: current,
+              fn: (v: number) => v + 1,
+              target: next,
+            });
+            current = next;
           }
-          return { final: current };
+          sample({
+            // @ts-ignore
+            clock: current,
+            target: api.$final,
+          });
         },
       });
 
@@ -252,19 +270,37 @@ describe('3. Linear Execution Verification (O(N) Update Propagation)', () => {
     console.log('\n=== Sample Chain Linear Execution ===');
 
     for (const length of CHAIN_LENGTHS) {
+      // Build api object dynamically for varying chain lengths
+      const apiDefinition: any = {
+        $source: define.store(0),
+        update: define.action<number>(),
+      };
+      for (let i = 0; i < length; i++) {
+        apiDefinition[`$link${i}`] = define.store(0);
+      }
+
       const M = model({
-        props: {
-          $source: define.store(0),
-          trigger: define.event<number>(),
-        },
-        impl: (scope: any) => {
+        api: apiDefinition,
+        impl(ctx) {
+          const api = ctx.api;
+          // Connect action to source
+          sample({
+            // @ts-ignore
+            clock: api.update,
+            target: api.$source,
+          });
+
+          // Wire the chain using sample
+          let current = api.$source;
           for (let i = 0; i < length; i++) {
-            const next = createStore(0);
-            (sample as any)({
-              clock: scope.$source,
+            const next = api[`$link${i}`];
+            sample({
+              // @ts-ignore
+              clock: current,
               fn: (v: number) => v + 1,
               target: next,
             });
+            current = next;
           }
         },
       });
@@ -276,7 +312,8 @@ describe('3. Linear Execution Verification (O(N) Update Propagation)', () => {
 
       const start = performance.now();
       for (let i = 0; i < SAMPLE_ITERATIONS; i++) {
-        await allSettled(instance.$source, { scope, params: i });
+        // Use action instead of read-only store for allSettled
+        await allSettled(instance.update, { scope, params: i });
       }
       const time = performance.now() - start;
 
@@ -298,23 +335,23 @@ describe('4. Graph Linearization & AOT Compilation Verification', () => {
     console.log('\n=== AOT Compilation Time (model() definition) ===');
 
     for (const count of PROP_COUNTS) {
-      const props: Record<string, any> = {};
+      const api: Record<string, any> = {};
       for (let i = 0; i < count; i++) {
-        props[`$field${i}`] = define.store(i);
+        api[`$field${i}`] = define.store(i);
       }
 
       const start = performance.now();
-      const M = model({ props });
+      const M = model({ api });
       const time = performance.now() - start;
 
       console.log(`Fields ${count.toString().padStart(3)}: ${time.toFixed(4)}ms`);
-      expect((M as any).$descriptor).toBeDefined();
+      expect(M.$descriptor).toBeDefined();
     }
   });
 
   it('should verify AccessorClass prototype-based property definition', () => {
     const M = model({
-      props: {
+      api: {
         $a: define.store(0),
         $b: define.store(1),
       },
@@ -342,12 +379,12 @@ describe('5. Cache Locality Verification (Contiguous Memory)', () => {
     console.log('\n=== Sequential Access Cache Locality ===');
 
     for (const fieldCount of FIELD_COUNTS) {
-      const props: Record<string, any> = {};
+      const api: Record<string, any> = {};
       for (let i = 0; i < fieldCount; i++) {
-        props[`$field${i}`] = define.store(i);
+        api[`$field${i}`] = define.store(i);
       }
 
-      const M = model({ props });
+      const M = model({ api });
       const instance: any = create(M);
       const scope = fork();
 
@@ -384,21 +421,15 @@ describe('6. Mode Switching Performance (Region Lifecycle)', () => {
       const cases: Record<string, any> = {};
       for (let i = 0; i < caseCount; i++) {
         cases[`case${i}`] = model({
-          props: {
+          api: {
             $value: define.store(i),
           },
         });
       }
 
       const M = model({
-        props: {
-          $mode: define.store('case0'),
-        },
-        modes: {
-          group: {
-            source: (s: any) => s.$mode,
-            cases: cases,
-          },
+        api: {
+          group: define.union(null, cases), // v2.0 Flat Modes
         },
       });
 
@@ -410,7 +441,8 @@ describe('6. Mode Switching Performance (Region Lifecycle)', () => {
       const start = performance.now();
       for (let i = 0; i < SWITCH_ITERATIONS; i++) {
         const caseName = `case${i % caseCount}`;
-        await allSettled(instance.$mode, { scope, params: caseName });
+        // Use setMode instead of targeting read-only store
+        await allSettled(instance.group.__.set, { scope, params: caseName });
       }
       const time = performance.now() - start;
 

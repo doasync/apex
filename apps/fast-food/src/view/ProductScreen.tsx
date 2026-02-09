@@ -17,20 +17,20 @@ export const ProductScreen = () => {
   const draftItem = draftModel.getItem('draft');
 
   // Common Product Facet (Safe Access)
-  const name = useLens((draftItem as any).facets.product.$name, '');
+  const name = useLens((draftItem).facets.product.$name, '');
   const description = useLens(
-    (draftItem as any).facets.product.$description,
+    (draftItem).facets.product.$description,
     '',
   );
   const composition = useLens(
-    (draftItem as any).facets.product.$composition,
+    (draftItem).facets.product.$composition,
     '',
   );
-  const price = useLens((draftItem as any).facets.product.$price, 0);
-  const quantity = useLens((draftItem as any).facets.product.$quantity, 1);
-  const image = useLens<string>((draftItem as any).facets.product.$image, '');
+  const price = useLens((draftItem).facets.product.$price, 0);
+  const quantity = useLens((draftItem).facets.product.$quantity, 1);
+  const image = useLens<string>((draftItem).facets.product.$image, '');
   const nutritionalInfo = useLens<{ calories: number; weight: number } | null>(
-    (draftItem as any).facets.product.$nutritionalInfo,
+    (draftItem).facets.product.$nutritionalInfo,
     null,
   );
   const total = price * quantity;
@@ -65,7 +65,7 @@ export const ProductScreen = () => {
     [],
   );
 
-  if (!draftItem || !(draftItem as any).facets?.product) {
+  if (!draftItem || !(draftItem).facets?.product) {
     return (
       <div
         className="p-8 text-center text-red-500 font-bold bg-red-50"
@@ -77,28 +77,28 @@ export const ProductScreen = () => {
   }
 
   const sizeLabel = (
-    (Array.isArray(sizes) ? sizes : Object.values(sizes || {})) as any[]
+    (Array.isArray(sizes) ? sizes : Object.values(sizes || {}))[]
   ).find((s: any) => s.id === size)?.label;
   const doughLabel = (
-    (Array.isArray(doughs) ? doughs : Object.values(doughs || {})) as any[]
+    (Array.isArray(doughs) ? doughs : Object.values(doughs || {}))[]
   ).find((d: any) => d.id === dough)?.label;
   const configString = [sizeLabel, doughLabel].filter(Boolean).join(', ');
 
   const { increment, decrement } = useUnit({
-    increment: (draftItem as any).facets.product.increment as any,
-    decrement: (draftItem as any).facets.product.decrement as any,
+    increment: (draftItem).facets.product.increment,
+    decrement: (draftItem).facets.product.decrement,
   }) as { increment: () => void; decrement: () => void };
 
   const extraIngredients = useLens(
-    (draftItem as any).input?.extraIngredients,
+    (draftItem).input?.extraIngredients,
     [],
   );
   const defaultIngredients = useLens(
-    (draftItem as any).input?.defaultIngredients,
+    (draftItem).input?.defaultIngredients,
     [],
   );
-  const additions = useLens((draftItem as any).input?.additions, []);
-  const decorations = useLens((draftItem as any).input?.decorations, []);
+  const additions = useLens((draftItem).input?.additions, []);
+  const decorations = useLens((draftItem).input?.decorations, []);
 
   const hasCustomizableIngredients = [
     extraIngredients,
@@ -166,7 +166,7 @@ export const ProductScreen = () => {
             className="flex-1 overflow-y-auto px-6 pt-6 pb-32 no-scrollbar"
             data-testid="ingredients-screen-content"
           >
-            <ProductView item={draftItem as any} mode="ingredients" />
+            <ProductView item={draftItem} mode="ingredients" />
 
             <div
               className="mt-12 pt-8 border-t border-gray-200 space-y-4"
@@ -262,7 +262,7 @@ export const ProductScreen = () => {
               {description}
             </p>
 
-            <ProductView item={draftItem as any} mode="full" />
+            <ProductView item={draftItem} mode="full" />
 
             {/* Quantity Selector for tests */}
             <div className="mt-8 flex items-center gap-4 bg-gray-50 p-4 rounded-3xl">

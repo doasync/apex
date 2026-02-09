@@ -31,17 +31,12 @@ export type ProductInstance =
 
 export type PizzaInstance = (typeof productUnion.models.pizza)['_InstanceType'];
 export type DrinkInstance = (typeof productUnion.models.drink)['_InstanceType'];
-export type CoffeeInstance =
-  (typeof productUnion.models.coffee)['_InstanceType'];
-export type CocktailInstance =
-  (typeof productUnion.models.cocktail)['_InstanceType'];
+export type CoffeeInstance = (typeof productUnion.models.coffee)['_InstanceType'];
+export type CocktailInstance = (typeof productUnion.models.cocktail)['_InstanceType'];
 export type SauceInstance = (typeof productUnion.models.sauce)['_InstanceType'];
-export type BurgerInstance =
-  (typeof productUnion.models.burger)['_InstanceType'];
-export type TwisterInstance =
-  (typeof productUnion.models.twister)['_InstanceType'];
-export type BucketInstance =
-  (typeof productUnion.models.bucket)['_InstanceType'];
+export type BurgerInstance = (typeof productUnion.models.burger)['_InstanceType'];
+export type TwisterInstance = (typeof productUnion.models.twister)['_InstanceType'];
+export type BucketInstance = (typeof productUnion.models.bucket)['_InstanceType'];
 export type SnackInstance = (typeof productUnion.models.snack)['_InstanceType'];
 
 export interface ProductState {
@@ -142,8 +137,7 @@ const createCartModelImpl = () => {
       },
       payload,
     ) => {
-      const restaurantId =
-        typeof payload === 'object' ? payload?.restaurantId : undefined;
+      const restaurantId = typeof payload === 'object' ? payload?.restaurantId : undefined;
 
       return Object.entries(state)
         .filter(([, itemState]) => {
@@ -175,18 +169,13 @@ const createCartModelImpl = () => {
 
   const $cartByRestaurant = sample({
     source: cartModel.$state,
-    fn: (
-      state,
-    ): Record<string, { items: any[]; total: number; count: number }> => {
-      const grouped: Record<
-        string,
-        { items: any[]; total: number; count: number }
-      > = {};
+    fn: (state): Record<string, { items: any[]; total: number; count: number }> => {
+      const grouped: Record<string, { items: any[]; total: number; count: number }> = {};
 
       for (const [id, itemState] of Object.entries(state)) {
         if (!itemState) continue;
 
-        const productState = (itemState as any)?.facets?.product;
+        const productState = itemState?.facets?.product;
         if (!productState) continue;
 
         // Access primitives directly from $state structure (no .getState() needed)
@@ -216,14 +205,8 @@ const createCartModelImpl = () => {
   const $globalCartStats = sample({
     source: $cartByRestaurant,
     fn: (grouped) => {
-      const total = Object.values(grouped).reduce(
-        (acc: number, g: any) => acc + g.total,
-        0,
-      );
-      const count = Object.values(grouped).reduce(
-        (acc: number, g: any) => acc + g.count,
-        0,
-      );
+      const total = Object.values(grouped).reduce((acc: number, g: any) => acc + g.total, 0);
+      const count = Object.values(grouped).reduce((acc: number, g: any) => acc + g.count, 0);
       const cartsCount = Object.keys(grouped).length;
       return { total, count, cartsCount };
     },

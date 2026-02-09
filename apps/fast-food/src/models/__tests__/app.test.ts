@@ -5,11 +5,7 @@ import { allSettled, fork } from 'effector';
 
 // Mock crypto.randomUUID
 const globalObject =
-  typeof globalThis !== 'undefined'
-    ? globalThis
-    : typeof global !== 'undefined'
-      ? global
-      : window;
+  typeof globalThis !== 'undefined' ? globalThis : typeof global !== 'undefined' ? global : window;
 
 if (!globalObject.crypto) {
   Object.defineProperty(globalObject, 'crypto', {
@@ -71,9 +67,7 @@ describe('App Model', () => {
       });
 
       expect(scope.getState(app.appInstance.input.$screen)).toBe('cart');
-      expect(
-        scope.getState(app.appInstance.input.$params).returnToRestaurantId,
-      ).toBe('r1');
+      expect(scope.getState(app.appInstance.input.$params).returnToRestaurantId).toBe('r1');
     });
 
     it('should navigate back from menu to restaurants', async () => {
@@ -108,7 +102,7 @@ describe('App Model', () => {
 
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...productData, restaurantId: 'restaurant-1' } as any,
+        params: { ...productData, restaurantId: 'restaurant-1' },
       });
 
       expect(scope.getState(app.appInstance.input.$screen)).toBe('product');
@@ -117,7 +111,7 @@ describe('App Model', () => {
       const draftState = scope.getState(app.draftModel.$state);
       const draft = draftState['draft'];
       expect(draft).toBeDefined();
-      expect((draft as any).facets.product.$name).toBe('Test Burger');
+      expect(draft.facets.product.$name).toBe('Test Burger');
     });
 
     it('should toggle product mode between preview and ingredients', async () => {
@@ -139,20 +133,16 @@ describe('App Model', () => {
       });
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...productData, restaurantId: 'restaurant-1' } as any,
+        params: { ...productData, restaurantId: 'restaurant-1' },
       });
 
       // Toggle to ingredients mode
       await allSettled(app.events.toggleProductMode, { scope });
-      expect(scope.getState(app.appInstance.input.$params).mode).toBe(
-        'ingredients',
-      );
+      expect(scope.getState(app.appInstance.input.$params).mode).toBe('ingredients');
 
       // Toggle back to preview mode
       await allSettled(app.events.toggleProductMode, { scope });
-      expect(scope.getState(app.appInstance.input.$params).mode).toBe(
-        'preview',
-      );
+      expect(scope.getState(app.appInstance.input.$params).mode).toBe('preview');
     });
 
     it('should close product and return to correct screen', async () => {
@@ -174,14 +164,12 @@ describe('App Model', () => {
       });
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...productData, restaurantId: 'restaurant-1' } as any,
+        params: { ...productData, restaurantId: 'restaurant-1' },
       });
       await allSettled(app.events.closeProduct, { scope });
 
       expect(scope.getState(app.appInstance.input.$screen)).toBe('menu');
-      expect(scope.getState(app.appInstance.input.$params).restaurantId).toBe(
-        'restaurant-1',
-      );
+      expect(scope.getState(app.appInstance.input.$params).restaurantId).toBe('restaurant-1');
     });
   });
 
@@ -206,7 +194,7 @@ describe('App Model', () => {
       });
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...productData, restaurantId: 'restaurant-1' } as any,
+        params: { ...productData, restaurantId: 'restaurant-1' },
       });
 
       // 2. Add to cart
@@ -219,7 +207,7 @@ describe('App Model', () => {
       const cartState = scope.getState(app.cartModel.$state);
       const cartItems = Object.values(cartState);
       expect(cartItems).toHaveLength(1);
-      expect((cartItems[0] as any).facets.product.$name).toBe('Test Burger');
+      expect(cartItems[0].facets.product.$name).toBe('Test Burger');
     });
 
     it('should handle multiple products in cart', async () => {
@@ -258,14 +246,14 @@ describe('App Model', () => {
       });
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...burgerData, restaurantId: 'r1' } as any,
+        params: { ...burgerData, restaurantId: 'r1' },
       });
       await allSettled(app.events.addToCart, { scope });
 
       // Add second product
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...pizzaData, restaurantId: 'r1' } as any,
+        params: { ...pizzaData, restaurantId: 'r1' },
       });
       await allSettled(app.events.addToCart, { scope });
 
@@ -294,7 +282,7 @@ describe('App Model', () => {
       });
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...productData, restaurantId: 'r1' } as any,
+        params: { ...productData, restaurantId: 'r1' },
       });
       await allSettled(app.events.addToCart, { scope });
 
@@ -322,7 +310,7 @@ describe('App Model', () => {
       });
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...productData, restaurantId: 'r1' } as any,
+        params: { ...productData, restaurantId: 'r1' },
       });
       await allSettled(app.events.addToCart, { scope });
 
@@ -333,7 +321,7 @@ describe('App Model', () => {
       });
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...productData, restaurantId: 'r2' } as any,
+        params: { ...productData, restaurantId: 'r2' },
       });
       await allSettled(app.events.addToCart, { scope });
 
@@ -363,7 +351,7 @@ describe('App Model', () => {
       });
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...productData, restaurantId: 'r1' } as any,
+        params: { ...productData, restaurantId: 'r1' },
       });
       await allSettled(app.events.addToCart, { scope });
 
@@ -425,7 +413,7 @@ describe('App Model', () => {
       await allSettled(app.events.selectRestaurant, { scope, params: 'r1' });
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...productData, restaurantId: 'r1' } as any,
+        params: { ...productData, restaurantId: 'r1' },
       });
       await allSettled(app.events.addToCart, { scope });
 
@@ -475,7 +463,7 @@ describe('App Model', () => {
       });
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...productData, restaurantId: 'r1' } as any,
+        params: { ...productData, restaurantId: 'r1' },
       });
       await allSettled(app.events.addToCart, { scope });
 
@@ -485,7 +473,7 @@ describe('App Model', () => {
       });
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...productData, restaurantId: 'r2' } as any,
+        params: { ...productData, restaurantId: 'r2' },
       });
       await allSettled(app.events.addToCart, { scope });
 
@@ -504,7 +492,7 @@ describe('App Model', () => {
       const cartItems = Object.values(cartState);
 
       // Find remaining item's restaurant
-      const remainingItem = cartItems[0] as any;
+      const remainingItem = cartItems[0];
       expect(remainingItem.facets.product.$restaurantId).toBe('r2');
     });
   });
@@ -530,7 +518,7 @@ describe('App Model', () => {
       });
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...productData, restaurantId: 'r1' } as any,
+        params: { ...productData, restaurantId: 'r1' },
       });
       await allSettled(app.events.addToCart, { scope });
 
@@ -540,7 +528,7 @@ describe('App Model', () => {
       });
       await allSettled(app.events.openProduct, {
         scope,
-        params: { ...productData, restaurantId: 'r2' } as any,
+        params: { ...productData, restaurantId: 'r2' },
       });
       await allSettled(app.events.addToCart, { scope });
 

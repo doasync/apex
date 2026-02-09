@@ -21,9 +21,9 @@ describe('Pizza Model', () => {
     const scope = fork();
     const state = pizzaModel.init(data);
     const instance = create(pizzaModel, {
-      input: data as any,
-      state: state as any,
-    }) as any;
+      input: data,
+      state: state,
+    });
 
     // Check active variant
     expect(scope.getState(instance.activeVariant)).toBe('pizza');

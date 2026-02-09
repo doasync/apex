@@ -48,7 +48,7 @@ export const pizzaModel = model({
     const $sizeCost = combine(facets.size.$size, input.sizes, (id, options) => {
       const list = (
         Array.isArray(options) ? options : Object.values(options || {})
-      ) as any[];
+      )[];
       return (list || []).find((s: any) => s.id === id)?.price || 0;
     });
 

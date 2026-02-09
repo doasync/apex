@@ -6,8 +6,7 @@ import { SizeOption } from '../types';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getValue = (payload: any) => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  if (payload && typeof payload === 'object' && 'value' in payload)
-    return payload.value;
+  if (payload && typeof payload === 'object' && 'value' in payload) return payload.value;
   return payload;
 };
 
@@ -19,9 +18,7 @@ export const productTrait = facet({
   $composition: define.store(''),
   $image: define.store(''),
   $restaurantId: define.store(''),
-  $nutritionalInfo: define.store<{ calories: number; weight: number } | null>(
-    null,
-  ),
+  $nutritionalInfo: define.store<{ calories: number; weight: number } | null>(null),
 
   // The final price of a SINGLE item (including modifiers)
   $price: define.store(0),

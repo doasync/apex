@@ -10,24 +10,18 @@ import { getRestaurantTheme } from '../data/restaurants';
 export const CartScreen = () => {
   const { cartModel, stores, events, appInstance } = useApp();
   const globalTotal = useUnit(stores.$totalPrice);
-  const params = useUnit(appInstance.input.$params) as any;
+  const params = useUnit(appInstance.input.$params);
 
   const currentRestaurantId = params.returnToRestaurantId;
 
   const cartView = useMemo(() => {
     if (!currentRestaurantId) return createCursor(cartModel);
     return createCursor(cartModel).filter((item: any) =>
-      item.facets.product.$restaurantId.map(
-        (id: string) => id === currentRestaurantId,
-      ),
+      item.facets.product.$restaurantId.map((id: string) => id === currentRestaurantId),
     );
   }, [currentRestaurantId, cartModel]);
 
-  const [goBack, doCheckout, clear] = useUnit([
-    events.cartBack,
-    events.checkout,
-    cartView.remove,
-  ]);
+  const [goBack, doCheckout, clear] = useUnit([events.cartBack, events.checkout, cartView.remove]);
 
   const filteredItems = useUnit(cartView.$items);
 

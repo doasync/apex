@@ -6,22 +6,24 @@ test.describe('GameDemo UI', () => {
   });
 
   test('should render initial score and draw mode', async ({ page }) => {
+    const visualBox = page.getByTestId('visual-box');
     await expect(page.getByText('Score: 0')).toBeVisible();
-    await expect(page.getByText('draw')).toBeVisible();
+    await expect(visualBox).toHaveText('draw');
   });
 
   test('should update UI when score changes', async ({ page }) => {
     const slider = page.getByRole('slider');
+    const visualBox = page.getByTestId('visual-box');
 
     // Move slider to winning (right)
     await slider.fill('10');
     await expect(page.getByText('Score: 10')).toBeVisible();
-    await expect(page.getByText('winning')).toBeVisible();
+    await expect(visualBox).toHaveText('winning');
 
     // Move slider to losing (left)
     await slider.fill('-10');
     await expect(page.getByText('Score: -10')).toBeVisible();
-    await expect(page.getByText('losing')).toBeVisible();
+    await expect(visualBox).toHaveText('losing');
   });
 
   test('should show timer incrementing when losing', async ({ page }) => {

@@ -14,7 +14,7 @@ describe('Generics Integration in Core-Apex', () => {
     const $T = define.type();
 
     const BoxModel = model({
-      props: {
+      api: {
         value: define.store<typeof $T | number>(0),
       },
     });
@@ -29,7 +29,7 @@ describe('Generics Integration in Core-Apex', () => {
     const $T = define.type();
 
     const ListModel = model({
-      props: {
+      api: {
         items: define.store<(typeof $T)[]>([]),
       },
     });
@@ -49,7 +49,7 @@ describe('Generics Integration in Core-Apex', () => {
       const $T = define.type();
 
       const PaginationModel = model({
-        props: {
+        api: {
           items: define.store<(typeof $T)[]>([]),
           total: define.store(0),
           currentPage: define.store(1),
@@ -74,7 +74,7 @@ describe('Generics Integration in Core-Apex', () => {
       const $V = define.type();
 
       const FieldModel = model({
-        props: {
+        api: {
           value: define.store<typeof $V | string>(''),
           error: define.store<string | null>(''),
           isDirty: define.store(false),
@@ -98,7 +98,7 @@ describe('Generics Integration in Core-Apex', () => {
       const $T = define.type();
 
       const UpdateModel = model({
-        props: {
+        api: {
           update: define.event<Partial<typeof $T>>(),
         },
       });
@@ -114,7 +114,7 @@ describe('Generics Integration in Core-Apex', () => {
       const $B = define.type('B');
 
       const PairModel = model({
-        props: {
+        api: {
           first: define.store<typeof $A | null>(null),
           second: define.store<typeof $B | null>(null),
           swap: define.event<{ a: typeof $A; b: typeof $B }>(),

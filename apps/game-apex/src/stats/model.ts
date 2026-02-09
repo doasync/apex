@@ -2,44 +2,38 @@ import { model, define } from '@effector/model-apex';
 import { sample, createEvent } from 'effector';
 import { interval } from 'patronum';
 
-export const statsModel = model({
-  props: {
+export const StatsModel = model({
+  deps: {
+    $isLosing: define.store(false),
+  },
+  api: {
     $totalLosingTime: define.store(0),
   },
-  deps: {
-    $score: define.store(0),
-  },
-  impl(instance, { deps }) {
-    const $isLosing = deps.$score.map((score: number) => score < 0);
-
+  impl: ({ deps, api, mounted }) => {
     const start = createEvent();
     const stop = createEvent();
 
-    const { tick, isRunning: $isRunning } = interval({
+    const { tick } = interval({
       timeout: 1000,
       start,
       stop,
     });
 
+    // Start timer when losing (either on change or on mount)
     sample({
-      clock: $isLosing,
-      source: $isRunning,
-      filter: (running: boolean, losing: boolean) => losing && !running,
+      clock: [deps.$isLosing, mounted],
+      source: deps.$isLosing,
+      filter: Boolean,
       target: start,
     });
 
+    // Stop timer when not losing
     sample({
-      clock: $isLosing,
-      source: $isRunning,
-      filter: (running: boolean, losing: boolean) => !losing && running,
+      clock: deps.$isLosing,
+      filter: (v) => !v,
       target: stop,
     });
 
-    sample({
-      clock: tick,
-      source: instance.$totalLosingTime,
-      fn: (time: number) => time + 1,
-      target: instance.$totalLosingTime,
-    });
+    api.$totalLosingTime.on(tick, (time) => time + 1);
   },
 });

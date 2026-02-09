@@ -11,11 +11,11 @@ import { create } from '../src/factory';
   const $T = define.type();
 
   const DateModel = model({
-    props: {
+    api: {
       date: define.store<Date>(new Date()),
-      // Making it explicitly safe to avoid "Required Initials" overload error, 
+      // Making it explicitly safe to avoid "Required Initials" overload error,
       // or providing initial in create. Here we make it safe.
-      genericDate: define.store<typeof $T | Date>(new Date()) 
+      genericDate: define.store<typeof $T | Date>(new Date()),
     },
   });
 
@@ -24,7 +24,7 @@ import { create } from '../src/factory';
   // Must remain a Date, not { toString: () => string }
   expectType<Date>(instance.date.getState());
   expectType<Date>(instance.genericDate.getState());
-  
+
   // Must preserve methods
   instance.date.getState().toISOString();
   instance.genericDate.getState().toISOString();
@@ -36,23 +36,27 @@ import { create } from '../src/factory';
 
 {
   const $T = define.type();
-  
-  interface User { id: number }
-  interface Metadata { meta: string }
+
+  interface User {
+    id: number;
+  }
+  interface Metadata {
+    meta: string;
+  }
 
   const IntersectionModel = model({
-    props: {
+    api: {
       // Intersection: User & Metadata
       // Providing override in create to satisfy overload if strict
-      item: define.store<typeof $T & Metadata>({} as any),
-      itemRev: define.store<Metadata & typeof $T>({} as any)
-    }
+      item: define.store<typeof $T & Metadata>({}),
+      itemRev: define.store<Metadata & typeof $T>({}),
+    },
   });
 
   // Providing explicit overrides for required generics
   const instance = create<User, typeof IntersectionModel>(IntersectionModel, {
-      item: { id: 1, meta: 'a' } as any,
-      itemRev: { id: 1, meta: 'b' } as any
+    item: { id: 1, meta: 'a' },
+    itemRev: { id: 1, meta: 'b' },
   });
 
   // Verify generic substitution
@@ -74,23 +78,25 @@ import { create } from '../src/factory';
   const $K = define.type('K');
 
   const ContainerModel = model({
-    props: {
+    api: {
       userMap: define.store<Map<string, typeof $T>>(new Map()),
       userSet: define.store<Set<typeof $T>>(new Set()),
-      promise: define.store<Promise<typeof $T>>(Promise.resolve({} as any))
-    }
+      promise: define.store<Promise<typeof $T>>(Promise.resolve({})),
+    },
   });
 
-  interface User { id: number }
+  interface User {
+    id: number;
+  }
 
   const instance = create<User, typeof ContainerModel>(ContainerModel);
 
   expectType<Map<string, User>>(instance.userMap.getState());
   expectType<Set<User>>(instance.userSet.getState());
   expectType<Promise<User>>(instance.promise.getState());
-  
+
   // Method checks
-  instance.userMap.getState().set("1", { id: 1 });
+  instance.userMap.getState().set('1', { id: 1 });
   instance.userSet.getState().add({ id: 1 });
 }
 
@@ -102,9 +108,9 @@ import { create } from '../src/factory';
   const $T = define.type();
 
   const ModifierModel = model({
-    props: {
-      data: define.store<typeof $T>({} as any)
-    }
+    api: {
+      data: define.store<typeof $T>({}),
+    },
   });
 
   interface ReadonlyUser {
@@ -114,14 +120,14 @@ import { create } from '../src/factory';
 
   // Provide override to satisfy strict generic requirements
   const instance = create<ReadonlyUser, typeof ModifierModel>(ModifierModel, {
-      data: {} as any
+    data: {},
   });
   const state = instance.data.getState();
 
   // Readonly Check
   // @ts-expect-error - Testing readonly constraint
   state.id = 123;
-  
+
   // Optional Check
   expectType<string | undefined>(state.optional);
 }

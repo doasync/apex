@@ -1,11 +1,7 @@
 import { useUnit } from 'effector-react';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useApp } from './AppContext';
-import {
-  RESTAURANTS,
-  getRestaurantTheme,
-  RestaurantData,
-} from '../data/restaurants';
+import { RESTAURANTS, getRestaurantTheme, RestaurantData } from '../data/restaurants';
 import { MainButton } from './components/Common';
 import { ProductData } from '../types';
 import { ProductInstance } from '../models/cart';
@@ -52,10 +48,7 @@ interface RestaurantProps {
 }
 
 export const Restaurant = ({ id, variant }: RestaurantProps) => {
-  const restaurant = useMemo(
-    () => RESTAURANTS.find((r) => r.id === id) || RESTAURANTS[0],
-    [id],
-  );
+  const restaurant = useMemo(() => RESTAURANTS.find((r) => r.id === id) || RESTAURANTS[0], [id]);
 
   if (!restaurant) return null;
 
@@ -100,9 +93,7 @@ const RestaurantCard = ({ restaurant }: { restaurant: RestaurantData }) => {
           <span className="text-[var(--theme-color,#ff6900)] text-sm font-black">
             ★ {restaurant.rating}
           </span>
-          <span className="text-gray-400 text-[10px] font-bold">
-            ({restaurant.reviews})
-          </span>
+          <span className="text-gray-400 text-[10px] font-bold">({restaurant.reviews})</span>
         </div>
       </div>
 
@@ -118,9 +109,7 @@ const RestaurantCard = ({ restaurant }: { restaurant: RestaurantData }) => {
             {restaurant.time}
           </div>
         </div>
-        <p className="text-gray-400 text-sm font-medium">
-          {restaurant.address}
-        </p>
+        <p className="text-gray-400 text-sm font-medium">{restaurant.address}</p>
       </div>
     </div>
   );
@@ -132,10 +121,7 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
   const toCart = useUnit(events.openCart);
   const back = useUnit(events.menuBack);
 
-  const cartStats = useUnit(stores.$cartByRestaurant) as Record<
-    string,
-    { total: number }
-  >;
+  const cartStats = useUnit(stores.$cartByRestaurant) as Record<string, { total: number }>;
   const total = cartStats[restaurant.id]?.total || 0;
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -169,9 +155,7 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
       const threshold = tabsRect.bottom + 25;
 
       // Check if we are at the bottom of the scroll container
-      const isAtBottom =
-        container.scrollHeight - container.scrollTop - container.clientHeight <
-        50;
+      const isAtBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 50;
 
       if (isAtBottom) {
         setActiveTab(categories[categories.length - 1].id);
@@ -215,8 +199,7 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
       const elementRect = el.getBoundingClientRect().top;
       const elementPositionInContainer = elementRect - containerRect;
 
-      const newScrollTop =
-        container.scrollTop + elementPositionInContainer - stickyHeight;
+      const newScrollTop = container.scrollTop + elementPositionInContainer - stickyHeight;
 
       container.scrollTo({
         top: newScrollTop,
@@ -235,10 +218,7 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
       style={getRestaurantTheme(restaurant.id)}
       data-testid="restaurant-screen-container"
     >
-      <div
-        ref={scrollContainerRef}
-        className="h-full overflow-y-auto no-scrollbar flex flex-col"
-      >
+      <div ref={scrollContainerRef} className="h-full overflow-y-auto no-scrollbar flex flex-col">
         <div className="sticky top-0 z-20 bg-white">
           <div
             ref={headerRef}
@@ -255,10 +235,7 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
               <h1 className="text-xl font-bold text-[#333]">Меню</h1>
             </div>
 
-            <div
-              className="flex-1 text-center cursor-pointer px-2"
-              onClick={() => back()}
-            >
+            <div className="flex-1 text-center cursor-pointer px-2" onClick={() => back()}>
               <span className="text-[var(--theme-color,#ff6900)] text-xl font-bold whitespace-nowrap">
                 {restaurant.name} ▾
               </span>
@@ -275,9 +252,7 @@ const RestaurantMenu = ({ restaurant }: { restaurant: RestaurantData }) => {
               <button
                 key={cat.id}
                 className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all ${
-                  activeTab === cat.id
-                    ? 'bg-[#333] text-white'
-                    : 'bg-gray-100 text-[#333]'
+                  activeTab === cat.id ? 'bg-[#333] text-white' : 'bg-gray-100 text-[#333]'
                 }`}
                 onClick={() => scrollTo(cat.id)}
                 data-testid={`menu-category-tab-${cat.id.split('_')[1]}`}
@@ -364,19 +339,13 @@ const ProductCard = ({
     <div
       className="group flex flex-col bg-white rounded-[24px] overflow-hidden border border-[#e2e2e9] p-3 h-full cursor-pointer active:scale-[0.98] transition-all shadow-sm hover:shadow-md"
       onClick={onAdd}
-      data-testid={
-        testId ? `menu-product-card-${testId}` : `menu-product-card-${index}`
-      }
+      data-testid={testId ? `menu-product-card-${testId}` : `menu-product-card-${index}`}
     >
       <img
         src={bg}
         alt={item.name}
         className="w-full aspect-square object-cover mb-3 rounded-xl"
-        data-testid={
-          testId
-            ? `menu-product-image-${testId}`
-            : `menu-product-image-${index}`
-        }
+        data-testid={testId ? `menu-product-image-${testId}` : `menu-product-image-${index}`}
       />
       <div className="flex-1 flex flex-col px-1">
         <div className="font-bold text-[1rem] mb-1 line-clamp-2 leading-tight text-[#333] group-hover:text-[var(--theme-color,#ff6900)] transition-colors">

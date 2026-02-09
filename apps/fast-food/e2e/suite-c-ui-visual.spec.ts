@@ -16,9 +16,7 @@ test.describe('Suite C: UI/Visual', () => {
   });
 
   test.describe('Section 2.3: Product Data Handling', () => {
-    test('Should display error chip when product data is incomplete', async ({
-      page,
-    }) => {
+    test('Should display error chip when product data is incomplete', async ({ page }) => {
       // TC-006
       await selectRestaurant(page, 'dodo');
       // "Broken Pizza" added to data for this test case (has no sizes)
@@ -45,15 +43,11 @@ test.describe('Suite C: UI/Visual', () => {
       await expect(stickyHeader).toBeVisible();
 
       // Optional: Check computed style
-      const position = await stickyHeader.evaluate(
-        (el) => window.getComputedStyle(el).position,
-      );
+      const position = await stickyHeader.evaluate((el) => window.getComputedStyle(el).position);
       expect(position).toBe('sticky');
     });
 
-    test('Should show global cart button only when cart has items', async ({
-      page,
-    }) => {
+    test('Should show global cart button only when cart has items', async ({ page }) => {
       // TC-012
       await selectRestaurant(page, 'dodo');
       // Initially hidden
@@ -70,9 +64,7 @@ test.describe('Suite C: UI/Visual', () => {
   });
 
   test.describe('Section 4.2: Product Detail UI', () => {
-    test('Should display sticky footer with price in Product Detail', async ({
-      page,
-    }) => {
+    test('Should display sticky footer with price in Product Detail', async ({ page }) => {
       // TC-014
       await selectRestaurant(page, 'dodo');
       await openProduct(page, 'pepperoni');
@@ -87,9 +79,7 @@ test.describe('Suite C: UI/Visual', () => {
   });
 
   test.describe('Section 4.3: Ingredients UI', () => {
-    test('Should visually strike through removed default ingredients', async ({
-      page,
-    }) => {
+    test('Should visually strike through removed default ingredients', async ({ page }) => {
       // TC-018
       await selectRestaurant(page, 'dodo');
       await openProduct(page, 'pepperoni');
@@ -101,9 +91,7 @@ test.describe('Suite C: UI/Visual', () => {
       }
 
       // Find a default ingredient (e.g., Mozzarella)
-      const defaultIngredient = page
-        .getByTestId('ingredients-default-item-mozzarella')
-        .first();
+      const defaultIngredient = page.getByTestId('ingredients-default-item-mozzarella').first();
 
       // If not found, we might need to skip or try another
       expect(
@@ -114,10 +102,7 @@ test.describe('Suite C: UI/Visual', () => {
       await defaultIngredient.click();
 
       // Check visual state (strikethrough)
-      await expect(defaultIngredient).toHaveCSS(
-        'text-decoration-line',
-        'line-through',
-      );
+      await expect(defaultIngredient).toHaveCSS('text-decoration-line', 'line-through');
     });
   });
 
@@ -141,21 +126,15 @@ test.describe('Suite C: UI/Visual', () => {
         // Try soft delete flow
         const decrement = page.getByTestId('cart-item-decrement-pepperoni');
         await decrement.click(); // 1 -> 0 (Soft delete)
-        await expect(
-          page.getByTestId('cart-item-delete-pepperoni'),
-        ).toBeVisible();
+        await expect(page.getByTestId('cart-item-delete-pepperoni')).toBeVisible();
         await page.getByTestId('cart-item-delete-pepperoni').click();
       }
 
       await expect(page.getByTestId('cart-empty-state')).toBeVisible();
-      await expect(page.getByTestId('cart-empty-state')).toHaveText(
-        /Ваша корзина пуста/i,
-      );
+      await expect(page.getByTestId('cart-empty-state')).toHaveText(/Ваша корзина пуста/i);
     });
 
-    test('Should disable quantity controls after checkout', async ({
-      page,
-    }) => {
+    test('Should disable quantity controls after checkout', async ({ page }) => {
       // TC-022
       await selectRestaurant(page, 'dodo');
       await openProduct(page, 'pepperoni');
@@ -191,17 +170,13 @@ test.describe('Suite C: UI/Visual', () => {
 
       // Check if bold (font-weight)
       const totalEl = page.getByTestId('receipt-total-price');
-      const fontWeight = await totalEl.evaluate(
-        (el) => window.getComputedStyle(el).fontWeight,
-      );
+      const fontWeight = await totalEl.evaluate((el) => window.getComputedStyle(el).fontWeight);
       expect(['bold', '700', '800', '900']).toContain(fontWeight);
     });
   });
 
   test.describe('Section 5.2: Soft Delete Visuals', () => {
-    test('Should apply 50% opacity and grayscale to soft-deleted items', async ({
-      page,
-    }) => {
+    test('Should apply 50% opacity and grayscale to soft-deleted items', async ({ page }) => {
       // TC-028
       await selectRestaurant(page, 'dodo');
       await openProduct(page, 'pepperoni');

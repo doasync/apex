@@ -1,12 +1,7 @@
 import React from 'react';
 
 export const CartIcon = ({ className = 'w-6 h-6' }: { className?: string }) => (
-  <svg
-    className={className}
-    fill="none"
-    stroke="currentColor"
-    viewBox="0 0 24 24"
-  >
+  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
     <path
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -17,32 +12,13 @@ export const CartIcon = ({ className = 'w-6 h-6' }: { className?: string }) => (
 );
 
 export const PlusIcon = ({ className = 'w-6 h-6' }: { className?: string }) => (
-  <svg
-    className={className}
-    fill="none"
-    stroke="currentColor"
-    viewBox="0 0 24 24"
-  >
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth={2}
-      d="M12 4v16m8-8H4"
-    />
+  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
   </svg>
 );
 
-export const PencilIcon = ({
-  className = 'w-6 h-6',
-}: {
-  className?: string;
-}) => (
-  <svg
-    className={className}
-    fill="none"
-    stroke="currentColor"
-    viewBox="0 0 24 24"
-  >
+export const PencilIcon = ({ className = 'w-6 h-6' }: { className?: string }) => (
+  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
     <path
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -76,21 +52,13 @@ export const MainButton = ({
     'bg-[var(--theme-color,#70a423)] text-white font-bold active:scale-[0.98] transition-all flex items-center justify-center gap-3 shadow-xl hover:brightness-90 whitespace-nowrap rounded-full px-10 py-4';
 
   return (
-    <button
-      className={`${baseClasses} ${className}`}
-      data-testid={dataTestId}
-      {...props}
-    >
+    <button className={`${baseClasses} ${className}`} data-testid={dataTestId} {...props}>
       {icon !== undefined ? icon : <CartIcon className="w-6 h-6" />}
       {label && <span className="text-lg">{label}</span>}
       {count !== undefined && (
-        <span className="bg-white/20 px-3 py-1 rounded-xl text-sm font-bold">
-          {count}
-        </span>
+        <span className="bg-white/20 px-3 py-1 rounded-xl text-sm font-bold">{count}</span>
       )}
-      {price !== undefined && price !== null && (
-        <span className="text-xl">{price} ₽</span>
-      )}
+      {price !== undefined && price !== null && <span className="text-xl">{price} ₽</span>}
       {children}
     </button>
   );

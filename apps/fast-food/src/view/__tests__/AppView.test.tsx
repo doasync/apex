@@ -10,11 +10,7 @@ import { Provider } from 'effector-react';
 
 // Mock crypto
 const globalObject =
-  typeof globalThis !== 'undefined'
-    ? globalThis
-    : typeof global !== 'undefined'
-      ? global
-      : window;
+  typeof globalThis !== 'undefined' ? globalThis : typeof global !== 'undefined' ? global : window;
 if (!globalObject.crypto) {
   Object.defineProperty(globalObject, 'crypto', {
     value: { randomUUID: () => 'test-uuid' },
@@ -57,9 +53,7 @@ describe('AppView Integration', () => {
     if (!dodoCard) throw new Error('Dodo Pizza card not found');
 
     // Click the parent div which has the onClick
-    dodoCard
-      .closest('div[onClick]')
-      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    dodoCard.closest('div[onClick]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     // Or just click the h2 and let it bubble
     dodoCard.click();
 

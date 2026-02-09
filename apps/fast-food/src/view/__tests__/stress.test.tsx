@@ -19,7 +19,7 @@ describe('Predictable System Stress Test', () => {
 
   it('select() should throw when passed a non-Lens object', () => {
     expect(() => {
-      select({} as any);
+      select({});
     }).toThrowError(/select\(\) source must be a Lens/);
   });
 
@@ -33,8 +33,6 @@ describe('Predictable System Stress Test', () => {
     // render is async in vitest-browser-react
     await expect(async () => {
       await render(<BadComponent />);
-    }).rejects.toThrowError(
-      /Console error\/warn detected: \[useLens\] Received an object/,
-    );
+    }).rejects.toThrowError(/Console error\/warn detected: \[useLens\] Received an object/);
   });
 });

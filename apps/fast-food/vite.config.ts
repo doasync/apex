@@ -12,9 +12,7 @@ export default defineConfig({
     // babel({ extensions: ['.ts', '.tsx'], babelHelpers: 'bundled' }),
     react({
       babel: {
-        plugins: [
-          ['effector/babel-plugin', { factories: ['@withease/factories'] }],
-        ],
+        plugins: [['effector/babel-plugin', { factories: ['@withease/factories'] }]],
       },
     }),
   ],

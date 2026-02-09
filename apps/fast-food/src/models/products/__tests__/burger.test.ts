@@ -87,9 +87,7 @@ describe('Burger Model', () => {
     expect(scope.getState(instance.facets.product.$price)).toBe(100);
 
     // Check if it is marked as removed
-    const removed = scope.getState(
-      instance.facets.ingredients.$removedDefaults,
-    );
+    const removed = scope.getState(instance.facets.ingredients.$removedDefaults);
     expect(removed['onion']).toBe(true);
   });
 });

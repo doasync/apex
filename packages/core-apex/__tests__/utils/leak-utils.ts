@@ -13,14 +13,14 @@ export function getSubscriberCount(unit: any): number {
 // Reusable checkMemoryLeak helper
 export async function checkMemoryLeak({
   targets,
-  setup,
+  impl: setup,
   trigger = () => {
     /* noop */
   },
   teardown,
 }: {
   targets: unknown[]; // List of long-lived units to monitor
-  setup: () => unknown;
+  impl: () => unknown;
   trigger?: (instance: unknown) => void | Promise<void>;
   teardown: (instance: unknown) => void;
 }) {

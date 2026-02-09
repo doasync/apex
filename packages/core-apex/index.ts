@@ -9,6 +9,9 @@ export type {
   Model,
   ModelConfig,
   ModelDescriptor,
+  ModelConfigV2,
+  ImplContext,
+  ImplEnvironment,
 } from './src/types';
 
 // Definition Construction
@@ -26,7 +29,22 @@ export type { Path, PathValue } from './src/paths';
 export { redefine } from './src/redefine';
 
 // Lifecycle & low-level Utilities
-export { unsafeZombieAccess, RAW_UNIT } from './src/lifecycle';
+export { unsafeZombieAccess, RAW_UNIT, UNREACHABLE, LifecycleCtrl, RuntimePanic } from './src/lifecycle';
+
+// Definition Types
+export type {
+  PortDirection,
+  DefStoreWritable,
+  DefEventCallable,
+  DefEffectCallable,
+  DefOptional,
+} from './src/types';
+
+// Action Helper
+export { action } from './src/action';
+
+// No-op Utilities
+export { createNoopUnit } from './src/noop';
 
 // Types
 export type { DeepPartial, InferInstance } from './src/types';
