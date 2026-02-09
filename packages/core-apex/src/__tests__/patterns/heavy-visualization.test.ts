@@ -63,6 +63,9 @@ describe('Heavy Visualization Pattern (7.5.3)', () => {
     });
 
     const ParentModel = model({
+      api: {
+        child: ChildModel,
+      },
       impl: () => {
         const child = create(ChildModel);
         return { child };

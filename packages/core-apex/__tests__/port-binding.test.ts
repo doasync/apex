@@ -53,8 +53,6 @@ describe('Port Direction Binding', () => {
     const Parent = model({
       api: {
         $result: define.store(0),
-      },
-      api: {
         child: Child,
       },
       impl: ({ api }) => {

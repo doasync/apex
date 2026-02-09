@@ -50,29 +50,32 @@ describe('Section 7.7: Adapter Transformations', () => {
 
   test('Effect adapter with prepend transformation', async () => {
     const effectHandler = vi.fn();
-    const fetchUserEffect = createEffect(async (payload: { userId: number; timestamp: number }) => {
-      effectHandler(payload);
-      return { id: payload.userId, name: `User` };
-    });
 
     const UserModel = model({
       api: {
-        fetchUser: define.effect<number, { id: number; name: string }>(),
+        fetchUser: define.effect<number, { userId: number; timestamp: number }>(),
+      },
+      impl: ({ api }) => {
+        // Wire the effect handler - receives transformed params
+        api.fetchUser.use(async (params) => {
+          const { userId, timestamp } = params as { userId: number; timestamp: number };
+          effectHandler({ userId, timestamp });
+          return { userId, timestamp };
+        });
       },
     });
 
-    const user = create({
-      model: UserModel,
-      deps: { fetchUser: fetchUserEffect },
-    });
+    const user = create({ model: UserModel });
     const scope = fork();
 
     const taggedUser = user.map({
-      fetchUser: (id: number) => ({ userId: id, timestamp: 123456 }),
+      fetchUser: (id) => ({ userId: (id as number) * 10, timestamp: 123456 }), // Transform input
     });
 
     await allSettled(taggedUser.fetchUser, { scope, params: 123 });
-    expect(effectHandler).toHaveBeenCalledWith({ userId: 123, timestamp: 123456 });
+    // The transformed params should be passed to the handler
+    // id=123 -> transformed to { userId: 1230, timestamp: 123456 }
+    expect(effectHandler).toHaveBeenCalledWith({ userId: 1230, timestamp: 123456 });
   });
 
   // =================================================================
@@ -117,6 +120,7 @@ describe('Section 7.7: Adapter Transformations', () => {
     const EventModel = model({
       api: {
         trigger: define.event<number>(),
+        fire: define.event<number>(),
       },
       impl: ({ api }) => {
         const fire = createEvent<number>();

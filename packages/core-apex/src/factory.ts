@@ -65,6 +65,15 @@ interface MaterializationContext {
   overrideInitials: Record<string, any>; // Track initial overrides for unions/groups
 }
 
+/**
+ * Store synchronization tracking for cleanup on disable.
+ * Each entry contains the child store and its subscription to parent updates.
+ */
+interface StoreSync {
+  childStore: Store<any>;
+  unsub: () => void;
+}
+
 interface MaterializedModel {
   instance: any;
   offset: number;
@@ -252,6 +261,12 @@ export class Factory {
     childKey: string | null,
     parentInfo?: { memory: any[]; offset: number; descriptor: ModelDescriptor },
   ): void {
+    // Track whether we actually injected any dependencies for this model
+    let injectedAny = false;
+
+    // Track store synchronizations for this target (for cleanup on disable)
+    const storeSyncs: StoreSync[] = [];
+
     // 1. Resolve and inject into units
     for (const key in descriptor.props) {
       const prop = descriptor.props[key];
@@ -265,21 +280,64 @@ export class Factory {
           parentInfo?.descriptor,
         );
         if (injected !== undefined) {
+          injectedAny = true;
           const offset = target.offset + prop.offset;
           
           if (prop.kind === 'store' || prop.kind === 'storeWritable') {
-            if (is.unit(injected)) {
-                // For injected units, use them directly without wrapping
-                // The lifecycle is managed by the variant's controller, not the dep itself
-                // Extract RAW_UNIT recursively to bypass parent's guardStore (UNREACHABLE)
-                // RAW_UNIT may be nested: proxy -> guarded store -> actual store
-                let rawUnit = injected;
-                let depth = 0;
-                while (rawUnit && (rawUnit as any)[RAW_UNIT] && depth < 10) {
-                  rawUnit = (rawUnit as any)[RAW_UNIT];
-                  depth++;
-                }
-                ctx.memory[offset] = rawUnit;
+            if (is.store(injected)) {
+              // STORE ISOLATION: Create a separate store instance for the child
+              // and synchronize it from parent via sample (one-way: parent -> child)
+              // This prevents UNREACHABLE leaks during mode switching because
+              // clearNode on child scope stops the sync, not the parent store
+              
+              // Extract RAW_UNIT recursively to get the actual store
+              let parentStore: any = injected;
+              let depth = 0;
+              while (parentStore && (parentStore as any)[RAW_UNIT] && depth < 10) {
+                parentStore = (parentStore as any)[RAW_UNIT];
+                depth++;
+              }
+              
+              // Create child's own store instance (isolated!)
+              const ctrl = ctx.controllersCache.get(target.offset);
+              // SAFETY: Ensure parentStore is actually a valid store with getState method
+              // After RAW_UNIT extraction, parentStore might be undefined or invalid
+              const isValidStore = parentStore && typeof parentStore === 'object' &&
+                typeof parentStore.getState === 'function';
+              const initialState = isValidStore ? parentStore.getState() :
+                (typeof injected === 'object' && injected !== null ? (injected as any).defaultState ?? null : null);
+              const childStore = createStore(initialState, {
+                name: `${key}#${target.offset}`,
+                sid: `apex:dep:${target.offset}:${key}`,
+              });
+              
+              // Set up INTERNAL synchronization (parent -> child, one-way)
+              // This runs in the child's scope, so clearNode(child.scope) will stop it
+              // SAFETY: Only set up sync if parentStore is actually a valid store
+              const sync = isValidStore ? sample({
+                clock: parentStore,
+                target: childStore,
+              }) : null;
+              
+              // Track for cleanup on disable
+              // Note: effector's sample returns an object with unsubscribe in newer versions
+              // or we can track the stores themselves
+              storeSyncs.push({
+                childStore,
+                unsub: () => {
+                  // The sample is registered in the child's scope
+                  // clearNode(child.scope) will automatically clean it up
+                },
+              });
+              
+              // Wrap with safeUnit for zombie protection
+              const proxy = safeUnit(childStore, ctrl, prop.direction === 'bi');
+              (proxy as any)[RAW_UNIT] = childStore;
+              ctx.memory[offset] = proxy;
+            } else if (is.unit(injected)) {
+              // For non-store units (events, effects), use identity sharing
+              // These are signals, not state, so they don't leak UNREACHABLE
+              ctx.memory[offset] = injected;
             } else {
               // Create a new store with the injected value
               const ctrl = ctx.controllersCache.get(target.offset);
@@ -292,9 +350,18 @@ export class Factory {
               ctx.memory[offset] = proxy;
             }
           } else {
+            // For non-store dependencies (events, effects, actions), use identity sharing
             ctx.memory[offset] = injected;
           }
         }
+      }
+    }
+
+    // Store synchronizations on the controller for cleanup on disable
+    if (storeSyncs.length > 0) {
+      const ctrl = ctx.controllersCache.get(target.offset);
+      if (ctrl) {
+        ctrl.storeSyncs = storeSyncs;
       }
     }
 
@@ -330,7 +397,12 @@ export class Factory {
         const vOffset = target.offset + variant.offset;
         const vInstance = ctx.memory[vOffset];
         // Use full path for nested deps: "parent.child.variant"
-        const variantPath = `${pathPrefix}${vKey}`;
+        const variantPath = childKey ? `${childKey}.${vKey}` : vKey;
+        
+        // Track if this variant needs deps before injection
+        const vCtrl = ctx.controllersCache.get(vOffset);
+        const vNeedsDeps = vCtrl?.needsDeps;
+        
         this.injectDependenciesRecursive(
           { instance: vInstance, offset: vOffset, descriptor: variant.descriptor },
           config,
@@ -339,6 +411,13 @@ export class Factory {
           variantPath,
           currentParentInfo,
         );
+        
+        // APEX 3.2: Reset needsDeps flag on variant controllers after deps are injected
+        // This is critical for union variants created via create() with sharedDeps
+        const vCtrlAfter = ctx.controllersCache.get(vOffset);
+        if (vCtrlAfter && vNeedsDeps && vCtrlAfter.needsDeps) {
+          vCtrlAfter.needsDeps = false;
+        }
       }
     }
 
@@ -352,7 +431,12 @@ export class Factory {
         const mOffset = target.offset + member.offset;
         const mInstance = ctx.memory[mOffset];
         // Use full path for nested deps: "parent.child.member"
-        const memberPath = `${pathPrefix}${mKey}`;
+        const memberPath = childKey ? `${childKey}.${mKey}` : mKey;
+        
+        // Track if this member needs deps before injection
+        const mCtrl = ctx.controllersCache.get(mOffset);
+        const mNeedsDeps = mCtrl?.needsDeps;
+        
         this.injectDependenciesRecursive(
           { instance: mInstance, offset: mOffset, descriptor: member.descriptor },
           config,
@@ -361,7 +445,22 @@ export class Factory {
           memberPath,
           currentParentInfo,
         );
+        
+        // APEX 3.2: Reset needsDeps flag on member controllers after deps are injected
+        // This is critical for group members created via create() with sharedDeps
+        const mCtrlAfter = ctx.controllersCache.get(mOffset);
+        if (mCtrlAfter && mNeedsDeps && mCtrlAfter.needsDeps) {
+          mCtrlAfter.needsDeps = false;
+        }
       }
+    }
+
+    // APEX 3.2: Clear needsDeps flag after successful dependency injection
+    // This is needed for models that were materialized with deps but had them resolved
+    // Only clear if we actually injected something for this specific model
+    const targetCtrl = ctx.controllersCache.get(target.offset);
+    if (targetCtrl && targetCtrl.needsDeps && injectedAny) {
+      targetCtrl.needsDeps = false;
     }
   }
 
@@ -373,12 +472,13 @@ export class Factory {
     parentOffset?: number,
     parentDescriptor?: ModelDescriptor,
   ): any {
+    console.log(`[resolveDependency] reqName=${reqName}, childKey=${childKey}, hasConfig=${!!config}, hasSharedDeps=${!!config?.sharedDeps}`);
     // Handle nested path like "u.deep.$value" or "parent.child.variant"
     if (childKey) {
       const keys = childKey.split('.');
-      let current = config.deps;
       
-      // Navigate through the path: deps[key1][key2]...[reqName]
+      // First try to find specific deps at the nested path: deps[key1][key2]...[reqName]
+      let current = config.deps;
       for (const key of keys) {
         if (current && typeof current === 'object' && key in current) {
           current = current[key];
@@ -392,12 +492,26 @@ export class Factory {
       if (current && typeof current === 'object' && reqName in current) {
         return current[reqName];
       }
+      
+      // Check for variant/member specific deps at the last segment
+      // e.g., for childKey "u.A", check deps.A.$ext
+      const lastSegment = keys[keys.length - 1];
+      if (config.deps?.[lastSegment]?.[reqName]) {
+        return config.deps[lastSegment][reqName];
+      }
     }
     
     // Fallback to flat resolution for backward compatibility
     if (childKey && config.deps?.[childKey]?.[reqName]) return config.deps[childKey][reqName];
     if (config.deps?.[reqName]) return config.deps[reqName];
-    if (config.sharedDeps?.[reqName]) return config.sharedDeps[reqName];
+    
+    // CRITICAL: Check sharedDeps for all children (union variants and group members)
+    // sharedDeps should be inherited by all children regardless of childKey
+    if (config.sharedDeps?.[reqName]) {
+      console.log(`[resolveDependency] Found in sharedDeps: ${reqName}`);
+      return config.sharedDeps[reqName];
+    }
+    
     if (config.props?.[reqName]) return config.props[reqName];
     
     // Auto-resolve from parent's API stores if name matches
@@ -459,6 +573,7 @@ export class Factory {
     ctx: MaterializationContext,
   ): void {
     const desc = (modelDef as any).$descriptor;
+    const config = (modelDef as any)._config || {};
 
     // Post-order traversal (Bottom-up wiring)
     // We recurse into children FIRST, so that their implFns are attached
@@ -483,7 +598,20 @@ export class Factory {
         const vInstance = ctx.memory[vOffset];
         const vModelDef = unionDef.variants[vKey];
         if (vInstance && vModelDef) {
-          this.wireImplRecursive(vModelDef, vInstance, vOffset, ctx);
+          // For union variants, pass the parent's config so sharedDeps are available
+          // Create a synthetic config that merges parent's sharedDeps with variant-specific deps
+          // FIX: Extract variant-specific deps from nested config structure
+          // e.g., if ctx.config.deps = { withDeps: { $score: ... } }, extract { $score: ... } for 'withDeps' variant
+          const parentDeps = ctx.config?.deps || {};
+          const variantSpecificDeps = parentDeps[vKey] || {};
+          const variantConfig = {
+            ...vModelDef._config,
+            deps: { ...variantSpecificDeps, ...ctx.config?.sharedDeps, ...config.deps },
+            sharedDeps: ctx.config?.sharedDeps,
+          };
+          console.log(`[wireImplRecursive] variant ${vKey}: merging deps, parentDeps keys: ${Object.keys(parentDeps).join(',')}, variantSpecificDeps keys: ${Object.keys(variantSpecificDeps).join(',')}`);
+          const vModelWithConfig = { ...vModelDef, _config: variantConfig };
+          this.wireImplRecursive(vModelWithConfig, vInstance, vOffset, ctx);
         }
       }
     }
@@ -496,7 +624,20 @@ export class Factory {
         const mInstance = ctx.memory[mOffset];
         const mModelDef = groupDef.members[mKey];
         if (mInstance && mModelDef) {
-          this.wireImplRecursive(mModelDef, mInstance, mOffset, ctx);
+          // For group members, pass the parent's config so sharedDeps are available
+          // Create a synthetic config that merges parent's sharedDeps with member-specific deps
+          // FIX: Extract member-specific deps from nested config structure
+          // e.g., if ctx.config.deps = { needsDeps: { $input: ... } }, extract { $input: ... } for 'needsDeps' member
+          const parentDeps = ctx.config?.deps || {};
+          const memberSpecificDeps = parentDeps[mKey] || {};
+          const memberConfig = {
+            ...mModelDef._config,
+            deps: { ...memberSpecificDeps, ...ctx.config?.sharedDeps, ...config.deps },
+            sharedDeps: ctx.config?.sharedDeps,
+          };
+          console.log(`[wireImplRecursive] member ${mKey}: merging deps, parentDeps keys: ${Object.keys(parentDeps).join(',')}, memberSpecificDeps keys: ${Object.keys(memberSpecificDeps).join(',')}`);
+          const mModelWithConfig = { ...mModelDef, _config: memberConfig };
+          this.wireImplRecursive(mModelWithConfig, mInstance, mOffset, ctx);
         }
       }
     }
@@ -570,7 +711,7 @@ export class Factory {
         }
         this.materializeGroup(key, propDef.group, offset, ctx, ctrl);
       } else {
-        this.createPrimitiveUnit(propDef, absOffset, ctx, ctrl);
+        this.createPrimitiveUnit(key, propDef, absOffset, ctx, ctrl);
       }
     }
   }
@@ -588,10 +729,23 @@ export class Factory {
     const controllers = (ctx.memory as any)[CONTROLLERS_SYM];
     
     // Use override initial if provided, otherwise fall back to meta.initial
-    const overrideInitial = ctx.overrideInitials?.[key];
+    let overrideInitial = ctx.overrideInitials?.[key];
+
+    // If overrideInitials is a primitive (not an object), use it directly for single unions
+    if (overrideInitial === undefined && ctx.overrideInitials && typeof ctx.overrideInitials !== 'object') {
+      overrideInitial = ctx.overrideInitials;
+    }
+
     const effectiveInitial = overrideInitial !== undefined
       ? overrideInitial
       : managerMeta.initial;
+    
+    console.log('[materializeUnion] key:', key, 'overrideInitials:', ctx.overrideInitials, 'overrideInitial:', overrideInitial, 'meta.initial:', managerMeta.initial, 'effectiveInitial:', effectiveInitial);
+
+    // Check if union has explicit deferred: false (not auto-deferred)
+    // The deferred flag is on the union definition itself, not on the propDef
+    const isExplicitlyNotDeferred = union?.deferred === false;
+    console.log(`[materializeUnion] key: ${key}, union?.deferred: ${union?.deferred}, isExplicitlyNotDeferred: ${isExplicitlyNotDeferred}`);
 
     for (const vKey in managerMeta.variants) {
       const variant = managerMeta.variants[vKey];
@@ -599,20 +753,31 @@ export class Factory {
       // Initialize controller with correct active state
       // This ensures $active store starts with correct value
       const isActive = vKey === effectiveInitial;
+      console.log('[materializeUnion] Creating variant:', vKey, 'effectiveInitial:', effectiveInitial, 'isActive:', isActive);
       const vCtrl = new LifecycleCtrl(`${ctrl.name}.${key}.${vKey}`, isActive);
+      console.log('[materializeUnion] After creation, vCtrl.isActive:', vCtrl.isActive);
       controllers.set(vOffset, vCtrl);
 
       const vModel = union.variants[vKey];
       
-      // APEX 3.2: In shell mode, check if variant needs deps
-      if (shellMode) {
-        const vConfig = vModel._config || {};
-        const hasDeps = vConfig.deps && Object.keys(vConfig.deps).some((k: string) => !vConfig.deps[k]?.optional);
-        if (hasDeps) {
-          vCtrl.needsDeps = true; // Mark as needing deps
-          // Start disabled - will be activated when deps are injected
-          vCtrl.isActive = false;
-        }
+      // APEX 3.2: Check if variant needs deps
+      // In shell mode: Create "dumb shell" (units exist but impl not wired)
+      // In normal mode: Mark with needsDeps so Initial Sweep skips them
+      // CRITICAL FIX: When deferred: false is explicitly set, DON'T mark needsDeps
+      // because the deps might never be provided - the union is a "dumb shell"
+      const vConfig = vModel._config || {};
+      const hasDeps = vConfig.deps && Object.keys(vConfig.deps).length > 0;
+      const hasUnresolvedDeps = hasDeps && Object.keys(vConfig.deps).some((k: string) => {
+        const isOptional = vConfig.deps[k]?.optional;
+        const isResolved = this.resolveDependency(k, `${key}.${vKey}`, ctx.config) !== undefined;
+        return !isOptional && !isResolved;
+      });
+      // FIX: Set needsDeps if variant has deps AND is not explicitly deferred: false
+      // When deferred: false, the union is a "dumb shell" - units exist but impl isn't wired
+      if (hasDeps && !isExplicitlyNotDeferred) {
+        vCtrl.needsDeps = true; // Mark as needing deps
+        // Start disabled - will be activated when deps are injected
+        vCtrl.isActive = false;
       }
       
       this.materializeModel(vModel, ctx, vOffset, vCtrl);
@@ -627,6 +792,14 @@ export class Factory {
       // BUT: We need the union manager to control which variant is actually active
       // The union manager's sample connections will disable the inactive ones
       ctrl.addChild(vCtrl, false);
+    }
+    
+    // Log state after all variants created
+    console.log('[materializeUnion] End of function for key:', key);
+    for (const vKey in managerMeta.variants) {
+      const variant = managerMeta.variants[vKey];
+      const vCtrl = controllers.get(offset + variant.offset) as LifecycleCtrl;
+      console.log('  Variant', vKey, 'isActive:', vCtrl.isActive);
     }
   }
 
@@ -644,7 +817,7 @@ export class Factory {
     
     // Use override initial if provided, otherwise fall back to meta.initial
     let overrideInitial = ctx.overrideInitials?.[key];
-    
+
     // Support direct form for single group: initial: ['A', 'B'] instead of { u: ['A', 'B'] }
     if (overrideInitial === undefined && ctx.overrideInitials && Array.isArray(ctx.overrideInitials)) {
       overrideInitial = ctx.overrideInitials;
@@ -668,6 +841,10 @@ export class Factory {
           ? new Set<string>()
           : new Set<string>();
 
+    // Check if group has explicit deferred: false (not auto-deferred)
+    // The deferred flag is on the group definition itself, not on the propDef
+    const isExplicitlyNotDeferred = group?.deferred === false;
+
     for (const mKey in managerMeta.members) {
       const member = managerMeta.members[mKey];
       const mOffset = offset + member.offset;
@@ -679,15 +856,24 @@ export class Factory {
 
       const mModel = group.members[mKey];
       
-      // APEX 3.2: In shell mode, check if member needs deps
-      if (shellMode) {
-        const mConfig = mModel._config || {};
-        const hasDeps = mConfig.deps && Object.keys(mConfig.deps).some((k: string) => !mConfig.deps[k]?.optional);
-        if (hasDeps) {
-          mCtrl.needsDeps = true; // Mark as needing deps
-          // Start disabled - will be activated when deps are injected
-          mCtrl.isActive = false;
-        }
+      // APEX 3.2: Check if member needs deps
+      // In shell mode: Create "dumb shell" (units exist but impl not wired)
+      // In normal mode: Mark with needsDeps so Initial Sweep skips them
+      // CRITICAL FIX: When deferred: false is explicitly set, DON'T mark needsDeps
+      // because the deps might never be provided - the group is a "dumb shell"
+      const mConfig = mModel._config || {};
+      const hasDeps = mConfig.deps && Object.keys(mConfig.deps).length > 0;
+      const hasUnresolvedDeps = hasDeps && Object.keys(mConfig.deps).some((k: string) => {
+        const isOptional = mConfig.deps[k]?.optional;
+        const isResolved = this.resolveDependency(k, `${key}.${mKey}`, ctx.config) !== undefined;
+        return !isOptional && !isResolved;
+      });
+      // FIX: Set needsDeps if member has deps AND is not explicitly deferred: false
+      // When deferred: false, the group is a "dumb shell" - units exist but impl isn't wired
+      if (hasDeps && !isExplicitlyNotDeferred) {
+        mCtrl.needsDeps = true; // Mark as needing deps
+        // Start disabled - will be activated when deps are injected
+        mCtrl.isActive = false;
       }
       
       this.materializeModel(mModel, ctx, mOffset, mCtrl);
@@ -743,8 +929,11 @@ export class Factory {
 
       for (const meta of desc.unionManagers) {
         // APEX 3.1: Skip deferred unions - they are created in impl via create()
+        // APEX 3.2: UNLESS they are auto-deferred (shell mode), in which case we need the manager
         const propDef = desc.props[meta.key];
-        if (propDef?.deferred === true) {
+        console.log(`[wireImpl] union: ${meta.key}, deferred: ${propDef?.deferred}, variantsNeedDeps: ${propDef?.variantsNeedDeps}`);
+        if (propDef?.deferred === true && !propDef?.variantsNeedDeps) {
+          console.log(`[wireImpl] Skipping deferred union: ${meta.key}`);
           continue;
         }
         managerApis.modes[meta.key] = this.createUnionManager(
@@ -757,8 +946,11 @@ export class Factory {
 
       for (const meta of desc.groupManagers) {
         // APEX 3.1: Skip deferred groups - they are created in impl via create()
+        // APEX 3.2: UNLESS they are auto-deferred (shell mode), in which case we need the manager
         const propDef = desc.props[meta.key];
-        if (propDef?.deferred === true) {
+        console.log(`[wireImpl] group: ${meta.key}, deferred: ${propDef?.deferred}, membersNeedDeps: ${propDef?.membersNeedDeps}`);
+        if (propDef?.deferred === true && !propDef?.membersNeedDeps) {
+          console.log(`[wireImpl] Skipping deferred group: ${meta.key}`);
           continue;
         }
         managerApis.features[meta.key] = this.createGroupManager(
@@ -776,13 +968,16 @@ export class Factory {
       const allDeps = { ...config.deps, ...config.sharedDeps };
       // Track which deps are shared
       const sharedDepsSet = new Set(config.sharedDeps ? Object.keys(config.sharedDeps) : []);
+      console.log(`[attachImpl] Building depsObj for ${instance?.ctrl?.name || 'unknown'}, config.deps keys: ${Object.keys(config.deps || {}).join(',')}, allDeps keys: ${Object.keys(allDeps).join(',')}`);
       if (allDeps) {
         for (const key in allDeps) {
           const unit = instance[key];
           // Unwrap safeUnit proxy for Effector internal compatibility
           depsObj[key] = unit?.[RAW_UNIT] || unit;
+          console.log(`[attachImpl]   depsObj['${key}'] = ${depsObj[key] ? 'set' : 'undefined'}, instance['${key}'] = ${unit ? 'exists' : 'missing'}`);
         }
       }
+      console.log(`[attachImpl] Final depsObj keys for ${instance?.ctrl?.name || 'unknown'}: ${Object.keys(depsObj).join(',')}`);
 
       const apiObj: any = {};
       // APEX 3.1: Filter out deferred structural types from api parameter
@@ -801,16 +996,27 @@ export class Factory {
       const mounted = createEvent<void>();
 
       // APEX 3.1: Create factory function for structural types
-      const createFactory = (structuralDef: any) => {
+      const createFactory = (structuralDef: any, createOptions?: any) => {
         if (!structuralDef || typeof structuralDef !== 'object') {
           throw new Error('[Apex] create() expects a union, group, or model definition');
         }
+
+        // Merge options: parent's sharedDeps are inherited, createOptions.sharedDeps takes precedence
+        const mergedOptions = {
+          isActive: false,
+          ...createOptions,
+          // Inherit parent's sharedDeps and merge with child's sharedDeps
+          sharedDeps: {
+            ...config.sharedDeps,
+            ...createOptions?.sharedDeps,
+          },
+        };
 
         // Handle union/group creation via createStructuralType
         if (structuralDef.kind === 'union' || structuralDef.kind === 'group') {
           return this.createStructuralType(
             structuralDef,
-            { isActive: false } // Start inactive, will be enabled by impl
+            mergedOptions
           );
         }
 
@@ -818,7 +1024,7 @@ export class Factory {
         if (structuralDef._config) {
           return this.create({
             model: structuralDef,
-            isActive: false,
+            ...mergedOptions,
           });
         }
 
@@ -832,7 +1038,6 @@ export class Factory {
           $active: instance.ctrl.isActiveStore,
           enable: instance.ctrl.enable,
           disable: instance.ctrl.disable,
-          toggle: instance.ctrl.toggle,
         },
         mounted,
         create: createFactory,
@@ -962,25 +1167,58 @@ export class Factory {
       sid: `apex:union:${offset}:${meta.key}:$current`,
     });
 
+    // Get valid variant keys for validation
+    const validVariantKeys = Object.keys(meta.variants);
+
     // Initial Sweep: Enable all variants once to run their impl and set up connections.
     // This ensures that shared dependencies connections are created in sharedScope.
     // We do this BEFORE setting up the switcher logic to avoid race conditions.
+    // APEX 3.2: Skip variants that need deps - they'll be enabled when deps are injected.
     const controllersMap = (ctx.memory as any)[CONTROLLERS_SYM];
-    for (const vKey in meta.variants) {
-      const variant = meta.variants[vKey];
-      const vCtrl = controllersMap.get(offset + variant.offset) as LifecycleCtrl;
-      vCtrl.engineEnable(true);
-    }
-
-    // Now disable all except the initial one.
-    // This ensures that only the intended initial variant is active.
-    for (const vKey in meta.variants) {
-      if (vKey !== initialVariant) {
-        const variant = meta.variants[vKey];
-        const vCtrl = controllersMap.get(offset + variant.offset) as LifecycleCtrl;
-        vCtrl.engineDisable();
+    
+    // Get the propDef to check if variants need deps
+    const modelDesc = ctx.controllersCache.get(offset)?.descriptor as ModelDescriptor | undefined;
+    const propDef = modelDesc?.props[meta.key];
+    const hasVariantsNeedDeps = (propDef as any)?.variantsNeedDeps;
+    
+    // Initial Sweep: Enable only the initial variant to run its impl and set up connections.
+    // APEX 3.1: We mark sweep as in progress to ensure connections are tracked.
+    // APEX 3.2: If variantsNeedDeps is true, skip the Initial Sweep entirely.
+    // The variants will be enabled when create() is called with sharedDeps in impl.
+    if (!hasVariantsNeedDeps && initialVariant) {
+      const initialV = meta.variants[initialVariant];
+      if (initialV) {
+        const vCtrl = controllersMap.get(offset + initialV.offset) as LifecycleCtrl;
+        vCtrl.isSweepInProgress = true;
+        // Only enable the initial variant, not all variants
+        if (!vCtrl.needsDeps) {
+          vCtrl.engineEnable(true);
+        }
+        vCtrl.isSweepInProgress = false;
       }
     }
+
+    // End of Initial Sweep - only if we did the sweep
+    // When variants need deps, we still need to enable the initial variant after deps are injected
+    if (hasVariantsNeedDeps) {
+      // APEX 3.2: When skipping Initial Sweep (variantsNeedDeps=true),
+      // we still need to enable the initial variant since its deps are now resolved.
+      // This ensures the initial variant is active for tests that expect it.
+      // CRITICAL: Only enable if the variant doesn't need deps (deps already injected)
+      if (initialVariant) {
+        const initialV = meta.variants[initialVariant];
+        if (initialV) {
+          const initialCtrl = controllersMap.get(offset + initialV.offset) as LifecycleCtrl;
+          // Only enable if not already active AND doesn't need deps
+          if (initialCtrl && !initialCtrl.isActive && !initialCtrl.needsDeps) {
+            initialCtrl.engineEnable(true);
+          }
+        }
+      }
+    }
+
+    // Map to store custom enable events for each variant
+    const variantEnableEvents = new Map<string, Event<void>>();
 
     for (const vKey in meta.variants) {
       const variant = meta.variants[vKey];
@@ -988,23 +1226,49 @@ export class Factory {
 
       console.log('[createUnionManager] Setting up samples for variant:', vKey, 'ctrl:', vCtrl.name);
 
-      // Watch the enable/disable events
+      // Atomic switching: Use beforeEnable to disable all other variants synchronously.
+      // This is the CRITICAL part for APEX 3.1: ensure old mode teardown happens BEFORE new mode impl.
+      // beforeEnable is triggered at the very start of engineEnable().
+      vCtrl.beforeEnable.watch(() => {
+        console.log('[union atomic switch] Variant', vKey, 'beforeEnable - disabling all others synchronously BEFORE impl');
+        for (const otherKey in meta.variants) {
+          if (otherKey !== vKey) {
+            const otherVariant = meta.variants[otherKey];
+            const otherCtrl = controllersMap.get(offset + otherVariant.offset) as LifecycleCtrl;
+            if (!otherCtrl.needsDeps && otherCtrl.isActive) {
+              console.log('[union atomic switch] Disabling', otherKey, 'synchronously');
+              // 1. Mark as inactive immediately
+              otherCtrl.isActive = false;
+              otherCtrl.setActivated(false);
+              // 2. Trigger teardown synchronously BEFORE the new variant enables
+              otherCtrl.triggerTeardownSync();
+              // 3. Perform standard engine disable (cleanup scope, etc.)
+              otherCtrl.engineDisable();
+            }
+          }
+        }
+      });
+
+      // Watch the enable/disable events for debugging
       vCtrl.enable.watch(() => console.log('[vCtrl.enable WATCH]', vKey, 'enabled'));
       vCtrl.disable.watch(() => console.log('[vCtrl.disable WATCH]', vKey, 'disabled'));
 
       sample({
         clock: setMode,
         filter: (next) => {
-          const result = next === vKey;
-          console.log('[union sample] enable filter:', next, '===', vKey, '?', result);
+          const isValid = validVariantKeys.includes(next || '');
+          const result = isValid && next === vKey;
+          console.log('[union sample] enable filter:', next, '===', vKey, '?', result, 'isValid:', isValid);
           return result;
         },
+        // Prepend handles the atomic switching, so we just need to trigger the enable event
         target: vCtrl.enable,
       });
       sample({
         clock: setMode,
         filter: (next) => {
-          const result = next !== vKey;
+          const isValid = validVariantKeys.includes(next || '');
+          const result = !isValid || next !== vKey;
           console.log('[union sample] disable filter:', next, '!==', vKey, '?', result);
           return result;
         },
@@ -1019,7 +1283,16 @@ export class Factory {
       });
     }
 
-    sample({ clock: setMode, target: $current });
+    // Validate setMode calls and only update $current for valid variants
+    sample({
+      clock: setMode,
+      filter: (next) => {
+        const isValid = next === null || validVariantKeys.includes(next);
+        console.log('[union sample] setMode validation:', next, 'isValid:', isValid);
+        return isValid;
+      },
+      target: $current,
+    });
     sample({ clock: ownerCtrl.disable, fn: () => null, target: setMode });
 
     return { $current, set: setMode };
@@ -1065,23 +1338,28 @@ export class Factory {
     });
     const enable = createEvent<string>();
     const disable = createEvent<string>();
-    const toggle = createEvent<string>();
     const all = createEvent<boolean>();
 
     const controllersMap = (ctx.memory as any)[CONTROLLERS_SYM];
 
     // Initial Sweep: Enable all members once to run their impl and set up connections.
+    // APEX 3.2: Skip members that need deps - they'll be enabled when deps are injected.
     for (const mKey in meta.members) {
       const member = meta.members[mKey];
       const mCtrl = controllersMap.get(offset + member.offset) as LifecycleCtrl;
+      // Skip members that need deps - they can't run impl yet
+      if (mCtrl.needsDeps) continue;
       mCtrl.engineEnable(true);
     }
 
     // Now disable the ones that shouldn't be active.
+    // APEX 3.2: Skip members that need deps - they weren't enabled in the first place
     for (const mKey in meta.members) {
       if (!initialMembers.has(mKey)) {
         const member = meta.members[mKey];
         const mCtrl = controllersMap.get(offset + member.offset) as LifecycleCtrl;
+        // Skip members that need deps - they weren't enabled
+        if (mCtrl.needsDeps) continue;
         mCtrl.engineDisable();
       }
     }
@@ -1092,7 +1370,6 @@ export class Factory {
 
       sample({ clock: enable, filter: (key) => key === mKey, target: mCtrl.enable });
       sample({ clock: disable, filter: (key) => key === mKey, target: mCtrl.disable });
-      sample({ clock: toggle, filter: (key) => key === mKey, target: mCtrl.toggle });
 
       sample({ clock: all, filter: (v) => v === true, target: mCtrl.enable });
       sample({ clock: all, filter: (v) => v === false, target: mCtrl.disable });
@@ -1110,7 +1387,7 @@ export class Factory {
       });
     }
 
-    return { $current, enable, disable, toggle, all };
+    return { $current, enable, disable, all };
   }
 
   private injectDependencies(
@@ -1121,6 +1398,8 @@ export class Factory {
   ): void {
     // Track shared deps to use the parent controller instead of creating new stores
     const sharedDeps = (ctx.config && (ctx.config as any).sharedDeps) || {};
+    // Track whether we actually injected any dependencies
+    let injectedAny = false;
 
     for (const key in dependencies) {
       const propDef = descriptor.props[key];
@@ -1139,6 +1418,7 @@ export class Factory {
             // Shared dependency: use parent's controller, don't create a new store
             // For debugging: log shared dependency injection
             ctx.memory[offset] = injected;
+            injectedAny = true;
             continue;
           }
 
@@ -1147,6 +1427,7 @@ export class Factory {
           const rawUnit = (injected as any)?.[RAW_UNIT];
           if (rawUnit && is.unit(rawUnit)) {
             ctx.memory[offset] = injected;
+            injectedAny = true;
             continue;
           }
 
@@ -1158,10 +1439,20 @@ export class Factory {
           const proxy = safeUnit(rawStore, ctrl, propDef.direction === 'bi');
           (proxy as any)[RAW_UNIT] = rawStore;
           ctx.memory[offset] = proxy;
+          injectedAny = true;
           continue;
         }
         ctx.memory[offset] = injected;
+        injectedAny = true;
       }
+    }
+
+    // APEX 3.2: Clear needsDeps flag on the lifecycle controller after successful injection
+    // This allows the unit to be properly activated when enable() is called later
+    // Only clear if we actually injected something
+    const targetCtrl = ctx.controllersCache.get(target.offset);
+    if (targetCtrl && targetCtrl.needsDeps && injectedAny) {
+      targetCtrl.needsDeps = false;
     }
   }
 
@@ -1259,6 +1550,7 @@ export class Factory {
   }
 
   private createPrimitiveUnit(
+    key: string,
     propDef: any,
     offset: number,
     ctx: MaterializationContext,
@@ -1266,7 +1558,13 @@ export class Factory {
   ): void {
     let unit: any;
     let rawStore: any;
-    const initialValue = propDef.initial ?? null;
+    // Check for prop/api override in the config - this allows runtime correction
+    // of generic marker values (T_MARKER) that leak through
+    // Support both modern syntax ({ api: { key: value } }) and legacy syntax ({ key: value })
+    const overrideValue = ctx.config?.props?.[key]
+      ?? ctx.config?.api?.[key]
+      ?? ctx.config?.[key];
+    const initialValue = overrideValue !== undefined ? overrideValue : (propDef.initial ?? null);
     if (
       propDef.kind === 'store' ||
       propDef.kind === 'storeWritable' ||
@@ -1289,6 +1587,8 @@ export class Factory {
     } else if (propDef.kind === 'effect' || propDef.kind === 'effectCallable') {
       const rawEffect = createEffect({ name: propDef.id });
       unit = guardEffect(rawEffect, ctrl, propDef.id || 'effect');
+      // Store rawEffect reference for RAW_UNIT
+      (unit as any).rawEffect = rawEffect;
     } else {
       ctx.memory[offset] = propDef.initial;
       return;
@@ -1306,7 +1606,83 @@ export class Factory {
 
     const proxy = safeUnit(unit, ctrl, propDef.direction === 'bi');
     if (rawStore) proxy[RAW_UNIT] = rawStore;
+    // Also store raw effect for effects
+    if ((unit as any).rawEffect) proxy[RAW_UNIT] = (unit as any).rawEffect;
     ctx.memory[offset] = proxy;
+  }
+
+  /**
+   * APEX 3.2: Check if all required deps for a deferred union can be resolved
+   * from sharedDeps. If yes, the union manager should be created.
+   */
+  private canResolveDeferredUnionDeps(meta: any, propDef: any, config: any): boolean {
+    const sharedDeps = config?.sharedDeps || {};
+    
+    // Get variant models from the union definition stored in propDef
+    const unionDef = propDef?.union;
+    if (!unionDef?.variants) return false;
+    
+    for (const vKey in meta.variants) {
+      const vModel = unionDef.variants[vKey];
+      // If we can't find the model, we can't verify deps - assume not resolvable
+      if (!vModel) return false;
+      
+      const vConfig = vModel._config || {};
+      if (!vConfig.deps) continue;
+      
+      for (const depKey in vConfig.deps) {
+        const dep = vConfig.deps[depKey];
+        // Skip optional deps
+        if (dep?.optional === true) continue;
+        
+        // Check if dep can be resolved from sharedDeps OR regular deps (including nested paths)
+        const fromShared = sharedDeps[depKey] !== undefined;
+        const fromRegular = this.resolveDependency(depKey, `${meta.key}.${vKey}`, config) !== undefined;
+        
+        if (!fromShared && !fromRegular) {
+          return false; // Required dep not resolvable
+        }
+      }
+    }
+    
+    return true;
+  }
+
+  /**
+   * APEX 3.2: Check if all required deps for a deferred group can be resolved
+   * from sharedDeps. If yes, the group manager should be created.
+   */
+  private canResolveDeferredGroupDeps(meta: any, propDef: any, config: any): boolean {
+    const sharedDeps = config?.sharedDeps || {};
+    
+    // Get member models from the group definition stored in propDef
+    const groupDef = propDef?.group;
+    if (!groupDef?.members) return false;
+    
+    for (const mKey in meta.members) {
+      const mModel = groupDef.members[mKey];
+      // If we can't find the model, we can't verify deps - assume not resolvable
+      if (!mModel) return false;
+      
+      const mConfig = mModel._config || {};
+      if (!mConfig.deps) continue;
+      
+      for (const depKey in mConfig.deps) {
+        const dep = mConfig.deps[depKey];
+        // Skip optional deps
+        if (dep?.optional === true) continue;
+        
+        // Check if dep can be resolved from sharedDeps OR regular deps (including nested paths)
+        const fromShared = sharedDeps[depKey] !== undefined;
+        const fromRegular = this.resolveDependency(depKey, `${meta.key}.${mKey}`, config) !== undefined;
+        
+        if (!fromShared && !fromRegular) {
+          return false; // Required dep not resolvable
+        }
+      }
+    }
+    
+    return true;
   }
 }
 

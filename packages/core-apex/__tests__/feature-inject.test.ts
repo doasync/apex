@@ -46,7 +46,7 @@ describe('Constructor Injection API (v2.0)', () => {
   it('should support root-level feature injection (v2.0 Deep Injection)', async () => {
     const Parent = model({
       api: {
-        child: Child.active(true),
+        child: Child,
       },
     });
 
@@ -54,17 +54,20 @@ describe('Constructor Injection API (v2.0)', () => {
     const extEvent = createEvent<number>();
     const scope = fork();
 
+    // APEX 3.2: Use deps.child path for nested child injection
+    // Child has required deps, so it's auto-deferred and needs explicit enable()
     const inst = create({
       model: Parent,
-      api: {
+      deps: {
         child: {
-          deps: {
-            $input: $extStore,
-            ev: extEvent,
-          },
+          $input: $extStore,
+          ev: extEvent,
         },
       },
     });
+
+    // APEX 3.2: Child is auto-deferred due to required deps, need to enable it
+    await allSettled(inst.child.__.enable, { scope });
 
     // Test injection
     await allSettled(extEvent, { scope, params: 42 });
@@ -79,6 +82,9 @@ describe('Constructor Injection API (v2.0)', () => {
       deps: {
         $extInput: define.store(0),
         extEv: define.event<number>(),
+      },
+      api: {
+        child: Child,
       },
       impl: ({ deps }) => {
         // Private child created and wired in impl
@@ -141,13 +147,22 @@ describe('Constructor Injection API (v2.0)', () => {
     expect(scope.getState(inst2.$out)).toBe(0);
   });
 
-  it('should throw Error during creation if a required dependency is missing', () => {
-    expect(() => {
-      create(Child, {
-        // @ts-expect-error - missing deps
-        deps: { $input: createStore(0) }, // Missing 'ev'
-      });
-    }).toThrow("DependencyActivationError: Dependency 'ev' is missing or inactive.");
+  it('should auto-defer when a required dependency is missing', async () => {
+    // APEX 3.2: Models with missing deps are auto-deferred (isActive: false)
+    // The model is created but remains inactive - no error thrown
+    const inst = create(Child, {
+      // @ts-expect-error - missing deps
+      deps: { $input: createStore(0) }, // Missing 'ev'
+      isActive: false, // Start inactive
+    });
+
+    // APEX 3.2: Child is auto-deferred due to missing 'ev' dep
+    // The model exists but is not active (deferred until deps are provided)
+    expect(inst.__.$active.getState()).toBe(false);
+    
+    // Attempting to enable will skip activation due to missing deps
+    await allSettled(inst.__.enable, { scope: fork() });
+    expect(inst.__.$active.getState()).toBe(false); // Still inactive
   });
 
   it('should throw DependencyActivationError if a dependency is inactive (DAC Violation)', async () => {

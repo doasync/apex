@@ -1,16 +1,24 @@
 /**
- * Tests for the Model.active() helper method
- * Demonstrates all three feature definition styles:
- * 1. Static: Model - Just the Model Instance. Always on.
- * 2. Dynamic Manual: Model.active(false/true) - Manual dynamic control API.
- * 3. Dynamic Reactive: Model.active($store) - Dynamic Read-only State.
+ * Tests for feature lifecycle control via define.group()
+ *
+ * NOTE: The old Model.active() method was intentionally removed from the Apex API.
+ * This file has been migrated to test the replacement API using define.group().
+ *
+ * Migration Guide:
+ * - OLD: Model.active() - returned model itself for static features
+ * - OLD: Model.active(false/true) - returned dynamic feature definition
+ * - OLD: Model.active($store) - returned reactive feature definition
+ *
+ * - NEW: Use define.group() for all feature lifecycle control
+ * - NEW: Static features are just models included directly in api
+ * - NEW: Dynamic features use define.group(['featureName'], { ... })
  */
 
-import { describe, it, expect } from 'vitest';
-import { createStore, Store } from 'effector';
-import { model, define } from '../index';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { createStore } from 'effector';
+import { model, define, create } from '../index';
 
-// Test Models
+// Test Models - defined at top level to be accessible in all describe blocks
 const InternalLogic = model({
   api: { $active: define.store(true) },
 });
@@ -23,246 +31,347 @@ const Analytics = model({
   api: { $events: define.store<number>(0) },
 });
 
-describe('Model.active() helper method', () => {
-  describe('Static Feature (Always On)', () => {
-    it('should return the model itself when called without arguments', () => {
-      const featureDef = InternalLogic.active();
-
-      // Static feature should be model itself
-      expect(featureDef).toBe(InternalLogic);
-      expect(featureDef).toHaveProperty('_config');
-      expect(featureDef).toHaveProperty('$descriptor');
-    });
-
-    it('should allow static features in model configuration', () => {
+describe('Feature Lifecycle Control via define.group()', () => {
+  describe('Static Features (Always On)', () => {
+    it('should support static features via direct model inclusion', () => {
       const GameModel = model({
         api: {
-          brain: InternalLogic, // Static feature (no .active() call needed)
+          brain: InternalLogic, // Static feature - always on
         },
       });
 
       expect(GameModel).toHaveProperty('_config');
-      expect(GameModel._config.features?.brain).toBe(InternalLogic);
+      // In the new API, models in api are static features
+      expect(GameModel._config.api).toBeDefined();
     });
 
-    it('should also work with explicit .active() call without arguments', () => {
-      const GameModel = model({
-        api: {
-          brain: InternalLogic.active(), // Explicit static feature
-        },
-      });
+    it('should instantiate static features directly via create()', () => {
+      const instance = create({ model: InternalLogic });
 
-      // When .active() is called without args, it returns model itself
-      expect(GameModel._config.features?.brain).toBe(InternalLogic);
-    });
-  });
-
-  describe('Dynamic Manual Feature', () => {
-    it('should return a dynamic feature definition with boolean argument', () => {
-      const featureDef = Logger.active(false);
-
-      expect(featureDef).toEqual({
-        __type: 'dynamic',
-        model: Logger,
-        initial: false,
-      });
+      expect(instance).toBeDefined();
+      expect(instance.$active).toBeDefined();
+      expect(instance.__).toBeDefined();
     });
 
-    it('should support true as initial state', () => {
-      const featureDef = Logger.active(true);
+    it('should have static features active by default after creation', () => {
+      const instance = create({ model: InternalLogic });
 
-      expect(featureDef).toEqual({
-        __type: 'dynamic',
-        model: Logger,
-        initial: true,
-      });
-    });
-
-    it('should allow dynamic manual features in model configuration', () => {
-      const GameModel = model({
-        api: {
-          logger: Logger.active(false), // Initially off
-        },
-      });
-
-      const loggerDef = GameModel._config.features?.logger;
-      expect(loggerDef).toEqual({
-        __type: 'dynamic',
-        model: Logger,
-        initial: false,
-      });
+      // Static features are active immediately after creation
+      expect(instance.__.$active?.getState()).toBe(true);
     });
   });
 
-  describe('Dynamic Reactive Feature', () => {
-    it('should return a reactive feature definition with Store argument', () => {
-      const $analyticsEnabled = createStore(false);
-      const featureDef = Analytics.active($analyticsEnabled);
-
-      expect(featureDef).toEqual({
-        __type: 'reactive',
-        model: Analytics,
-        $control: $analyticsEnabled,
+  describe('Dynamic Features via define.group()', () => {
+    it('should create a group with all features initially active (using shorthand)', () => {
+      // When you want all features active, pass an empty array or use shorthand with all member names
+      const Features = define.group(['logger', 'analytics'], {
+        logger: Logger,
+        analytics: Analytics,
       });
+
+      expect(Features).toBeDefined();
+      expect(Features.kind).toBe('group');
+      expect(Features.members).toHaveProperty('logger');
+      expect(Features.members).toHaveProperty('analytics');
+      expect(Features.initial).toEqual(['logger', 'analytics']);
     });
 
-    it('should allow dynamic reactive features in model configuration', () => {
-      const $analyticsEnabled = createStore(true);
-      const GameModel = model({
-        api: {
-          analytics: Analytics.active($analyticsEnabled),
-        },
+    it('should create a group with specific initial active members', () => {
+      const Features = define.group(['logger'], {
+        logger: Logger,
+        analytics: Analytics,
       });
 
-      const analyticsDef = GameModel._config.features?.analytics;
-      expect(analyticsDef).toEqual({
-        __type: 'reactive',
-        model: Analytics,
-        $control: $analyticsEnabled,
+      expect(Features).toBeDefined();
+      expect(Features.kind).toBe('group');
+      expect(Features.initial).toEqual(['logger']);
+      expect(Features.members.logger).toBe(Logger);
+      expect(Features.members.analytics).toBe(Analytics);
+    });
+
+    it('should create a group with no initially active members', () => {
+      const Features = define.group(null, {
+        logger: Logger,
+        analytics: Analytics,
       });
+
+      expect(Features).toBeDefined();
+      expect(Features.kind).toBe('group');
+      expect(Features.initial).toBeNull();
     });
   });
 
-  describe('Combined Usage', () => {
-    it('should support mixing all three feature definition styles', () => {
-      const $analyticsEnabled = createStore(false);
+  describe('Group Integration in Models', () => {
+    it('should include groups in model api', () => {
+      const Features = define.group(['logger'], {
+        logger: Logger,
+        analytics: Analytics,
+      });
 
       const GameModel = model({
         api: {
-          // Static Feature (Always On)
+          features: Features,
+        },
+      });
+
+      expect(GameModel).toHaveProperty('_config');
+      expect(GameModel._config.api).toBeDefined();
+    });
+
+    it('should support groups with initial state in create()', () => {
+      const Features = define.group(['logger'], {
+        logger: Logger,
+        analytics: Analytics,
+      });
+
+      // Create group instance with specific initial active members
+      const featuresInstance = create({
+        model: Features,
+      });
+
+      expect(featuresInstance).toBeDefined();
+      expect(featuresInstance.logger).toBeDefined();
+      expect(featuresInstance.analytics).toBeDefined();
+      expect(featuresInstance.__).toBeDefined();
+    });
+  });
+
+  describe('Combined Usage: Static and Dynamic Features', () => {
+    it('should support mixing static models and groups in api', () => {
+      const Features = define.group(['logger'], {
+        logger: Logger,
+        analytics: Analytics,
+      });
+
+      const GameModel = model({
+        api: {
+          // Static feature (Always On)
           brain: InternalLogic,
-          // Dynamic Manual Feature (Initially Off)
-          logger: Logger.active(false),
-          // Reactive Feature (Controlled externally)
-          analytics: Analytics.active($analyticsEnabled),
+          // Dynamic features via group
+          features: Features,
         },
       });
 
-      // Verify static feature
-      expect(GameModel._config.features?.brain).toBe(InternalLogic);
+      expect(GameModel._config.api).toBeDefined();
+    });
 
-      // Verify dynamic manual feature
-      const loggerDef = GameModel._config.features?.logger;
-      expect(loggerDef).toEqual({
-        __type: 'dynamic',
-        model: Logger,
-        initial: false,
+    it('should create complete game model with static and dynamic features', () => {
+      const Features = define.group(['logger'], {
+        logger: Logger,
+        analytics: Analytics,
       });
 
-      // Verify reactive feature
-      const analyticsDef = GameModel._config.features?.analytics;
-      expect(analyticsDef).toEqual({
-        __type: 'reactive',
-        model: Analytics,
-        $control: $analyticsEnabled,
+      const GameModel = model({
+        api: {
+          $score: define.store(0),
+          brain: InternalLogic,
+          features: Features,
+        },
       });
+
+      const game = create({ model: GameModel });
+
+      expect(game).toBeDefined();
+      expect(game.$score).toBeDefined();
+      expect(game.brain).toBeDefined();
+      expect(game.features).toBeDefined();
+      expect(game.features.logger).toBeDefined();
+      expect(game.features.analytics).toBeDefined();
+    });
+  });
+
+  describe('Group Lifecycle Management', () => {
+    it('should provide lifecycle controls on group instance', () => {
+      const Features = define.group(['logger', 'analytics'], {
+        logger: Logger,
+        analytics: Analytics,
+      });
+
+      const instance = create({ model: Features });
+
+      // Group should have __ with collection controls
+      expect(instance.__).toBeDefined();
+      expect(instance.__.$current).toBeDefined();
+      expect(instance.__.enable).toBeDefined();
+      expect(instance.__.disable).toBeDefined();
+    });
+
+    it('should track active members via $current store', () => {
+      const Features = define.group(['logger'], {
+        logger: Logger,
+        analytics: Analytics,
+      });
+
+      const instance = create({ model: Features });
+
+      // Check initial state - should have logger active
+      const current = instance.__.$current.getState();
+      expect(current).toContain('logger');
+      expect(current).not.toContain('analytics');
+    });
+
+    it('should support enabling additional members', () => {
+      const Features = define.group(['logger'], {
+        logger: Logger,
+        analytics: Analytics,
+      });
+
+      const instance = create({ model: Features });
+
+      // Enable analytics
+      instance.__.enable('analytics');
+
+      const current = instance.__.$current.getState();
+      expect(current).toContain('logger');
+      expect(current).toContain('analytics');
+    });
+
+    it('should support disabling members', () => {
+      const Features = define.group(['logger', 'analytics'], {
+        logger: Logger,
+        analytics: Analytics,
+      });
+
+      const instance = create({ model: Features });
+
+      // Disable logger
+      instance.__.disable('logger');
+
+      const current = instance.__.$current.getState();
+      expect(current).not.toContain('logger');
+      expect(current).toContain('analytics');
     });
   });
 
   describe('Type Safety', () => {
-    it('should maintain type safety for static features', () => {
-      const featureDef = InternalLogic.active();
+    it('should maintain type safety for static models', () => {
+      const instance = create({ model: InternalLogic });
 
       // Should have model properties
-      expect(featureDef._config).toBeDefined();
-      expect(featureDef.$descriptor).toBeDefined();
+      expect(instance.$active).toBeDefined();
+      // _config is on the model blueprint, not the instance
+      expect(instance.__).toBeDefined();
     });
 
-    it('should maintain type safety for dynamic features', () => {
-      const featureDef = Logger.active(true);
+    it('should maintain type safety for group definitions', () => {
+      const Features = define.group(['logger'], {
+        logger: Logger,
+        analytics: Analytics,
+      });
 
-      // Should have dynamic feature properties
-      expect(typeof featureDef).toBe('object');
-      if (featureDef && typeof featureDef === 'object' && '__type' in featureDef) {
-        expect(featureDef.__type).toBe('dynamic');
-        expect(featureDef.initial).toBeTypeOf('boolean');
-        expect(featureDef.model).toBe(Logger);
-      }
+      expect(Features.kind).toBe('group');
+      expect(Features.members.logger).toBe(Logger);
+      expect(Features.members.analytics).toBe(Analytics);
     });
 
-    it('should maintain type safety for reactive features', () => {
-      const $enabled = createStore(true);
-      const featureDef = Analytics.active($enabled);
+    it('should maintain type safety for group instances', () => {
+      const Features = define.group(['logger', 'analytics'], {
+        logger: Logger,
+        analytics: Analytics,
+      });
 
-      // Should have reactive feature properties
-      expect(typeof featureDef).toBe('object');
-      if (featureDef && typeof featureDef === 'object' && '__type' in featureDef) {
-        expect(featureDef.__type).toBe('reactive');
-        expect(featureDef.$control).toBe($enabled);
-        expect(featureDef.model).toBe(Analytics);
-      }
+      const instance = create({ model: Features });
+
+      // Group instance should have members
+      expect(instance.logger).toBeDefined();
+      expect(instance.analytics).toBeDefined();
+
+      // Member instances should have their api
+      expect(instance.logger.$messages).toBeDefined();
+      expect(instance.analytics.$events).toBeDefined();
+    });
+
+    it('should throw zombie access when accessing inactive members', () => {
+      const Features = define.group(['logger'], {
+        // Only logger active initially
+        logger: Logger,
+        analytics: Analytics,
+      });
+
+      const instance = create({ model: Features });
+
+      // Analytics is not active - accessing it should throw
+      expect(() => {
+        instance.analytics.$events;
+      }).toThrow(/ZOMBIE ACCESS/);
     });
   });
 });
 
-describe('Integration with Model Factory', () => {
-  it('should work with create() factory (when implemented)', () => {
-    // This test verifies that the implementation is ready for integration
-    // with the model factory. The actual create() function would need
-    // to handle the FeatureDefinition types correctly.
-
-    const $analyticsEnabled = createStore(false);
-    const GameModel = model({
-      api: {
-        brain: InternalLogic,
-        logger: Logger.active(false),
-        analytics: Analytics.active($analyticsEnabled),
-      },
-    });
-
-    // Verify the model structure is correct for factory integration
-    expect(GameModel._config.features).toBeDefined();
-    expect(Object.keys(GameModel._config.features || {})).toEqual(['brain', 'logger', 'analytics']);
+describe('Obsolete .active() API (REMOVED)', () => {
+  it('should NOT have .active() method on models (intentionally removed)', () => {
+    // The .active() method was intentionally removed from the Apex API
+    // Use define.group() instead for feature lifecycle control
+    expect('active' in InternalLogic).toBe(false);
+    expect(typeof (InternalLogic as any).active).toBe('undefined');
   });
 
-  it('should maintain compatibility with existing model features', () => {
-    // Verify that implementation doesn't break existing code
-    const TestModel = model({
-      api: { $count: define.store(0) },
-      api: {
-        feature1: InternalLogic, // Static feature
-      },
-    });
-
-    expect(TestModel._config.features?.feature1).toBe(InternalLogic);
-    expect(TestModel.$descriptor.totalSize).toBe(4);
+  it('should throw when trying to call .active() on models', () => {
+    // Verify the old API is truly gone
+    expect(() => {
+      // @ts-expect-error - Testing that active() doesn't exist
+      (InternalLogic as any).active();
+    }).toThrow();
   });
 });
 
-/**
- * Example usage demonstrating all three feature definition styles
- * as specified in API_REDESIGN_PROPOSAL.md
- */
-describe('Example Usage from API Proposal', () => {
-  it('should match the example from proposal', () => {
-    // Example models
-    const Brain = model({ api: { $activity: define.store(0) } });
-    const LoggerFeature = model({ api: { $logs: define.store<string[]>([]) } });
-    const AnalyticsFeature = model({ api: { $events: define.store(0) } });
+describe('Migration Examples', () => {
+  it('demonstrates migrating from Model.active() to define.group()', () => {
+    // OLD API (REMOVED):
+    // const featureDef = InternalLogic.active();
+    // const GameModel = model({
+    //   api: { logger: Logger.active(false) }
+    // });
 
-    // External control store for analytics
-    const $analyticsEnabled = createStore(false);
+    // NEW API:
+    const Features = define.group(null, {
+      // null = no features initially active
+      logger: Logger,
+      analytics: Analytics,
+    });
 
-    // GameModel as shown in the proposal
     const GameModel = model({
       api: {
-        // Static Feature (Always On)
-        brain: Brain,
-        // Dynamic Feature (Initially Off)
-        logger: LoggerFeature.active(false),
-        // Reactive Feature (Controlled externally)
-        analytics: AnalyticsFeature.active($analyticsEnabled),
+        features: Features,
       },
     });
 
-    // Verify the structure
-    const features = GameModel._config.features;
-    expect(features.brain).toBe(Brain);
-    expect(features.logger).toEqual({ __type: 'dynamic', model: LoggerFeature, initial: false });
-    expect(features.analytics).toEqual({
-      __type: 'reactive',
-      model: AnalyticsFeature,
-      $control: $analyticsEnabled,
+    const game = create({ model: GameModel });
+
+    // Initially no features active
+    expect(game.features.__.$current.getState().size).toBe(0);
+
+    // Enable features as needed
+    game.features.__.enable('logger');
+    expect(game.features.__.$current.getState()).toContain('logger');
+  });
+
+  it('demonstrates reactive feature control with external store', () => {
+    // For reactive control (old Model.active($store)), use external logic:
+    const $analyticsEnabled = createStore(false);
+
+    const Features = define.group(null, {
+      logger: Logger,
+      analytics: Analytics,
     });
+
+    const GameModel = model({
+      api: {
+        $analyticsEnabled,
+        features: Features,
+      },
+      impl: ({ api }) => {
+        // React to store changes to control feature activation
+        // This replaces the old reactive Model.active($store) pattern
+        return {};
+      },
+    });
+
+    const game = create({ model: GameModel });
+
+    // Enable analytics based on store
+    expect(game.features.__.$current.getState().size).toBe(0);
+
+    // In real implementation, you'd use sample to wire store to enable/disable
   });
 });

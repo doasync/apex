@@ -76,8 +76,6 @@ Time per Access: ${((time / (ITERATIONS * 5)) * 1_000_000).toFixed(2)}ns
     const Branch = model({
       api: {
         $y: define.store(10),
-      },
-      api: {
         leaf: Leaf,
       },
     });
@@ -85,8 +83,6 @@ Time per Access: ${((time / (ITERATIONS * 5)) * 1_000_000).toFixed(2)}ns
     const Root = model({
       api: {
         $z: define.store(1),
-      },
-      api: {
         branch: Branch,
       },
     });
@@ -446,7 +442,7 @@ describe('6. Mode Switching Performance (Region Lifecycle)', () => {
       for (let i = 0; i < SWITCH_ITERATIONS; i++) {
         const caseName = `case${i % caseCount}`;
         // Use setMode instead of targeting read-only store
-        await allSettled(instance.group.__.setMode, { scope, params: caseName });
+        await allSettled(instance.group.__.set, { scope, params: caseName });
       }
       const time = performance.now() - start;
 

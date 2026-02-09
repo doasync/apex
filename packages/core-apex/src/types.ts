@@ -55,11 +55,11 @@ export type ResolveUnit<D, C extends AccessContext = 'public'> = D extends {
     ? EventCallable<ExtractType<D>>
   : D extends { kind: 'effect'; direction: 'in' | 'bi' }
     ? ExtractTypes<D> extends [infer P, infer D1, infer D2, infer F]
-      ? Effect<P, D1, F>
+      ? Effect<P, D2, F>
       : Effect<any, any, any>
   : D extends { kind: 'effectCallable'; direction: 'out' }
     ? ExtractTypes<D> extends [infer P, infer D1, infer D2, infer F]
-      ? Effect<P, D1, F>
+      ? Effect<P, D2, F>
       : Effect<any, any, any>
   : D extends UnionDefinition
     ? ResolveUnion<D, C>
@@ -200,8 +200,6 @@ export type GroupController = {
   enable: EventCallable<string>;
   /** Disable a member */
   disable: EventCallable<string>;
-  /** Toggle a member */
-  toggle: EventCallable<string>;
   /** Master switch */
   all: EventCallable<boolean>;
 };
@@ -220,8 +218,6 @@ export type InstanceLifecycle = {
   enable: EventCallable<void>;
   /** Command to disable the instance */
   disable: EventCallable<void>;
-  /** Command to toggle active state */
-  toggle: EventCallable<void>;
 };
 
 export type PrivateInstanceLifecycle = {
@@ -231,8 +227,6 @@ export type PrivateInstanceLifecycle = {
   enable: EventCallable<void>;
   /** Command to disable the instance */
   disable: EventCallable<void>;
-  /** Command to toggle active state */
-  toggle: EventCallable<void>;
 };
 
 // ============================================================================

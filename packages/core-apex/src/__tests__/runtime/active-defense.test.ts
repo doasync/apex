@@ -95,7 +95,10 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       });
 
       const ParentModel = model({
-        api: { $input: define.store(0) },
+        api: {
+          $input: define.store(0),
+          child: ChildModel,
+        },
         impl: ({ api }) => {
           const child = create(ChildModel);
 
@@ -200,8 +203,11 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       });
 
       const App = model({
-        modes: {
-          nav: { A: ModeA, B: ModeB },
+        api: {
+          nav: define.union({
+            variants: { A: ModeA, B: ModeB },
+            initial: 'A',
+          }),
         },
       });
 
@@ -273,8 +279,6 @@ describe('Section 7.3: Active Defense & Safety Tests', () => {
       const ParentModel = model({
         api: {
           $parentData: define.store(0),
-        },
-        api: {
           child: ChildModel,
         },
       });

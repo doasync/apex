@@ -137,14 +137,22 @@ describe('Section 7.4: Internals & Architecture Tests - Exhaustive Suite', () =>
     test('8. Mode Isolation: Scoped current mode', async () => {
       const M_A = model({ api: { $v: define.store('A') } });
       const M_B = model({ api: { $v: define.store('B') } });
-      const M_App = model({ modes: { nav: { a: M_A, b: M_B } } });
+      const M_App = model({
+        api: {
+          nav: define.union({
+            variants: { a: M_A, b: M_B },
+            initial: 'a',
+          }),
+        },
+      });
       const inst = create(M_App);
       const scope1 = fork();
       const scope2 = fork();
 
       await allSettled(inst.nav.b.__.enable, { scope: scope1 });
       expect(scope1.getState(inst.nav.__.$current)).toBe('b');
-      expect(scope2.getState(inst.nav.__.$current)).toBe(null);
+      // scope2 should have the initial value since no mode was explicitly enabled
+      expect(scope2.getState(inst.nav.__.$current)).toBe('a');
     });
 
     test('9. Async Isolation: Race conditions between scopes', async () => {

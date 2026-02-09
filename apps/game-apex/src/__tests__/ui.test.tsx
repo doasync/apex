@@ -1,16 +1,38 @@
 import { describe, it, expect } from 'vitest';
-import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
 import { allSettled, fork } from 'effector';
-import { Provider } from 'effector-react';
-import { GameDemo } from '../app/GameDemo';
 import { game } from '../game/instance';
+
+// Environment guard: check if running in browser mode
+const isBrowser = typeof window !== 'undefined';
 
 /**
  * UI tests for GameDemo component.
  * Verifies rendering of score and mode, and updates when score changes.
+ * Skipped in Node.js environment, runs only in browser mode.
  */
-describe('GameDemo Component', () => {
+(isBrowser ? describe : describe.skip)('GameDemo Component', () => {
+  // Lazy-load browser-only modules inside the describe block
+  // This prevents "vitest/browser can be imported only inside the Browser Mode" error
+  let render: typeof import('vitest-browser-react').render;
+  let page: typeof import('vitest/browser').page;
+  let Provider: typeof import('effector-react').Provider;
+  let GameDemo: typeof import('../app/GameDemo').GameDemo;
+
+  // Load browser-only modules before running tests
+  beforeAll(async () => {
+    const [vitestBrowserReact, vitestBrowser, effectorReact, gameDemoModule] = await Promise.all([
+      import('vitest-browser-react'),
+      import('vitest/browser'),
+      import('effector-react'),
+      import('../app/GameDemo'),
+    ]);
+
+    render = vitestBrowserReact.render;
+    page = vitestBrowser.page;
+    Provider = effectorReact.Provider;
+    GameDemo = gameDemoModule.GameDemo;
+  });
+
   it('should render initial score and draw mode', async () => {
     const scope = fork({
       values: [[game.$score, 0]],

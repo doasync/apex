@@ -220,7 +220,12 @@ export class LifecycleCtrl {
 
   public enable: EventCallable<void>;
   public disable: EventCallable<void>;
-  public toggle: EventCallable<void>;
+  /**
+   * @internal
+   * Triggered at the very start of engineEnable, before any logic or impl runs.
+   * Used by Union Managers for atomic switching.
+   */
+  public beforeEnable: EventCallable<void>;
 
   public name: string;
   public id: number;
@@ -232,6 +237,8 @@ export class LifecycleCtrl {
   public exit: EventCallable<void>;
   /** @internal */
   public isRoot: boolean = false;
+  /** @internal */
+  public needsDeps?: boolean;
   private children: { ctrl: LifecycleCtrl; autoEnable: boolean }[] = [];
 
   private isInitialized = false;
@@ -246,15 +253,10 @@ export class LifecycleCtrl {
   private cleanups: (() => void)[] = [];
   /** Mounted event callback - called on every enable after impl runs */
   public mounted?: () => void;
-  /** Deferred destruction timer - to allow in-flight updates to complete */
-  private destroyTimer?: ReturnType<typeof queueMicrotask>;
-  /** Flag to control whether sample connections can be created during impl */
-  private allowSampleCreation = true;
-
-  /** Allow factory to temporarily disable sample creation for initial sweep */
-  public setAllowSampleCreation(allow: boolean): void {
-    this.allowSampleCreation = allow;
-  }
+  /** @internal Store synchronizations for cleanup on disable */
+  public storeSyncs?: Array<{ childStore: Store<any>; unsub: () => void }>;
+  /** @internal */
+  public isSweepInProgress = false;
 
   /** @internal */
   public setActivated = createEvent<boolean>({ name: 'setActivated' });
@@ -278,19 +280,14 @@ export class LifecycleCtrl {
 
     this.enable = createEvent({ name: `${this.name}.enable` });
     this.disable = createEvent({ name: `${this.name}.disable` });
-    this.toggle = createEvent({ name: `${this.name}.toggle` });
+    this.beforeEnable = createEvent<void>({ name: `${this.name}.beforeEnable` });
 
     // Reactive wiring for internal engine logic
     const cmdEnable = createEvent<void>();
     const cmdDisable = createEvent<void>();
-    const cmdToggle = createEvent<void>();
 
     cmdEnable.watch(() => this.engineEnable());
     cmdDisable.watch(() => this.engineDisable());
-    cmdToggle.watch(() => {
-      if (this.isActive) this.engineDisable();
-      else this.engineEnable(true);
-    });
 
     // v2.0 Loud Error: Guard activation with DAC verification
     this.enable.watch(() => {
@@ -299,7 +296,6 @@ export class LifecycleCtrl {
 
     sample({ clock: this.enable, target: cmdEnable });
     sample({ clock: this.disable, target: cmdDisable });
-    sample({ clock: this.toggle, target: cmdToggle });
 
     // Scope-aware state updates
     // Note: internalReset is called synchronously in engineEnable, not here,
@@ -322,6 +318,7 @@ export class LifecycleCtrl {
 
   public deactivate(): void {
     if (!this.isActive) return;
+    console.log(`[Lifecycle] ${this.name} - DEACTIVATING`);
     this.isActive = false;
     this.setActivated(false);
     this.exit();
@@ -336,6 +333,7 @@ export class LifecycleCtrl {
     managersCache: Map<number, any>,
     sharedDeps: Set<string> = new Set(),
   ): void {
+    console.log(`[Lifecycle] attachImpl for ${this.name}, was initialized=${this.isInitialized}, isActive=${this.isActive}`);
     this.implFn = implFn;
     this.implContext = implContext;
     this.memory = memory;
@@ -344,14 +342,34 @@ export class LifecycleCtrl {
     this.managersCache = managersCache;
     // Store sharedDeps for wireImpl to know which deps are shared
     (this.implContext as any)._sharedDeps = sharedDeps;
+    
+    // If we're already active but haven't run impl (early activation), run it now
+    if (this.isActive && this.isInitialized && !this.implHasRun) {
+      console.log(`[Lifecycle] ${this.name} - Re-triggering engineEnable after attachImpl`);
+      this.engineEnable(true);
+    }
   }
 
   /** @internal */
   public engineEnable(force = false): void {
-    // console.log(`[Lifecycle] engineEnable for ${this.name}, force=${force}, init=${this.isInitialized}, active=${this.isActive}`);
+    console.log(`[Lifecycle] engineEnable for ${this.name}, force=${force}, init=${this.isInitialized}, active=${this.isActive}, hasImplFn=${!!this.implFn}, needsDeps=${this.needsDeps}`);
+    
+    // Atomic switching support: trigger beforeEnable at the very beginning
+    this.beforeEnable();
+
     // If already active AND initialized, we don't need to do anything.
     // If active but NOT initialized (e.g. started active), we must proceed to run impl.
-    if (this.isActive && this.isInitialized && !force) return;
+    if (this.isActive && this.isInitialized && !force) {
+      console.log(`[Lifecycle] ${this.name} - SKIPPING: already active and initialized`);
+      return;
+    }
+
+    // APEX 3.2: If this unit needs dependencies and isn't being forced, skip activation
+    // The unit will be activated when dependencies are injected
+    if (this.needsDeps && !force) {
+      console.log(`[Lifecycle] ${this.name} - SKIPPING: needs deps (will activate when deps injected)`);
+      return;
+    }
 
     if (!force && _INTERNALS.isQueueProcessing && _INTERNALS.enqueueHandler) {
       _INTERNALS.enqueueHandler(this);
@@ -365,12 +383,29 @@ export class LifecycleCtrl {
       !this.memory ||
       !this.managersCache
     ) {
+      console.log(`[Lifecycle] ${this.name} - EARLY ACTIVATE (no implFn)`);
       this.activate();
       return;
     }
 
+    // Check if deps are available - if not, we might be in "dumb shell" mode
+    // where the union has deferred: false but deps are not provided
+    let depsAvailable = true;
     if (this.implContext) {
-      this.verifyDependenciesActive(this.implContext.deps);
+      try {
+        this.verifyDependenciesActive(this.implContext.deps);
+      } catch (e) {
+        console.log(`[Lifecycle] ${this.name} engineEnable - verifyDependenciesActive FAILED:`, (e as Error).message);
+        // APEX 3.2: If deps are not available but we're being forced (Initial Sweep),
+        // this is likely a "dumb shell" mode union (deferred: false with variant deps).
+        // Skip impl execution and just activate.
+        if (force) {
+          console.log(`[Lifecycle] ${this.name} - Entering DUMB SHELL mode (skipping impl)`);
+          depsAvailable = false;
+        } else {
+          throw e;
+        }
+      }
     }
     this.isActive = true;
     const isFirstTime = !this.isInitialized;
@@ -392,7 +427,7 @@ export class LifecycleCtrl {
         const prevCtrl = EXECUTING_CTRL;
         EXECUTING_CTRL = this;
         try {
-          if (!this.implHasRun && this.allowSampleCreation) {
+          if (!this.implHasRun && depsAvailable) {
             // console.log(`[Lifecycle] Running implFn for ${this.name}`);
             this.implFn!();
             this.implHasRun = true;
@@ -432,53 +467,39 @@ export class LifecycleCtrl {
     // This ensures $active store is updated right away for UI reactivity
     this.setActivated(false);
 
-    // Cancel any pending destruction from previous disable
-    if (this.destroyTimer) {
-      // queueMicrotask cannot be cancelled, but we track it to prevent double-cleanup
-      this.destroyTimer = undefined;
-    }
-
     // Disable children synchronously - they should also signal deactivation immediately
     // This ensures the entire hierarchy shows as inactive right away
     this.disableChildren();
 
-    // Schedule deferred destruction to allow in-flight updates to complete
-    this.destroyTimer = queueMicrotask(() => {
-      // Check if model was re-enabled before microtask ran
-      if (this.isActive) {
-        // Re-enabled, abort destruction - new enable will handle setup
-        return;
+    // SYNCHRONOUS DESTRUCTION: Clear all internal wiring immediately
+    // This prevents UNREACHABLE values from leaking into samples during mode switching
+    if (this.scope) {
+      clearNode(this.scope);
+      this.scope = undefined;
+    }
+    this.implHasRun = false;
+
+    // Trigger teardown for stores to become UNREACHABLE
+    // This is safe now because clearNode has already cleared all internal wiring
+    this.teardownTrigger();
+
+    if (this.memory && this.offset !== undefined) {
+      const cache = (this.memory as any)[INSTANCES] as InstancesCache;
+      if (cache) {
+        cache.delete(this.offset);
       }
+    }
 
-      // Now safe to destroy - all queued updates completed
-      // 1. PHYSICAL DESTRUCTION: Clear all internal wiring
-      if (this.scope) {
-        clearNode(this.scope);
-        this.scope = undefined;
+    for (const cleanup of this.cleanups) {
+      try {
+        cleanup();
+      } catch (e) {
+        console.error(`[Apex] Cleanup error in '${this.name}':`, e);
       }
-      this.implHasRun = false;
+    }
+    this.cleanups = [];
 
-      // 2. Set stores to UNREACHABLE (safe now - no internal wiring to react)
-      this.teardownTrigger();
-
-      if (this.memory && this.offset !== undefined) {
-        const cache = (this.memory as any)[INSTANCES] as InstancesCache;
-        if (cache) {
-          cache.delete(this.offset);
-        }
-      }
-
-      for (const cleanup of this.cleanups) {
-        try {
-          cleanup();
-        } catch (e) {
-          console.error(`[Apex] Cleanup error in '${this.name}':`, e);
-        }
-      }
-      this.cleanups = [];
-
-      this.exit();
-    });
+    this.exit();
   }
 
   public addChild(child: LifecycleCtrl, autoEnable = true): void {
@@ -488,6 +509,25 @@ export class LifecycleCtrl {
 
   public registerCleanup(fn: () => void): void {
     this.cleanups.push(fn);
+  }
+
+  /**
+   * Trigger cleanup functions synchronously for atomic mode switching.
+   * This is called by union managers to ensure old mode teardown happens
+   * before new mode impl runs.
+   */
+  public triggerTeardownSync(): void {
+    console.log(`[Lifecycle] triggerTeardownSync for ${this.name}, ${this.cleanups.length} cleanups`);
+    for (const cleanup of this.cleanups) {
+      try {
+        console.log(`[Lifecycle] triggerTeardownSync calling cleanup for ${this.name}`);
+        cleanup();
+        console.log(`[Lifecycle] triggerTeardownSync cleanup done for ${this.name}`);
+      } catch (e) {
+        console.error(`[Apex] Cleanup error in '${this.name}':`, e);
+      }
+    }
+    this.cleanups = [];
   }
 
   /**
@@ -521,11 +561,21 @@ export class LifecycleCtrl {
     for (const [depName, dep] of Object.entries(deps)) {
       if (!dep) continue;
 
+      // Store Isolation: Stores are always considered "active" since they are
+      // isolated instances that don't require external model activation.
+      // The synchronization is set up in the child's scope and cleaned up on disable.
+      if (is.store(dep)) {
+        continue;
+      }
+
       const dctrl = dep.ctrl || dep._ctrl || (dep instanceof LifecycleCtrl ? dep : null);
       if (dctrl && typeof dctrl === 'object' && 'isActive' in dctrl) {
-        // v2.0 DAC: A dependency is valid only if it is already active and external to this model.
-        // If dctrl === this, it means the dependency was not injected and we are using a local fallback.
-        // Optional dependencies are allowed to remain local or inactive.
+        // APEX 3.0: Allow local fallbacks. If dctrl === this, the dependency is internal.
+        // It will become active when this model completes its activation.
+        if (dctrl === this) continue;
+
+        // v2.0 DAC: An external dependency is valid only if it is already active.
+        // Optional dependencies are allowed to remain inactive.
         const isOptional = this.descriptor?.props?.[depName]?.optional;
 
         // Only throw if dependency is required (non-optional) and inactive

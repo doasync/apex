@@ -1,4 +1,4 @@
-import { is, sample, createStore, createEvent, createEffect } from 'effector';
+import { is, sample, createStore, createEvent, createEffect, attach } from 'effector';
 import type { ModelDescriptor, UnionDefinition, GroupDefinition } from './types';
 import type { Event, EventCallable, Effect, Store, Unit } from 'effector';
 import {
@@ -105,7 +105,6 @@ export class GeneratedAccessor {
         },
       }),
       disable: self.ctrl.disable,
-      toggle: self.ctrl.toggle,
     };
     return this._lifecycleCache;
   }
@@ -135,13 +134,6 @@ export class GeneratedAccessor {
   }
 
   /**
-   * .toggle() - Toggle activation.
-   */
-  toggle(): void {
-    this.ctrl.toggle();
-  }
-
-  /**
    * .map() - Create an adapter projection.
    */
   map<Transforms extends Record<string, any>>(transforms: Transforms): any {
@@ -158,7 +150,15 @@ export class GeneratedAccessor {
       if ((rawUnit as any)[RAW_UNIT]) rawUnit = (rawUnit as any)[RAW_UNIT];
 
       if (is.effect(rawUnit)) {
-        const wrapper = createEffect((params: any) => rawUnit(transformFn(params)));
+        // For effects, we use attach() to transform input params
+        // This properly wraps the effect while preserving fork scope handlers
+        const wrapper = attach({
+          effect: rawUnit,
+          mapParams: (params: any) => {
+            if (params === UNREACHABLE) return UNREACHABLE;
+            return transformFn(params);
+          },
+        });
         projected[key] = wrapper;
       } else if (is.store(rawUnit)) {
         projected[key] = rawUnit.map((v: any) => {
@@ -196,7 +196,6 @@ export class GeneratedAccessor {
       'map',
       'enable',
       'disable',
-      'toggle',
     ];
 
     let current = this;
@@ -414,7 +413,6 @@ export function defineGroup(prototype: any, key: string, descriptor: any): void 
               $current: createStore(new Set()),
               enable: createEvent(),
               disable: createEvent(),
-              toggle: createEvent(),
               all: createEvent(),
               $active: createStore(false),
             }
@@ -442,7 +440,6 @@ export function defineGroup(prototype: any, key: string, descriptor: any): void 
                 $active: ctrl.isActiveStore,
                 enable: ctrl.enable,
                 disable: ctrl.disable,
-                toggle: ctrl.toggle,
               };
               Object.defineProperty(inst, '__', {
                 get: () => (inst as any)._gLifecycleCache,

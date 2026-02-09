@@ -20,14 +20,10 @@ const LoggerFeature = model({
 });
 
 // Define union for mutually exclusive game states
-const GameState = define.union({
-  initial: 'draw',
-  variants: {
-    winning: winningModel,
-    losing: losingModel,
-    draw: drawModel,
-  },
-  deferred: true,
+const GameState = define.union('draw', {
+  winning: winningModel,
+  losing: losingModel,
+  draw: drawModel,
 });
 
 /**

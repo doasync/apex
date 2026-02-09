@@ -36,6 +36,10 @@ describe('Orchestrator vs Consumer Patterns (7.5.1)', () => {
 
     // 3. Define Orchestrator (AdminModel) - Manages the assembly
     const AdminModel = model({
+      api: {
+        db: DBModel,
+        view: UserViewModel,
+      },
       impl: () => {
         // Orchestrator instantiates private parts
         const db = create(DBModel);

@@ -636,12 +636,12 @@ describe('Direct Union/Group Creation (First-Class Citizens)', () => {
       await allSettled(instance.__.disable, { scope, params: 'pos' });
       expect(scope.getState(instance.pos.__.$active)).toBe(false);
 
-      // Toggle render (inactive -> active)
-      await allSettled(instance.__.toggle, { scope, params: 'render' });
+      // Enable render (inactive -> active)
+      await allSettled(instance.__.enable, { scope, params: 'render' });
       expect(scope.getState(instance.render.__.$active)).toBe(true);
 
-      // Toggle render again (active -> inactive)
-      await allSettled(instance.__.toggle, { scope, params: 'render' });
+      // Disable render again (active -> inactive)
+      await allSettled(instance.__.disable, { scope, params: 'render' });
       expect(scope.getState(instance.render.__.$active)).toBe(false);
     });
 
@@ -810,7 +810,6 @@ describe('Direct Union/Group Creation (First-Class Citizens)', () => {
       expect(instance.A.__.$active).toBeDefined();
       expect(instance.A.__.enable).toBeDefined();
       expect(instance.A.__.disable).toBeDefined();
-      expect(instance.A.__.toggle).toBeDefined();
 
       // Initially A is active
       expect(scope.getState(instance.A.__.$active)).toBe(true);

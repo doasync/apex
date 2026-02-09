@@ -79,7 +79,7 @@ describe('Orchestration Pattern: Cross-Mode Shared State', () => {
     expect(scope.getState(instance.api.$sharedData)).toBe('default');
 
     // 1. Enter Game mode
-    await allSettled(instance.nav.__.setMode, { scope, params: 'game' });
+    await allSettled(instance.nav.__.set, { scope, params: 'game' });
     expect(scope.getState(instance.nav.__.$current)).toBe('game');
 
     // 2. Update shared state
@@ -90,7 +90,7 @@ describe('Orchestration Pattern: Cross-Mode Shared State', () => {
     expect(scope.getState(instance.nav.game.api.$localStatus)).toBe('v1');
 
     // 4. Switch to Menu mode
-    await allSettled(instance.nav.__.setMode, { scope, params: 'menu' });
+    await allSettled(instance.nav.__.set, { scope, params: 'menu' });
     expect(scope.getState(instance.nav.__.$current)).toBe('menu');
 
     // 5. Shared state remains in parent
@@ -101,7 +101,7 @@ describe('Orchestration Pattern: Cross-Mode Shared State', () => {
     expect(scope.getState(instance.api.$sharedData)).toBe('v2');
 
     // 7. Return to Game mode
-    await allSettled(instance.nav.__.setMode, { scope, params: 'game' });
+    await allSettled(instance.nav.__.set, { scope, params: 'game' });
 
     // 8. Game mode is now active.
     // In v2.0, state is reset on enter to ensure clean state.
@@ -114,7 +114,7 @@ describe('Orchestration Pattern: Cross-Mode Shared State', () => {
     const scope = fork();
 
     // 1. Enter Game mode
-    await allSettled(instance.nav.__.setMode, { scope, params: 'game' });
+    await allSettled(instance.nav.__.set, { scope, params: 'game' });
 
     // 2. Trigger action FROM mode to parent (via mode's API port)
     await allSettled(instance.nav.game.api.requestStatusChange, {
@@ -131,7 +131,7 @@ describe('Orchestration Pattern: Cross-Mode Shared State', () => {
     const scope = fork();
 
     // 1. Switch to menu
-    await allSettled(instance.nav.__.setMode, { scope, params: 'menu' });
+    await allSettled(instance.nav.__.set, { scope, params: 'menu' });
 
     // 2. Check current mode
     expect(scope.getState(instance.nav.__.$current)).toBe('menu');

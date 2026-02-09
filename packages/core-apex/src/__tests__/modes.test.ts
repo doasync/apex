@@ -17,8 +17,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
 
       expect(instance.nav).toBeDefined();
       expect(instance.nav.__.$current).toBeDefined();
-      expect(instance.nav.__.changed).toBeDefined();
-      expect(instance.nav.__.setMode).toBeDefined();
+      expect(instance.nav.__.set).toBeDefined();
       expect(instance.nav.a).toBeDefined();
       expect(instance.nav.a.__.$active).toBeDefined();
       expect(instance.nav.a.__.enable).toBeDefined();
@@ -68,7 +67,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
       expect(scope.getState(inst.nav.a.__.$active)).toBe(true);
     });
 
-    test('should deactivate mode group via group.__.setMode(null)', async () => {
+    test('should deactivate mode group via group.__.set(null)', async () => {
       const ModeA = model({ api: { $v: define.store(1) } });
       const App = model({ api: { nav: define.union(null, { a: ModeA }) } });
       const inst = create(App);
@@ -78,7 +77,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
       expect(scope.getState(inst.nav.__.$current)).toBe('a');
       expect(scope.getState(inst.nav.a.__.$active)).toBe(true);
 
-      await allSettled(inst.nav.__.setMode, { scope, params: null });
+      await allSettled(inst.nav.__.set, { scope, params: null });
       expect(scope.getState(inst.nav.__.$current)).toBe(null);
       expect(scope.getState(inst.nav.a.__.$active)).toBe(false);
     });
@@ -99,7 +98,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
       expect(scope.getState(inst.nav.b.__.$active)).toBe(true);
     });
 
-    test('should trigger changed event during transition', async () => {
+    test('should trigger $current updates during transition', async () => {
       const ModeA = model({});
       const ModeB = model({});
       const App = model({ api: { nav: define.union(null, { a: ModeA, b: ModeB }) } });
@@ -107,14 +106,14 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
       const scope = fork();
 
       const watcher = vi.fn();
-      inst.nav.__.changed.watch(watcher);
+      inst.nav.__.$current.watch(watcher);
 
       // null -> a
       await allSettled(inst.nav.a.__.enable, { scope });
+      expect(watcher).toHaveBeenLastCalledWith('a');
       // a -> b
       await allSettled(inst.nav.b.__.enable, { scope });
-
-      expect(watcher).toHaveBeenCalledWith({ from: 'a', to: 'b' });
+      expect(watcher).toHaveBeenLastCalledWith('b');
     });
   });
 
@@ -150,7 +149,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
       const inst = create(App);
       const scope = fork();
 
-      await allSettled(inst.nav.__.setMode, { scope, params: 'a' });
+      await allSettled(inst.nav.__.set, { scope, params: 'a' });
       await allSettled(inst.nav.a.inc, { scope });
       await allSettled(inst.nav.a.inc, { scope });
       expect(scope.getState(inst.nav.a.$count)).toBe(2);
@@ -158,10 +157,10 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
       // Switch away - state is reset to initial if using resetMemoryState
       // Wait, instructions say: "disable() destroys the node. Re-enabling re-runs impl."
       // If impl runs again, it should produce fresh state.
-      await allSettled(inst.nav.__.setMode, { scope, params: 'b' });
+      await allSettled(inst.nav.__.set, { scope, params: 'b' });
 
       // Switch back
-      await allSettled(inst.nav.__.setMode, { scope, params: 'a' });
+      await allSettled(inst.nav.__.set, { scope, params: 'a' });
       // State should be reset to initial 0
       expect(scope.getState(inst.nav.a.$count)).toBe(0);
     });
@@ -241,7 +240,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
       expect(scope.getState(inst.main.p.sub.s.__.$active)).toBe(true);
 
       // Disable parent mode
-      await allSettled(inst.main.__.setMode, { scope, params: null });
+      await allSettled(inst.main.__.set, { scope, params: null });
 
       expect(scope.getState(inst.main.p.__.$active)).toBe(false);
       // Nested mode group should be reset/idle
@@ -280,7 +279,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
   });
 
   describe('Mode Error Handling', () => {
-    test('should handle invalid mode names in setMode gracefully', async () => {
+    test('should handle invalid mode names in set gracefully', async () => {
       const ModeA = model({});
       const App = model({ api: { nav: define.union(null, { a: ModeA }) } });
       const inst = create(App);
@@ -290,7 +289,7 @@ describe('Section 7.3: Mode Functionality (v2.0)', () => {
       await allSettled(inst.nav.a.__.enable, { scope });
       expect(scope.getState(inst.nav.__.$current)).toBe('a');
 
-      await allSettled(inst.nav.__.setMode, { scope, params: 'non-existent' });
+      await allSettled(inst.nav.__.set, { scope, params: 'non-existent' });
 
       // Behavior check: does it stay on 'a' or go to null?
       // Standard behavior is usually ignoring or logging warning, remaining on previous

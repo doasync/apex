@@ -3,6 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { createStore } from 'effector';
 import { model } from '../../model';
 import { define } from '../../definitions';
 import { create } from '../../factory';
@@ -21,8 +22,9 @@ describe('APEX 3.2: Type Safety and Validation', () => {
     const ParentModel = model({
       api: { child: ChildWithDeps },
       impl: ({ create }) => {
+        // Use createStore to provide an actual store, not define.store()
         const child = create(ChildWithDeps, {
-          deps: { $value: define.store(42) },
+          deps: { $value: createStore(42) },
         });
         return { child };
       },

@@ -28,8 +28,8 @@ describe('redefine() v2.0 compatibility', () => {
     });
 
     const BaseModel = model({
-      api: { $base: define.store('base') },
       api: {
+        $base: define.store('base'),
         feat: FeatureModel,
       },
     });
@@ -63,7 +63,7 @@ describe('redefine() v2.0 compatibility', () => {
     expect(instance.state.__.$current.getState()).toBe(null);
 
     // Activate mode A
-    instance.state.__.setMode('a');
+    instance.state.__.set('a');
     expect(instance.state.a.$type.getState()).toBe('A');
   });
 
@@ -91,7 +91,7 @@ describe('redefine() v2.0 compatibility', () => {
     expect(instance.state.__.$current.getState()).toBe(null);
 
     // Activate mode A
-    instance.state.__.setMode('a');
+    instance.state.__.set('a');
     expect(instance.state.a.$type.getState()).toBe('A');
   });
 
